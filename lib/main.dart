@@ -1,9 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
-void main() => runApp(const SymplyBudgetApp());
+import 'auth/auth.dart';
+import 'auth/auth_page.dart';
+
+void main() =>
+    runApp(SymplyBudgetApp(controller: AuthController(DemoAuthRepository())));
 
 class SymplyBudgetApp extends StatelessWidget {
-  const SymplyBudgetApp({super.key});
+  const SymplyBudgetApp({required this.controller, super.key});
+
+  final AuthController controller;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -12,12 +18,29 @@ class SymplyBudgetApp extends StatelessWidget {
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1F766C)),
       useMaterial3: true,
     ),
-    home: const BudgetFoundationPage(),
+    home: AuthBoundary(controller: controller),
+  );
+}
+
+class AuthBoundary extends StatelessWidget {
+  const AuthBoundary({required this.controller, super.key});
+
+  final AuthController controller;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: controller,
+    builder: (context, _) => switch (controller.status) {
+      AuthStatus.signedIn => BudgetFoundationPage(controller: controller),
+      _ => AuthPage(controller: controller),
+    },
   );
 }
 
 class BudgetFoundationPage extends StatelessWidget {
-  const BudgetFoundationPage({super.key});
+  const BudgetFoundationPage({required this.controller, super.key});
+
+  final AuthController controller;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -53,6 +76,11 @@ class BudgetFoundationPage extends StatelessWidget {
                 const SizedBox(height: 8),
                 const Text(
                   'Next gate: local encrypted ledger + restart journey',
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: controller.signOut,
+                  child: const Text('Sign out'),
                 ),
               ],
             ),
