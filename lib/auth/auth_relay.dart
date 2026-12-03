@@ -5,9 +5,42 @@ part of 'auth.dart';
 /// Only an explicit HTTP401 permits one refresh/retry. An unavailable/unknown
 /// mutation result is returned without replaying the request.
 class AuthenticatedRelay {
-  AuthenticatedRelay({required this._controller, required this._api});
+  AuthenticatedRelay({
+    required this._controller,
+    required this._api,
+    this._expectedUserId,
+    this._expectedDeviceId,
+  }) {
+    final transport = _controller._transport;
+    if (transport is! BackendScopedAuthTransport) {
+      throw const RelayFailure(RelayFailureKind.invalidInput);
+    }
+    if ((transport as BackendScopedAuthTransport).baseUri != _api.baseUri) {
+      throw const RelayFailure(RelayFailureKind.invalidInput);
+    }
+    final store = _controller._sessionStore;
+    if (store is BackendScopedSessionStore &&
+        (store as BackendScopedSessionStore).apiBaseUri != _api.baseUri) {
+      throw const RelayFailure(RelayFailureKind.invalidInput);
+    }
+  }
   final AuthController _controller;
   final RelayApi _api;
+  final String? _expectedUserId, _expectedDeviceId;
+
+  AuthenticatedRelay forIdentity({
+    required String userId,
+    required String deviceId,
+  }) => AuthenticatedRelay(
+    controller: _controller,
+    api: _api,
+    expectedUserId: userId,
+    expectedDeviceId: deviceId,
+  );
+
+  bool _expected(Session session) =>
+      (_expectedUserId == null || _expectedUserId == session.user.id) &&
+      (_expectedDeviceId == null || _expectedDeviceId == session.deviceId);
 
   Future<List<RelayHousehold>> households() => _call(_api.households);
   Future<RelayHousehold> createHousehold() => _call(_api.createHousehold);
@@ -77,7 +110,8 @@ class AuthenticatedRelay {
   });
   bool _same(int intent, Session lease) {
     final current = _controller._session;
-    return !_controller._disposed &&
+    return _expected(lease) &&
+        !_controller._disposed &&
         _controller._intent == intent &&
         _controller.status == AuthStatus.signedIn &&
         current != null &&
@@ -89,6 +123,7 @@ class AuthenticatedRelay {
     if (!await _controller.ensureOnlineSession()) throw _failure();
     final current = _controller._session;
     if (current == null ||
+        !_expected(current) ||
         _controller._disposed ||
         _controller.status != AuthStatus.signedIn) {
       throw const RelayFailure(RelayFailureKind.unauthenticated);

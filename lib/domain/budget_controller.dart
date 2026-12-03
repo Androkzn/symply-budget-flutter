@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -34,10 +36,12 @@ class BudgetController extends ChangeNotifier {
   BudgetState? _state;
   late HlcClock _clock;
   bool _saving = false;
+  Completer<void>? _writeFinished;
   bool _disposed = false;
   bool get saving => _saving;
   bool get locked => _state == null;
   BudgetView get view => _requireState().view;
+  List<BudgetOp> get operations => _requireState().operations;
   BudgetState _requireState() =>
       _state ?? (throw StateError('Budget is locked'));
 
@@ -74,17 +78,70 @@ class BudgetController extends ChangeNotifier {
     if (candidate.view.invalid.isNotEmpty) {
       throw DomainException(candidate.view.invalid.expand((e) => e.errors));
     }
+    await _commit(candidate, clock);
+  }
+
+  /// Merges authenticated operations supplied by the sync boundary. This method
+  /// does not establish their author or signature authenticity.
+  ///
+  /// A relay checkpoint can be committed with the ledger in the same encrypted
+  /// snapshot. Pending local edits finish first, so neither writer replaces a
+  /// newer ledger with its earlier view. Failed writes leave both view and clock
+  /// unchanged; the caller must retain its encrypted inbox for a later retry.
+  Future<void> mergeRemote(
+    Iterable<BudgetOp> remote, {
+    Map<String, Object?> extraSnapshot = const {},
+  }) async {
+    const protected = {'version', 'deviceId', 'memberId', 'ledger'};
+    if (extraSnapshot.keys.any(protected.contains)) {
+      throw ArgumentError('Cannot replace budget snapshot identity or ledger');
+    }
+    final incoming = List<BudgetOp>.unmodifiable(remote);
+    // Own checkpoint values across the asynchronous wait for a local write.
+    final metadata = Map<String, Object?>.from(
+      jsonDecode(jsonEncode(extraSnapshot)) as Map,
+    );
+    while (_saving) {
+      await _writeFinished!.future;
+    }
+    final previous = _requireState();
+    final candidate = BudgetState.fold(incoming, base: previous);
+    if (candidate.view.invalid.isNotEmpty) {
+      throw DomainException(candidate.view.invalid.expand((e) => e.errors));
+    }
+    final known = {
+      for (final op in previous.operations) canonicalJson(op.toJson()),
+    };
+    var clock = _clock;
+    for (final op in incoming) {
+      if (known.add(canonicalJson(op.toJson()))) {
+        clock = clock.receive(op.hlc, _now().millisecondsSinceEpoch).clock;
+      }
+    }
+    // Claim the write synchronously after the wait, before another merger can
+    // inspect the state. Local duplicate submissions retain their existing guard.
+    await _commit(candidate, clock, extraSnapshot: metadata);
+  }
+
+  Future<void> _commit(
+    BudgetState candidate,
+    HlcClock clock, {
+    Map<String, Object?> extraSnapshot = const {},
+  }) async {
     _saving = true;
-    notifyListeners();
+    final finished = _writeFinished = Completer<void>();
     try {
-      await persist(_snapshot(candidate));
-      // A lifecycle lock can occur while the encrypted write is pending.
-      if (_state != null) {
+      notifyListeners();
+      await persist({...extraSnapshot, ..._snapshot(candidate)});
+      // A lock/disposal can occur while the encrypted write is pending.
+      if (_state != null && !_disposed) {
         _state = candidate;
         _clock = clock;
       }
     } finally {
       _saving = false;
+      _writeFinished = null;
+      finished.complete();
       if (!_disposed) notifyListeners();
     }
   }

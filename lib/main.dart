@@ -7,6 +7,7 @@ import 'auth/auth_bootstrap.dart';
 import 'auth/auth_page.dart';
 import 'auth/onboarding_page.dart';
 import 'budget_ui/budget_home.dart';
+import 'households/household_directory_page.dart';
 import 'vault/vault_access.dart';
 import 'vault/vault_page.dart';
 
@@ -36,6 +37,7 @@ class _RunAppState extends State<_RunApp> {
     controller: widget.runtime.controller,
     localAccess: widget.localAccess,
     backend: widget.runtime.backend,
+    relay: widget.runtime.relay,
   );
 
   @override
@@ -51,12 +53,14 @@ class SymplyBudgetApp extends StatelessWidget {
     required this.controller,
     this.localAccess,
     this.backend,
+    this.relay,
     super.key,
   });
 
   final AuthController controller;
   final VaultAccessController? localAccess;
   final Uri? backend;
+  final AuthenticatedRelay? relay;
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +93,16 @@ class SymplyBudgetApp extends StatelessWidget {
         controller: localAccess!.budget!,
         exportScope: localAccess!.account!.scope,
         onLock: () => unawaited(localAccess!.signInForRecovery()),
+        householdsBuilder: relay == null
+            ? null
+            : (_) => HouseholdDirectoryPage(
+                controller: localAccess!.budget!,
+                relay: relay!.forIdentity(
+                  userId: localAccess!.account!.userId,
+                  deviceId: localAccess!.budget!.deviceId,
+                ),
+                onSignOut: () => unawaited(localAccess!.signInForRecovery()),
+              ),
       ),
       VaultAccessPhase.setup ||
       VaultAccessPhase.locked ||

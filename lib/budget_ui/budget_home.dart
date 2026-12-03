@@ -19,11 +19,13 @@ class BudgetHome extends StatefulWidget {
     required this.controller,
     required this.onLock,
     this.exportScope,
+    this.householdsBuilder,
   });
 
   final BudgetController controller;
   final VoidCallback onLock;
   final String? exportScope;
+  final WidgetBuilder? householdsBuilder;
 
   @override
   State<BudgetHome> createState() => _BudgetHomeState();
@@ -102,6 +104,28 @@ class _BudgetHomeState extends State<BudgetHome> {
           final summary = widget.controller.summary(_month);
           final busy = widget.controller.saving;
           return Scaffold(
+            drawer: widget.householdsBuilder == null
+                ? null
+                : Drawer(
+                    child: SafeArea(
+                      child: ListView(
+                        children: [
+                          ListTile(
+                            leading: const Icon(Icons.group_outlined),
+                            title: const Text('Households'),
+                            onTap: () {
+                              Navigator.of(context).pop();
+                              Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: widget.householdsBuilder!,
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
             appBar: AppBar(
               title: Text(['Dashboard', 'Planning', 'Spending'][_tab]),
               actions: [
@@ -157,13 +181,16 @@ class _BudgetHomeState extends State<BudgetHome> {
                         onPressed: busy ? null : () => _shift(-1),
                         icon: const Icon(Icons.chevron_left),
                       ),
-                      Semantics(
-                        liveRegion: true,
-                        header: true,
-                        child: Text(
-                          _monthLabel(context, _month),
-                          key: const Key('selected-month'),
-                          style: Theme.of(context).textTheme.titleMedium,
+                      Flexible(
+                        child: Semantics(
+                          liveRegion: true,
+                          header: true,
+                          child: Text(
+                            _monthLabel(context, _month),
+                            key: const Key('selected-month'),
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
                         ),
                       ),
                       IconButton(

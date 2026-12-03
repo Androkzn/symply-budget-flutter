@@ -6,13 +6,18 @@ import 'package:http/http.dart' as http;
 import 'auth_transport.dart';
 import 'registration.dart';
 
-class SpringAuthApi implements AuthTransport, RegistrationTransport {
+class SpringAuthApi
+    implements
+        AuthTransport,
+        RegistrationTransport,
+        BackendScopedAuthTransport {
   SpringAuthApi({required Uri baseUri, required this._client})
     : baseUri = _versionedBaseUri(baseUri);
 
   static const _requestTimeout = Duration(seconds: 10);
   static final _bearerToken = RegExp(r'^[A-Za-z0-9._~+/-]+=*$');
 
+  @override
   final Uri baseUri;
   final http.Client _client;
 

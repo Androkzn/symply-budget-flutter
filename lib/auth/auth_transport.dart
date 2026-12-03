@@ -76,3 +76,9 @@ abstract interface class RegistrationTransport {
     required String displayName,
   });
 }
+
+/// Optional capability: legacy AuthTransport implementations remain valid.
+/// Credential-bearing adapters can opt in to strict online backend binding.
+abstract interface class BackendScopedAuthTransport {
+  Uri get baseUri;
+}

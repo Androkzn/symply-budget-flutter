@@ -36,7 +36,13 @@ Session fresh() =>
 Matcher relayError(RelayFailureKind kind) =>
     isA<RelayFailure>().having((e) => e.kind, 'kind', kind);
 
-class ScriptAuth implements AuthTransport, RegistrationTransport {
+class ScriptAuth
+    implements
+        AuthTransport,
+        RegistrationTransport,
+        BackendScopedAuthTransport {
+  @override
+  Uri get baseUri => Uri.parse('https://api.example.test/v1');
   final refreshes = <String>[];
   final revoked = <String>[];
   int signIns = 0, registers = 0;
@@ -154,6 +160,13 @@ class PartialWriteFailure extends MemorySessionStore {
     await super.write(value);
     throw Exception('synthetic secure-write details');
   }
+}
+
+class ScopedMemory extends MemorySessionStore
+    implements BackendScopedSessionStore {
+  ScopedMemory(super.session, this.apiBaseUri);
+  @override
+  final Uri apiBaseUri;
 }
 
 String authorization(http.Request r) =>
@@ -532,4 +545,77 @@ void main() {
     expect(h.requests, isEmpty);
     expect(await h.storage.read(), isNull);
   });
+  test(
+    'cross-backend relay is rejected before reading or sending credentials',
+    () async {
+      final h = Harness();
+      expect(
+        () => AuthenticatedRelay(
+          controller: h.auth,
+          api: RelayApi(
+            baseUri: Uri.parse('https://foreign.example.test/v1'),
+            client: h.client,
+          ),
+        ),
+        throwsA(relayError(RelayFailureKind.invalidInput)),
+      );
+      expect(h.requests, isEmpty);
+      expect(h.auth.status, AuthStatus.booting);
+    },
+  );
+  test(
+    'native session-store backend mismatch is rejected without clearing it',
+    () async {
+      final store = ScopedMemory(
+        StoredSession(grant()),
+        Uri.parse('https://foreign.example.test/v1'),
+      );
+      final auth = AuthController(sessionStore: store, transport: ScriptAuth());
+      final client = MockClient(
+        (_) async => throw StateError('Must not dispatch'),
+      );
+      addTearDown(auth.dispose);
+      addTearDown(client.close);
+      expect(
+        () => AuthenticatedRelay(
+          controller: auth,
+          api: RelayApi(
+            baseUri: Uri.parse('https://api.example.test/v1'),
+            client: client,
+          ),
+        ),
+        throwsA(relayError(RelayFailureKind.invalidInput)),
+      );
+      expect(store.session, isNotNull);
+    },
+  );
+  test('budget-bound relay rejects a different user before dispatch', () async {
+    final h = Harness();
+    final bound = h.relay.forIdentity(
+      userId: 'different-account',
+      deviceId: deviceId,
+    );
+    await expectLater(
+      bound.households(),
+      throwsA(relayError(RelayFailureKind.unauthenticated)),
+    );
+    expect(h.requests, isEmpty);
+    expect(h.auth.user!.id, user.id);
+  });
+  test(
+    'budget-bound relay rejects another enrolled device before dispatch',
+    () async {
+      final h = Harness();
+      final bound = h.relay.forIdentity(
+        userId: user.id,
+        deviceId: 'another-device',
+      );
+      await expectLater(
+        bound.households(),
+        throwsA(relayError(RelayFailureKind.unauthenticated)),
+      );
+      expect(h.requests, isEmpty);
+      expect(h.auth.deviceId, deviceId);
+    },
+  );
 }

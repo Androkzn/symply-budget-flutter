@@ -18,8 +18,12 @@ abstract interface class SessionStore {
   Future<void> clear();
 }
 
-class SecureSessionStore implements SessionStore {
-  SecureSessionStore({required Uri apiBaseUri, FlutterSecureStorage? storage})
+abstract interface class BackendScopedSessionStore {
+  Uri get apiBaseUri;
+}
+
+class SecureSessionStore implements SessionStore, BackendScopedSessionStore {
+  SecureSessionStore({required this.apiBaseUri, FlutterSecureStorage? storage})
     : _key =
           'symply.auth.session.v1.${base64Url.encode(utf8.encode(apiBaseUri.toString()))}',
       _storage =
@@ -33,6 +37,8 @@ class SecureSessionStore implements SessionStore {
             ),
           );
 
+  @override
+  final Uri apiBaseUri;
   final String _key;
   final FlutterSecureStorage _storage;
 

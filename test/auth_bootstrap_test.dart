@@ -25,6 +25,7 @@ void main() {
       final runtime = await openAuthRuntime('');
       addTearDown(runtime.dispose);
       expect(runtime.controller.canSignIn, isFalse);
+      expect(runtime.relay, isNull);
     },
   );
 
@@ -36,6 +37,7 @@ void main() {
     final runtime = await openAuthRuntime('https://api.example.test');
     addTearDown(runtime.dispose);
     expect(runtime.controller.canSignIn, isFalse);
+    expect(runtime.relay, isNull);
   });
 
   test(
@@ -45,6 +47,7 @@ void main() {
       final runtime = await openAuthRuntime('http://api.example.test');
       addTearDown(runtime.dispose);
       expect(runtime.controller.canSignIn, isFalse);
+      expect(runtime.relay, isNull);
     },
   );
 
@@ -56,6 +59,7 @@ void main() {
     final runtime = await openAuthRuntime('https://api.example.test');
     addTearDown(runtime.dispose);
     expect(runtime.controller.canSignIn, isTrue);
+    expect(runtime.relay, isNotNull);
   });
 
   test('supports iOS HTTPS only when Secure Enclave is available', () async {
@@ -73,6 +77,7 @@ void main() {
     final available = await openAuthRuntime('https://api.example.test');
     addTearDown(available.dispose);
     expect(available.controller.canSignIn, isTrue);
+    expect(available.relay, isNotNull);
   });
 
   test('rejects iOS cleartext, including debug loopback', () async {
@@ -84,5 +89,6 @@ void main() {
     final runtime = await openAuthRuntime('http://127.0.0.1:18080/v1');
     addTearDown(runtime.dispose);
     expect(runtime.controller.canSignIn, isFalse);
+    expect(runtime.relay, isNull);
   });
 }

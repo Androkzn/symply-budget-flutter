@@ -384,4 +384,352 @@ void main() {
       expect(await h.outbox.pending(), isEmpty);
     },
   );
+
+  group('durable keyring and startup discovery', () {
+    Future<bool> sameKey(HouseholdKey left, HouseholdKey right) async {
+      final a = await exportHdkRaw(left), b = await exportHdkRaw(right);
+      try {
+        return a.length == b.length &&
+            List.generate(a.length, (i) => i).every((i) => a[i] == b[i]);
+      } finally {
+        a.fillRange(0, a.length, 0);
+        b.fillRange(0, b.length, 0);
+      }
+    }
+
+    test('1 staged future key survives restart without changing active queue or usage', () async {
+      final h = await Harness.create();
+      final pending = (await h.outbox.enqueue(op(1), sign: h.sign))!;
+      final future = await generateHdk(2);
+      await h.outbox.stageKey(future);
+      final next = await h.restart();
+      expect(await next.usage(), 1);
+      expect((await next.pending()).single.toJson(), pending.toJson());
+      expect((await next.keyring()).keys.toSet(), {1});
+      final staged = await next.stagedKeys();
+      expect(staged.keys.toSet(), {2});
+      expect(await sameKey(staged[2]!, future), isTrue);
+      expect(await sameKey((await next.keyring())[1]!, h.key), isTrue);
+      expect(h.signatures, 1);
+    });
+
+    test(
+      '2 explicit activation retains old bytes and abandoned consumed usage',
+      () async {
+        final h = await Harness.create(used: 4);
+        await expectLater(
+          h.outbox.enqueue(
+            op(3),
+            sign: (_, _) async => throw StateError('cancelled'),
+          ),
+          throwsA(
+            isA<CryptoError>().having(
+              (e) => e.code,
+              'code',
+              'seal.sign_failed',
+            ),
+          ),
+        );
+        final future = await importHdkRaw(
+          List.filled(32, 29),
+          3,
+          messagesUsed: 7,
+        );
+        await h.outbox.stageKey(future);
+        await h.outbox.activateKey(3);
+        final next = await h.restart();
+        final keys = await next.keyring();
+        expect(keys.keys.toSet(), {1, 3});
+        expect(keys[1]!.messagesUsed, 5);
+        expect(keys[3]!.messagesUsed, 7);
+        expect(await sameKey(keys[1]!, h.key), isTrue);
+        expect(await sameKey(keys[3]!, future), isTrue);
+        final sealed = (await next.enqueue(op(3), sign: h.sign))!;
+        expect(sealed.keyEpoch, 3);
+        expect(await next.usage(), 8);
+        expect((await next.keyring())[1]!.messagesUsed, 5);
+        expect(h.signatures, 1);
+      },
+    );
+
+    test('3 unknown lower and current activation fail without rewriting stored data', () async {
+      final h = await Harness.create();
+      await h.outbox.stageKey(await generateHdk(3));
+      await h.outbox.activateKey(3);
+      for (final epoch in [99, 1, 3, 0]) {
+        final before = Map<String, String>.from(h.io.snapshots.data);
+        await expectLater(
+          h.outbox.activateKey(epoch),
+          throwsA(failure('outbox.activation')),
+        );
+        expect(h.io.snapshots.data, before);
+        await h.vault.openDevice();
+        expect((await h.outbox.keyring()).keys.toSet(), {1, 3});
+      }
+      // Authenticated but malformed history must not be recreated on a write.
+      await h.vault.updateDevice((root) {
+        (((root['relayOutbox'] as Map)[household] as Map)['keys']
+                as Map)['3']['used'] =
+            -1;
+        return root;
+      });
+      final corrupt = Map<String, String>.from(h.io.snapshots.data);
+      await expectLater(
+        h.outbox.stageKey(await generateHdk(4)),
+        throwsA(failure('outbox.corrupted')),
+      );
+      expect(h.io.snapshots.data, corrupt);
+    });
+
+    test('4 same epoch different key conflicts and same-key retries preserve usage', () async {
+      final h = await Harness.create(used: 6);
+      final future = await importHdkRaw(
+        List.filled(32, 31),
+        2,
+        messagesUsed: 9,
+      );
+      await h.outbox.stageKey(future);
+      final raw = await exportHdkRaw(future);
+      final retry = await importHdkRaw(raw, 2);
+      raw.fillRange(0, raw.length, 0);
+      await h.outbox.stageKey(retry);
+      await h.outbox.stageKey(h.key);
+      expect((await h.outbox.stagedKeys())[2]!.messagesUsed, 9);
+      expect(await h.outbox.usage(), 6);
+      for (final epoch in [1, 2]) {
+        final before = Map<String, String>.from(h.io.snapshots.data);
+        await expectLater(
+          h.outbox.stageKey(await generateHdk(epoch)),
+          throwsA(failure('outbox.key_conflict')),
+        );
+        expect(h.io.snapshots.data, before);
+        await h.vault.openDevice();
+      }
+      await h.outbox.activateKey(2);
+      await h.outbox.stageKey(retry);
+      await h.outbox.installHistoricalKey(h.key);
+      expect(await h.outbox.usage(), 9);
+      expect((await h.outbox.keyring())[1]!.messagesUsed, 6);
+    });
+
+    test(
+      '5 late historical key installs durably without lowering current epoch',
+      () async {
+        final h = await Harness.create();
+        await h.outbox.stageKey(await generateHdk(3));
+        await h.outbox.activateKey(3);
+        final late = await importHdkRaw(
+          List.filled(32, 41),
+          2,
+          messagesUsed: 12,
+        );
+        await h.outbox.installHistoricalKey(late);
+        final next = await h.restart();
+        final keys = await next.keyring();
+        expect(keys.keys.toSet(), {1, 2, 3});
+        expect(await sameKey(keys[2]!, late), isTrue);
+        expect(keys[2]!.messagesUsed, 12);
+        final sealed = (await next.enqueue(op(1), sign: h.sign))!;
+        expect(sealed.keyEpoch, 3);
+        expect(await next.usage(), 1);
+        final before = Map<String, String>.from(h.io.snapshots.data);
+        await expectLater(
+          next.installHistoricalKey(await generateHdk(4)),
+          throwsA(failure('outbox.key_epoch')),
+        );
+        expect(h.io.snapshots.data, before);
+      },
+    );
+
+    test('6 key histories isolate household device and member inside encrypted storage', () async {
+      final h = await Harness.create();
+      final other = h.make(h.vault, hh: id(4));
+      final otherCurrent = await generateHdk(1);
+      await other.initialize(otherCurrent);
+      final future = await generateHdk(2), otherFuture = await generateHdk(2);
+      await h.outbox.stageKey(future);
+      await other.stageKey(otherFuture);
+      await h.outbox.activateKey(2);
+      expect((await other.keyring()).keys.toSet(), {1});
+      expect(
+        await sameKey((await other.stagedKeys())[2]!, otherFuture),
+        isTrue,
+      );
+      expect(await sameKey((await h.outbox.keyring())[2]!, future), isTrue);
+      for (final key in [h.key, future, otherCurrent, otherFuture]) {
+        final raw = await exportHdkRaw(key);
+        expect(
+          h.io.snapshots.data.values.join().contains(toBase64Url(raw)),
+          isFalse,
+        );
+        expect(
+          h.io.secure.data.values.join().contains(toBase64Url(raw)),
+          isFalse,
+        );
+        raw.fillRange(0, raw.length, 0);
+      }
+      for (final foreign in [
+        DurableOutbox(
+          vault: h.vault,
+          householdId: household,
+          deviceId: id(9),
+          memberId: member,
+        ),
+        DurableOutbox(
+          vault: h.vault,
+          householdId: household,
+          deviceId: device,
+          memberId: id(9),
+        ),
+      ]) {
+        final before = Map<String, String>.from(h.io.snapshots.data);
+        await expectLater(
+          foreign.keyring(),
+          throwsA(failure('outbox.context')),
+        );
+        await expectLater(
+          foreign.stageKey(await generateHdk(3)),
+          throwsA(failure('outbox.context')),
+        );
+        expect(h.io.snapshots.data, before);
+        await h.vault.openDevice();
+      }
+      final missing = h.make(h.vault, hh: id(5));
+      await expectLater(
+        missing.keyring(),
+        throwsA(failure('outbox.not_initialized')),
+      );
+      expect((await h.vault.readDevice())['unrelated'], {
+        'sentinel': 'retained',
+      });
+    });
+
+    test('7 activation preserves old ciphertext and enqueue requires explicit reseal', () async {
+      final h = await Harness.create();
+      final old = (await h.outbox.enqueue(op(1), sign: h.sign))!;
+      await h.outbox.stageKey(await generateHdk(2));
+      await h.outbox.activateKey(2);
+      final next = await h.restart();
+      final before = Map<String, String>.from(h.io.snapshots.data);
+      await expectLater(
+        next.enqueue(op(1), sign: h.sign),
+        throwsA(failure('outbox.reseal_required')),
+      );
+      expect(h.io.snapshots.data, before);
+      await h.vault.openDevice();
+      expect((await next.pending()).single.toJson(), old.toJson());
+      expect(h.signatures, 1);
+      expect(await next.usage(), 0);
+      expect((await next.keyring())[1]!.messagesUsed, 1);
+      expect((await next.enqueue(op(2), sign: h.sign))!.keyEpoch, 2);
+      await next.acknowledge([old], {old.opId: 11});
+      expect(await next.enqueue(op(1), sign: h.sign), isNull);
+      expect(h.signatures, 2);
+    });
+
+    test(
+      '8 keyring copies isolate buffers counters and skipped unconfirmed keys',
+      () async {
+        final h = await Harness.create(used: 4);
+        final second = await generateHdk(2), third = await generateHdk(3);
+        await h.outbox.stageKey(second);
+        await h.outbox.stageKey(third);
+        await h.outbox.activateKey(3);
+        final next = await h.restart();
+        final before = Map<String, String>.from(h.io.snapshots.data);
+        final keys = await next.keyring(), staged = await next.stagedKeys();
+        expect(keys.keys.toSet(), {1, 3});
+        expect(staged.keys.toSet(), {2});
+        for (final key in [...keys.values, ...staged.values]) {
+          final exported = await exportHdkRaw(key);
+          exported.fillRange(0, exported.length, 0);
+          recordKeyUse(key);
+        }
+        final reread = await next.keyring();
+        expect(await sameKey(reread[1]!, h.key), isTrue);
+        expect(await sameKey(reread[3]!, third), isTrue);
+        expect(await sameKey((await next.stagedKeys())[2]!, second), isTrue);
+        expect(reread[1]!.messagesUsed, 4);
+        expect(reread[3]!.messagesUsed, 0);
+        expect((await next.stagedKeys())[2]!.messagesUsed, 0);
+        expect(identical(keys[1], reread[1]), isFalse);
+        expect(h.io.snapshots.data, before);
+        // A skipped staged epoch requires explicit authenticated installation.
+        await next.installHistoricalKey(second);
+        expect((await next.keyring()).keys.toSet(), {1, 2, 3});
+        expect(await next.stagedKeys(), isEmpty);
+      },
+    );
+
+    test('9 read-only restart discovery includes pending receipts but not abandoned reservations', () async {
+      final h = await Harness.create();
+      final pending = (await h.outbox.enqueue(op(1), sign: h.sign))!;
+      final sent = (await h.outbox.enqueue(op(2), sign: h.sign))!;
+      await h.outbox.acknowledge([sent], {sent.opId: 10});
+      await expectLater(
+        h.outbox.enqueue(
+          op(3),
+          sign: (_, _) async => throw StateError('cancelled'),
+        ),
+        throwsA(
+          isA<CryptoError>().having((e) => e.code, 'code', 'seal.sign_failed'),
+        ),
+      );
+      final next = await h.restart();
+      final before = Map<String, String>.from(h.io.snapshots.data);
+      final ids = await next.queuedOrAcknowledgedIds();
+      expect(ids, {pending.opId, sent.opId});
+      expect(ids.contains(op(3).opId), isFalse);
+      expect(await next.usage(), 3);
+      expect(h.signatures, 2);
+      expect(h.io.snapshots.data, before);
+      final foreign = DurableOutbox(
+        vault: h.vault,
+        householdId: household,
+        deviceId: device,
+        memberId: id(8),
+      );
+      await expectLater(
+        foreign.queuedOrAcknowledgedIds(),
+        throwsA(failure('outbox.context')),
+      );
+      await h.vault.lock();
+      await expectLater(
+        next.queuedOrAcknowledgedIds(),
+        throwsA(isA<VaultLocked>()),
+      );
+      await expectLater(next.keyring(), throwsA(isA<VaultLocked>()));
+      await expectLater(next.stagedKeys(), throwsA(isA<VaultLocked>()));
+      expect(h.io.snapshots.data, before);
+      await h.vault.openDevice();
+      await next.enqueue(op(3), sign: h.sign);
+      expect(await next.queuedOrAcknowledgedIds(), {
+        op(1).opId,
+        op(2).opId,
+        op(3).opId,
+      });
+      // Discovery validates authenticated metadata instead of masking corruption.
+      for (final corrupt in ['version', 'receipt', 'key_history']) {
+        final original = await h.vault.readDevice();
+        await h.vault.updateDevice((root) {
+          final journal = (root['relayOutbox'] as Map)[household] as Map;
+          if (corrupt == 'version') {
+            journal['v'] = 99;
+          } else if (corrupt == 'receipt') {
+            (journal['receipts'] as Map)[sent.opId]['seq'] = 0;
+          } else {
+            journal['keys'] = null;
+          }
+          return root;
+        });
+        final saved = Map<String, String>.from(h.io.snapshots.data);
+        await expectLater(
+          next.queuedOrAcknowledgedIds(),
+          throwsA(failure('outbox.corrupted')),
+        );
+        expect(h.io.snapshots.data, saved);
+        await h.vault.updateDevice((_) => original);
+      }
+    });
+  });
 }

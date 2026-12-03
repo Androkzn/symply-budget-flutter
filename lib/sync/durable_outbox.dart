@@ -37,7 +37,7 @@ class DurableOutbox {
   static const _namespace = 'relayOutbox';
 
   /// First-epoch provisioning only. Same-key retries preserve all usage and
-  /// receipts; a different key/epoch is refused until explicit rotation exists.
+  /// receipts; a different key/epoch requires the explicit keyring APIs.
   Future<void> initialize(HouseholdKey key) async {
     final raw = await exportHdkRaw(key);
     try {
@@ -69,6 +69,123 @@ class DurableOutbox {
     } finally {
       raw.fillRange(0, raw.length, 0);
     }
+  }
+
+  /// Persist a future key without activating it or exposing it to normal
+  /// historical decryption. Same-key retries never reset consumed usage.
+  Future<void> stageKey(HouseholdKey key) => _storeKey(key, historical: false);
+
+  /// Install an authenticated late historical key without changing the current
+  /// epoch. Callers establish key provenance and household membership first.
+  Future<void> installHistoricalKey(HouseholdKey key) =>
+      _storeKey(key, historical: true);
+
+  Future<void> _storeKey(HouseholdKey key, {required bool historical}) async {
+    final raw = await exportHdkRaw(key);
+    try {
+      final encoded = toBase64Url(raw);
+      await vault.updateDevice((root) {
+        final state = _state(root);
+        final current = state['epoch'] as int;
+        final keys = _keys(state);
+        final previous = keys['${key.epoch}'];
+        if (previous != null && (previous as Map)['key'] != encoded) {
+          throw const OutboxFailure('outbox.key_conflict');
+        }
+        if ((historical && key.epoch > current) ||
+            (!historical && key.epoch < current)) {
+          throw const OutboxFailure('outbox.key_epoch');
+        }
+        if (previous == null) {
+          keys['${key.epoch}'] = {
+            'key': encoded,
+            'used': key.messagesUsed,
+            'confirmed': historical,
+          };
+        } else if (historical) {
+          (previous as Map)['confirmed'] = true;
+        }
+        _retainKeys(state, keys);
+        return root;
+      });
+    } finally {
+      raw.fillRange(0, raw.length, 0);
+    }
+  }
+
+  /// Activate an already-stored newer epoch ONLY after the caller confirms
+  /// membership and server rekey authority. This local helper cannot prove it.
+  /// Old keys, consumed usage, pending ciphertext and receipts are retained.
+  Future<void> activateKey(int epoch) => vault.updateDevice((root) {
+    final state = _state(root);
+    final keys = _keys(state);
+    final next = keys['$epoch'];
+    if (epoch <= (state['epoch'] as int) || next is! Map) {
+      throw const OutboxFailure('outbox.activation');
+    }
+    _retainKeys(state, keys);
+    next['confirmed'] = true;
+    state['epoch'] = epoch;
+    state['key'] = next['key'];
+    state['used'] = next['used'];
+    return root;
+  });
+
+  /// Independent current/historical copies; excludes unconfirmed staged keys.
+  Future<Map<int, HouseholdKey>> keyring() => _readKeys(staged: false);
+
+  /// Explicit access to staged keys, including staged epochs skipped by a later
+  /// activation. They remain unconfirmed until explicitly installed/activated.
+  Future<Map<int, HouseholdKey>> stagedKeys() => _readKeys(staged: true);
+
+  Future<Map<int, HouseholdKey>> _readKeys({required bool staged}) async {
+    final state = _state(await vault.readDevice());
+    final result = <int, HouseholdKey>{};
+    for (final entry in _keys(state).entries) {
+      final value = entry.value as Map;
+      if (value['confirmed'] == staged) continue;
+      final raw = fromBase64Url(value['key'] as String);
+      try {
+        result[int.parse(entry.key)] = await importHdkRaw(
+          raw,
+          int.parse(entry.key),
+          messagesUsed: value['used'] as int,
+        );
+      } finally {
+        raw.fillRange(0, raw.length, 0);
+      }
+    }
+    return Map.unmodifiable(result);
+  }
+
+  /// Read-only startup discovery. Abandoned seals remain rediscoverable from
+  /// the ledger: reservations alone are deliberately excluded. Never unlocks.
+  Future<Set<String>> queuedOrAcknowledgedIds() async {
+    final state = _state(await vault.readDevice());
+    return Set.unmodifiable({
+      ...(state['pending'] as Map<String, dynamic>).keys,
+      ...(state['receipts'] as Map<String, dynamic>).keys,
+    });
+  }
+
+  // Legacy v1 journals have only the mirrored current key. Materialize history
+  // only on writes; reads of both representations leave ciphertext unchanged.
+  Map<String, dynamic> _keys(Map<String, dynamic> state) =>
+      state['keys'] as Map<String, dynamic>? ??
+      {
+        '${state['epoch']}': {
+          'key': state['key'],
+          'used': state['used'],
+          'confirmed': true,
+        },
+      };
+
+  void _retainKeys(Map<String, dynamic> state, Map<String, dynamic> keys) {
+    for (final value in (state['reservations'] as Map).values) {
+      final row = value as Map;
+      row.putIfAbsent('epoch', () => state['epoch']);
+    }
+    state['keys'] = keys;
   }
 
   /// Returns null for an already acknowledged operation. Pending retries return
@@ -115,6 +232,9 @@ class DurableOutbox {
           throw const OutboxFailure('outbox.op_conflict');
         }
         existing = _sealed(old['sealed']);
+        if (existing!.keyEpoch != state['epoch']) {
+          throw const OutboxFailure('outbox.reseal_required');
+        }
         return root;
       }
       final reservations = state['reservations'] as Map<String, dynamic>;
@@ -131,7 +251,14 @@ class DurableOutbox {
       beforeUse = used;
       reservation = used + 1;
       state['used'] = used + 1;
-      reservations[operation.opId] = {'hash': digest, 'use': reservation};
+      if (state['keys'] != null) {
+        (_keys(state)['$epoch'] as Map)['used'] = used + 1;
+      }
+      reservations[operation.opId] = {
+        'hash': digest,
+        'use': reservation,
+        'epoch': epoch,
+      };
       return root;
     });
     if (acknowledged) return null;
@@ -276,6 +403,47 @@ class DurableOutbox {
     } catch (_) {
       throw const OutboxFailure('outbox.corrupted');
     }
+    final storedKeys = value['keys'];
+    if (value.containsKey('keys')) {
+      if (storedKeys is! Map<String, dynamic>) {
+        throw const OutboxFailure('outbox.corrupted');
+      }
+      for (final entry in storedKeys.entries) {
+        final keyEpoch = int.tryParse(entry.key);
+        final row = entry.value;
+        if (keyEpoch == null ||
+            keyEpoch < 1 ||
+            keyEpoch > maxKeyEpoch ||
+            '$keyEpoch' != entry.key ||
+            row is! Map ||
+            row['key'] is! String ||
+            row['used'] is! int ||
+            (row['used'] as int) < 0 ||
+            (row['used'] as int) > maxMessagesPerKey ||
+            row['confirmed'] is! bool ||
+            (row['confirmed'] == true && keyEpoch > epoch)) {
+          throw const OutboxFailure('outbox.corrupted');
+        }
+        try {
+          final raw = fromBase64Url(row['key'] as String);
+          try {
+            if (raw.length != 32) throw const OutboxFailure('outbox.corrupted');
+          } finally {
+            raw.fillRange(0, raw.length, 0);
+          }
+        } catch (_) {
+          throw const OutboxFailure('outbox.corrupted');
+        }
+      }
+      final current = storedKeys['$epoch'];
+      if (current is! Map ||
+          current['key'] != value['key'] ||
+          current['used'] != used ||
+          current['confirmed'] != true) {
+        throw const OutboxFailure('outbox.corrupted');
+      }
+    }
+    final keys = _keys(value);
     for (final name in ['pending', 'reservations', 'receipts']) {
       final rows = value[name];
       if (rows is! Map<String, dynamic>) {
@@ -290,15 +458,25 @@ class DurableOutbox {
           throw const OutboxFailure('outbox.corrupted');
         }
         if (name == 'pending') {
-          if (_sealed(row['sealed']).opId != entry.key) {
+          final sealed = _sealed(row['sealed']);
+          final key = keys['${sealed.keyEpoch}'];
+          if (sealed.opId != entry.key ||
+              key is! Map ||
+              key['confirmed'] != true) {
             throw const OutboxFailure('outbox.corrupted');
           }
         }
-        if (name == 'reservations' &&
-            (row['use'] is! int ||
-                (row['use'] as int) < 1 ||
-                (row['use'] as int) > used)) {
-          throw const OutboxFailure('outbox.corrupted');
+        if (name == 'reservations') {
+          final reservedEpoch = row['epoch'] ?? epoch;
+          final key = keys['$reservedEpoch'];
+          if (reservedEpoch is! int ||
+              key is! Map ||
+              key['confirmed'] != true ||
+              row['use'] is! int ||
+              (row['use'] as int) < 1 ||
+              (row['use'] as int) > (key['used'] as int)) {
+            throw const OutboxFailure('outbox.corrupted');
+          }
         }
         if (name == 'receipts' &&
             (row['seq'] is! int || (row['seq'] as int) < 1)) {
