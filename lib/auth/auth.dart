@@ -3,10 +3,14 @@ import 'package:flutter/foundation.dart';
 import 'auth_transport.dart';
 import 'session_store.dart';
 import 'registration.dart';
+import '../sync/relay_api.dart';
+import '../sync/crypto.dart' show KeyEnvelopeUpload, SealedOpUpload;
 
 export 'auth_transport.dart';
 export 'session_store.dart';
 export 'registration.dart';
+
+part 'auth_relay.dart';
 
 enum AuthStatus {
   booting,
@@ -33,7 +37,13 @@ class AuthController extends ChangeNotifier {
   AuthStatus _status = AuthStatus.booting;
   Session? _session;
   AuthFailureKind? _failure;
-  bool _restoring = false;
+  int _intent = 0;
+  bool _disposed = false;
+  Future<void> _storageTail = Future<void>.value();
+  Future<void>? _restoreTask;
+  int? _restoreIntent;
+  Future<bool>? _renewTask;
+  int? _renewIntent;
   String? _registrationError;
   String? _registrationNotice;
   String? _registrationEmail;
@@ -43,6 +53,7 @@ class AuthController extends ChangeNotifier {
   bool _registrationNeedsSignIn = false;
 
   bool get canRegister =>
+      !_disposed &&
       canSignIn &&
       _transport is RegistrationTransport &&
       !_registrationNeedsSignIn;
@@ -73,67 +84,136 @@ class AuthController extends ChangeNotifier {
       'Secure session storage is unavailable. Try again.',
   };
 
-  Future<void> restore() async {
-    if (_restoring ||
+  Future<void> restore() {
+    if (_disposed ||
         (_status != AuthStatus.booting &&
             _status != AuthStatus.recoveryRequired)) {
+      return Future<void>.value();
+    }
+    if (_restoreTask != null && _restoreIntent == _intent) return _restoreTask!;
+    final intent = _intent;
+    late final Future<void> task;
+    task = _restore(intent).whenComplete(() {
+      if (identical(_restoreTask, task)) _restoreTask = null;
+    });
+    _restoreIntent = intent;
+    _restoreTask = task;
+    return task;
+  }
+
+  Future<void> _restore(int intent) async {
+    _set(AuthStatus.booting);
+    if (_clearBeforeRestore) {
+      await _clearSession(null, intent);
       return;
     }
-    _restoring = true;
-    _set(AuthStatus.booting);
+    if (_transport == null) {
+      if (_owns(intent)) _set(AuthStatus.signedOut);
+      return;
+    }
+    StoredSession? stored;
     try {
-      if (_clearBeforeRestore) {
-        await _clearSession();
-        return;
+      stored = await _sessionStore.read();
+    } on FormatException {
+      await _clearSession(null, intent);
+      return;
+    } catch (_) {
+      if (_owns(intent)) {
+        _set(AuthStatus.recoveryRequired, AuthFailureKind.storage);
       }
+      return;
+    }
+    if (!_owns(intent)) {
+      if (stored != null) await _revoke(stored.session);
+      return;
+    }
+    if (stored == null) {
+      _set(AuthStatus.signedOut);
+      return;
+    }
+    final session = stored.session;
+    if (session.expiresAt.isAfter(_now().add(const Duration(seconds: 30)))) {
+      _activate(session);
+      return;
+    }
+    await _renew(session, intent);
+  }
+
+  /// Restores/rotates an online session only when a caller requests online work.
+  /// Returning availability exposes neither access nor refresh credentials.
+  Future<bool> ensureOnlineSession({bool forceRefresh = false}) async {
+    if (_disposed) return false;
+    await restore();
+    final session = _session;
+    if (_disposed || _status != AuthStatus.signedIn || session == null) {
+      return false;
+    }
+    if (!forceRefresh &&
+        session.expiresAt.isAfter(_now().add(const Duration(seconds: 30)))) {
+      return true;
+    }
+    final intent = _intent;
+    final renewed = await _renew(session, intent);
+    return renewed &&
+        !_disposed &&
+        _owns(intent) &&
+        _status == AuthStatus.signedIn &&
+        _session != null;
+  }
+
+  Future<bool> _renew(Session previous, int intent) {
+    if (_renewTask != null && _renewIntent == intent) return _renewTask!;
+    late final Future<bool> task;
+    task = _rotate(previous, intent).whenComplete(() {
+      if (identical(_renewTask, task)) _renewTask = null;
+    });
+    _renewIntent = intent;
+    _renewTask = task;
+    return task;
+  }
+
+  Future<bool> _rotate(Session previous, int intent) async {
+    try {
       final transport = _transport;
       if (transport == null) {
-        _set(AuthStatus.signedOut);
-        return;
+        throw const AuthFailure(AuthFailureKind.notConfigured);
       }
-      StoredSession? stored;
+      final next = await transport.refresh(previous.refreshToken);
+      if (next.user.id != previous.user.id ||
+          next.deviceId != previous.deviceId ||
+          next.refreshToken == previous.refreshToken ||
+          !next.expiresAt.isAfter(_now())) {
+        throw const AuthFailure(AuthFailureKind.invalidResponse);
+      }
+      if (!_owns(intent)) {
+        await _revoke(next);
+        return false;
+      }
+      bool saved;
       try {
-        stored = await _sessionStore.read();
-      } on FormatException {
-        await _clearSession();
-        return;
-      } on Exception {
-        _set(AuthStatus.recoveryRequired, AuthFailureKind.storage);
-        return;
+        saved = await _save(next, intent);
+      } on AuthFailure {
+        await _revoke(next);
+        rethrow;
       }
-      if (stored == null) {
-        _set(AuthStatus.signedOut);
-        return;
+      if (!saved) {
+        await _revoke(next);
+        return false;
       }
-      final session = stored.session;
-      if (session.expiresAt.isAfter(_now().add(const Duration(seconds: 30)))) {
-        _activate(session);
-        return;
+      _activate(next);
+      return !_disposed;
+    } on AuthFailure catch (failure) {
+      if (!_owns(intent)) return false;
+      if (failure.kind == AuthFailureKind.throttled) {
+        _set(AuthStatus.recoveryRequired, failure.kind);
+      } else {
+        // A failed reply may hide rotation. Never retry the consumed credential.
+        await _clearSession(failure.kind, intent);
       }
-      try {
-        final refreshed = await transport.refresh(session.refreshToken);
-        if (refreshed.user.id != session.user.id ||
-            refreshed.deviceId != session.deviceId ||
-            refreshed.refreshToken == session.refreshToken ||
-            !refreshed.expiresAt.isAfter(_now())) {
-          throw const AuthFailure(AuthFailureKind.invalidResponse);
-        }
-        await _save(refreshed);
-        _activate(refreshed);
-      } on AuthFailure catch (failure) {
-        if (failure.kind == AuthFailureKind.throttled) {
-          _set(AuthStatus.recoveryRequired, failure.kind);
-        } else {
-          // After dispatch, a missing or unusable reply can hide a rotation.
-          // Replaying the old token could revoke the entire session family.
-          await _clearSession(failure.kind);
-        }
-      } on Exception {
-        await _clearSession(AuthFailureKind.unavailable);
-      }
-    } finally {
-      _restoring = false;
+    } catch (_) {
+      await _clearSession(AuthFailureKind.unavailable, intent);
     }
+    return false;
   }
 
   Future<void> register({
@@ -150,15 +230,16 @@ class AuthController extends ChangeNotifier {
       confirmation: confirmation,
     );
     if (registrationError != null) {
-      notifyListeners();
+      _notify();
       return;
     }
     final transport = _transport;
     if (!canRegister || transport is! RegistrationTransport) {
       _registrationError = 'Registration is unavailable in this build.';
-      notifyListeners();
+      _notify();
       return;
     }
+    final intent = ++_intent;
     _registrationNotice = null;
     _registrationEmail = email.trim();
     _set(AuthStatus.submitting);
@@ -169,6 +250,7 @@ class AuthController extends ChangeNotifier {
         password: password,
       );
     } on RegistrationFailure catch (failure) {
+      if (!_owns(intent)) return;
       if (failure.kind == RegistrationFailureKind.unknown ||
           failure.kind == RegistrationFailureKind.rejected) {
         _registrationNeedsSignIn = true;
@@ -181,16 +263,26 @@ class AuthController extends ChangeNotifier {
       _set(AuthStatus.signedOut);
       return;
     } on Exception {
+      if (!_owns(intent)) return;
       _registrationNeedsSignIn = true;
       _registrationNotice = 'Registration could not be confirmed. Try signing in with your email and password.';
       _set(AuthStatus.signedOut);
+      return;
+    }
+    if (!_owns(intent)) {
+      if (_registrationEmail == email.trim()) {
+        _registrationNeedsSignIn = true;
+        _registrationNotice =
+            'Account created. Sign in to finish setting up your device.';
+        _notify();
+      }
       return;
     }
     // Account creation is complete. Never send register again during recovery.
     _registrationNeedsSignIn = true;
     _registrationNotice =
         'Account created. Sign in to finish setting up your device.';
-    await _performSignIn(email.trim(), password);
+    await _performSignIn(email.trim(), password, ownerIntent: intent);
   }
 
   Future<void> signIn({required String email, required String password}) async {
@@ -213,35 +305,62 @@ class AuthController extends ChangeNotifier {
     await _performSignIn(address, password);
   }
 
-  Future<void> _performSignIn(String address, String password) async {
+  Future<void> _performSignIn(
+    String address,
+    String password, {
+    int? ownerIntent,
+  }) async {
+    final intent = ownerIntent ?? ++_intent;
+    if (!_owns(intent) || _disposed) return;
     final transport = _transport!;
     final deviceRegistration = _deviceRegistration!;
     _set(AuthStatus.submitting);
     try {
+      final device = await deviceRegistration(address);
+      if (!_owns(intent)) return;
       final session = await transport.signIn(
         email: address,
         password: password,
-        device: await deviceRegistration(address),
+        device: device,
       );
+      if (!_owns(intent)) {
+        await _revoke(session);
+        return;
+      }
       if (!session.expiresAt.isAfter(_now())) {
         throw const AuthFailure(AuthFailureKind.invalidResponse);
       }
       try {
-        await _save(session);
-      } on AuthFailure {
+        if (!await _save(session, intent)) {
+          await _revoke(session);
+          return;
+        }
+      } on AuthFailure catch (failure) {
         await _revoke(session);
-        rethrow;
+        // A storage error can follow a committed write. Clear the possible
+        // credential before returning to Sign In, preserving recovery failure.
+        await _clearSession(failure.kind, intent);
+        return;
       }
       _activate(session);
     } on AuthFailure catch (failure) {
-      _set(AuthStatus.signedOut, failure.kind);
-    } on Exception {
-      _set(AuthStatus.signedOut, AuthFailureKind.unavailable);
+      if (_owns(intent)) _set(AuthStatus.signedOut, failure.kind);
+    } catch (_) {
+      if (_owns(intent)) {
+        _set(AuthStatus.signedOut, AuthFailureKind.unavailable);
+      }
     }
   }
 
   Future<void> signOut() async {
     if (_status == AuthStatus.signingOut) return;
+    final intent = ++_intent;
+    if (_status == AuthStatus.submitting &&
+        _registrationEmail != null &&
+        !_registrationNeedsSignIn) {
+      _registrationNeedsSignIn = true;
+      _registrationNotice = 'Registration may have completed. Try signing in with your email and password.';
+    }
     var session = _session;
     _session = null;
     _set(AuthStatus.signingOut);
@@ -252,33 +371,55 @@ class AuthController extends ChangeNotifier {
         /* Clearing the local record remains mandatory. */
       }
     }
-    await _clearSession();
+    await _clearSession(null, intent);
     if (session != null) await _revoke(session);
   }
 
-  Future<void> _save(Session session) async {
-    try {
-      await _sessionStore.write(StoredSession(session));
-    } on Exception {
-      throw const AuthFailure(AuthFailureKind.storage);
-    }
+  bool _owns(int intent) => intent == _intent;
+
+  Future<T> _storage<T>(Future<T> Function() action) {
+    final result = _storageTail.then((_) => action());
+    _storageTail = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return result;
   }
 
-  Future<void> _clearSession([AuthFailureKind? notice]) async {
+  Future<bool> _save(Session session, int intent) => _storage(() async {
+    if (!_owns(intent)) return false;
     try {
-      await _sessionStore.clear();
-      _clearBeforeRestore = false;
-      _set(AuthStatus.signedOut, notice);
-    } on Exception {
-      _clearBeforeRestore = true;
-      _set(AuthStatus.recoveryRequired, AuthFailureKind.storage);
+      await _sessionStore.write(StoredSession(session));
+      if (_owns(intent)) _clearBeforeRestore = false;
+      return _owns(intent);
+    } catch (_) {
+      if (_owns(intent)) _clearBeforeRestore = true;
+      throw const AuthFailure(AuthFailureKind.storage);
     }
+  });
+
+  Future<void> _clearSession([AuthFailureKind? notice, int? ownerIntent]) {
+    final intent = ownerIntent ?? _intent;
+    return _storage(() async {
+      if (!_owns(intent)) return;
+      try {
+        await _sessionStore.clear();
+        if (!_owns(intent)) return;
+        _session = null;
+        _clearBeforeRestore = false;
+        _set(AuthStatus.signedOut, notice);
+      } catch (_) {
+        if (!_owns(intent)) return;
+        _clearBeforeRestore = true;
+        _set(AuthStatus.recoveryRequired, AuthFailureKind.storage);
+      }
+    });
   }
 
   Future<void> _revoke(Session session) async {
     try {
       await _transport?.signOut(session.accessToken);
-    } on Exception {
+    } catch (_) {
       // The local sign-out result is already visible. Revocation is best effort.
     }
   }
@@ -295,6 +436,16 @@ class AuthController extends ChangeNotifier {
   void _set(AuthStatus status, [AuthFailureKind? failure]) {
     _status = status;
     _failure = failure;
-    notifyListeners();
+    _notify();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }

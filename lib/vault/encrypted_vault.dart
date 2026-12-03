@@ -495,6 +495,16 @@ class EncryptedVault {
     }
   });
 
+  /// Read an already-open device snapshot without unlocking or changing it.
+  /// Background consumers must not reopen keys after explicit sign-out/lock.
+  Future<Map<String, dynamic>> readDevice() => _serial(() async {
+    final record = await _requiredRecord();
+    if (record['v'] != 2) throw const VaultLegacyFormat();
+    final dek = _shared.dek;
+    if (dek == null) throw const VaultLocked();
+    return _decrypt(_snapshot(await _snapshots.read(_name)), dek);
+  });
+
   /// Atomically read, authenticate, transform and replace a device snapshot.
   /// The synchronous transform must not re-enter this vault. All handles in
   /// this app isolate share the same queue, including key clearing on lock.

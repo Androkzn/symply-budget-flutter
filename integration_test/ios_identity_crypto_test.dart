@@ -1,4 +1,5 @@
-// TRD §4 / TR-CRYPTO-4, TR-CRYPTO-5: native-key interoperability gate.
+// SB-SYNC-1 / SB-NATIVE-1: native-key and crypto-buffer interoperability.
+// Ionic codec sources are implementation references, not product policy.
 // Run on physical iOS with the automatically registered FlutterCryptography
 // P-256 provider. Device private keys are never exported by this gate.
 import 'dart:async';
@@ -21,6 +22,11 @@ import 'package:symply_budget_flutter/sync/native_crypto.dart';
 const _runId = String.fromEnvironment('SYMPLY_IOS_GATE_ID');
 final _validRunId = RegExp(r'^[a-z0-9-]{6,24}$').hasMatch(_runId);
 String _stage = 'startup';
+final _bufferChecks = <String, bool>{
+  'nativeAesWithoutFallback': false,
+  'largeLegalOperation': false,
+  'repeatedNativeOpen': false,
+};
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -238,6 +244,13 @@ void main() {
     );
 
     _reach('scoped-native-sync-roundtrip');
+    // Force the actual platform AES channel even for a small HDK. A rejecting
+    // fallback makes a native-provider failure observable instead of passing
+    // through Dart. Production channel thresholds are not changed.
+    final originalProvider = Cryptography.instance;
+    Cryptography.instance = _NativeAesRequired();
+    addTearDown(() => Cryptography.instance = originalProvider);
+    _bufferChecks['nativeAesWithoutFallback'] = true;
     const deviceId = '22222222-2222-4222-8222-222222222222';
     const memberId = '33333333-3333-4333-8333-333333333333';
     const householdId = '11111111-1111-4111-8111-111111111111';
@@ -295,6 +308,44 @@ void main() {
         isA<CryptoError>().having((e) => e.code, 'code', 'seal.bad_signature'),
       ),
     );
+    _reach('large-native-aes-buffer');
+    final largeOperation = BudgetOp(
+      opId: '55555555-5555-4555-8555-555555555555',
+      hlc: HlcClock(deviceId).send(2).stamp,
+      deviceId: deviceId,
+      memberId: memberId,
+      entity: EntityKind.transaction,
+      entityId: '66666666-6666-4666-8666-666666666666',
+      action: OpAction.upsert,
+      fields: {'note': '界' * 500, 'payee': '界' * 100},
+    );
+    final large = await sealOp(
+      op: largeOperation,
+      householdId: householdId,
+      hdk: hdk,
+      signingKeyHandle: scoped.keyHandle,
+      sign: scoped.sign,
+    );
+    expect(fromBase64Url(large.payload).length > 2000, isTrue);
+    expect(fromBase64Url(large.payload).length < sealedPayloadMaxBytes, isTrue);
+    _bufferChecks['largeLegalOperation'] = true;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final decoded = await openSealedOp(
+        sealed: large,
+        householdId: householdId,
+        keyring: {1: hdk},
+        authorSigningPublicKey: registration.signingPublicKey,
+        authorDeviceId: deviceId,
+        verify: scoped.verify,
+      );
+      expect(
+        canonicalJson(decoded.toJson()) ==
+            canonicalJson(largeOperation.toJson()),
+        isTrue,
+      );
+    }
+    _bufferChecks['repeatedNativeOpen'] = true;
+    _reach('native-hdk-buffer');
     final envelope = await wrapHdkForDevice(
       hdk: hdk,
       householdId: householdId,
@@ -323,6 +374,7 @@ void main() {
     final after = await identity.forAccount(backend, email);
     expect(after.signingPublicKey == registration.signingPublicKey, isTrue);
     expect(after.agreementPublicKey == registration.agreementPublicKey, isTrue);
+    expect(_bufferChecks.values.every((value) => value), isTrue);
     _reach('assertions-complete');
   });
 }
@@ -353,6 +405,7 @@ void _report(String status) {
           'pid': pid,
           'status': status,
           'stage': _stage,
+          'bufferChecks': _bufferChecks,
         }),
         flush: true,
       )
@@ -360,4 +413,43 @@ void _report(String status) {
   } on FileSystemException {
     debugPrintSynchronously('SYMPLY_IDENTITY_CRYPTO_GATE: report-unavailable');
   }
+}
+
+/// Test-only routing policy, with real native cryptography and no fallback.
+class _NativeAesRequired extends FlutterCryptography {
+  @override
+  AesGcm aesGcm({int secretKeyLength = 32, int nonceLength = 12}) {
+    if (nonceLength != 12) throw StateError('Native AES nonce unsupported.');
+    return FlutterAesGcm(
+      secretKeyLength: secretKeyLength,
+      channelPolicy: const CryptographyChannelPolicy(
+        minLength: 0,
+        maxLength: null,
+      ),
+      fallback: _RejectAesFallback(secretKeyLength),
+    );
+  }
+}
+
+class _RejectAesFallback extends AesGcm {
+  _RejectAesFallback(this.secretKeyLength) : super.constructor();
+  @override
+  final int secretKeyLength;
+  @override
+  int get nonceLength => 12;
+  @override
+  Future<SecretBox> encrypt(
+    List<int> clearText, {
+    required SecretKey secretKey,
+    List<int>? nonce,
+    List<int> aad = const [],
+    Uint8List? possibleBuffer,
+  }) async => throw StateError('Native AES required; fallback refused.');
+  @override
+  Future<List<int>> decrypt(
+    SecretBox secretBox, {
+    required SecretKey secretKey,
+    List<int> aad = const [],
+    Uint8List? possibleBuffer,
+  }) async => throw StateError('Native AES required; fallback refused.');
 }

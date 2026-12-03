@@ -335,7 +335,13 @@ Future<BudgetOp> openSealedOp({
   } catch (_) {
     throw const CryptoError('seal.invalid_op');
   } finally {
-    plaintext.fillRange(0, plaintext.length, 0);
+    // Native providers may return immutable plaintext. Erasure is best effort
+    // and must not replace successful parsing or its sanitized error.
+    try {
+      plaintext.fillRange(0, plaintext.length, 0);
+    } on UnsupportedError {
+      // The provider owns this immutable allocation.
+    }
   }
   if (op.opId != sealed.opId || op.deviceId != authorDeviceId) {
     throw const CryptoError('seal.mismatch');
@@ -355,6 +361,7 @@ Future<SecretKey> _deriveKek(
   if (result.length != 32 || result.any((b) => b < 0 || b > 255)) {
     throw const CryptoError('envelope.invalid');
   }
+  // Native agreement results are borrowed. Erase only our writable copy.
   final shared = Uint8List.fromList(result);
   try {
     return await Hkdf(
@@ -453,7 +460,12 @@ Future<HouseholdKey> unwrapHdk({
         messagesUsed: messagesUsed,
       );
     } finally {
-      raw.fillRange(0, raw.length, 0);
+      // importHdkRaw owns its copy; native decrypted bytes may be immutable.
+      try {
+        raw.fillRange(0, raw.length, 0);
+      } on UnsupportedError {
+        // The provider owns this immutable allocation.
+      }
     }
   } catch (_) {
     throw const CryptoError('envelope.invalid');

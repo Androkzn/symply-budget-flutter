@@ -1,0 +1,329 @@
+import 'dart:convert';
+
+import 'package:cryptography/cryptography.dart';
+
+import '../domain/budget.dart';
+import '../vault/encrypted_vault.dart';
+import 'crypto.dart';
+
+class OutboxFailure implements Exception {
+  const OutboxFailure(this.code);
+  final String code;
+  @override
+  String toString() => 'OutboxFailure: $code';
+}
+
+/// Encrypted local queue, bound explicitly to one household/device/member.
+/// No HTTP, membership inference or UI token access. Callers must authenticate
+/// delivered keys and establish membership before binding a household.
+///
+/// Key use is durable before encryption; a crash or failed signature consumes
+/// its reservation. This is a local counter, not a distributed household quota.
+/// Local operations must already be in the durable ledger, so an interrupted
+/// queue operation can be rediscovered after restart without losing the edit.
+class DurableOutbox {
+  DurableOutbox({
+    required this.vault,
+    required this.householdId,
+    required this.deviceId,
+    required this.memberId,
+  }) {
+    if (![householdId, deviceId, memberId].every(isUuid)) {
+      throw const OutboxFailure('outbox.context');
+    }
+  }
+  final EncryptedVault vault;
+  final String householdId, deviceId, memberId;
+  static const _namespace = 'relayOutbox';
+
+  /// First-epoch provisioning only. Same-key retries preserve all usage and
+  /// receipts; a different key/epoch is refused until explicit rotation exists.
+  Future<void> initialize(HouseholdKey key) async {
+    final raw = await exportHdkRaw(key);
+    try {
+      final encoded = toBase64Url(raw);
+      await vault.updateDevice((root) {
+        _context(root);
+        final journals = _journals(root);
+        if (journals.containsKey(householdId)) {
+          final state = _state(root);
+          if (state['epoch'] != key.epoch || state['key'] != encoded) {
+            throw const OutboxFailure('outbox.key_conflict');
+          }
+          // Never reset the persisted encryption counter by reimporting a key.
+          return root;
+        }
+        journals[householdId] = {
+          'v': 1,
+          'deviceId': deviceId,
+          'memberId': memberId,
+          'epoch': key.epoch,
+          'key': encoded,
+          'used': key.messagesUsed,
+          'pending': <String, dynamic>{},
+          'reservations': <String, dynamic>{},
+          'receipts': <String, dynamic>{},
+        };
+        return {...root, _namespace: journals};
+      });
+    } finally {
+      raw.fillRange(0, raw.length, 0);
+    }
+  }
+
+  /// Returns null for an already acknowledged operation. Pending retries return
+  /// the exact original payload; they do not sign again or charge another use.
+  Future<SealedOpUpload?> enqueue(
+    BudgetOp operation, {
+    required NativeSign sign,
+  }) async {
+    if (operation.deviceId != deviceId || operation.memberId != memberId) {
+      throw const OutboxFailure('outbox.author');
+    }
+    final digest = (await Sha256().hash(
+      utf8.encode(canonicalJson(operation.toJson())),
+    )).bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    SealedOpUpload? existing;
+    var acknowledged = false;
+    int? epoch, beforeUse, reservation;
+    String? rawKey;
+    await vault.updateDevice((root) {
+      final state = _state(root);
+      final ledger = BudgetState.fromJson(
+        Map<String, Object?>.from(root['ledger'] as Map),
+      );
+      final stored = ledger.operations
+          .where((op) => op.opId == operation.opId)
+          .firstOrNull;
+      if (stored == null ||
+          canonicalJson(stored.toJson()) != canonicalJson(operation.toJson())) {
+        throw const OutboxFailure('outbox.operation_not_durable');
+      }
+      final receipts = state['receipts'] as Map<String, dynamic>;
+      final receipt = receipts[operation.opId];
+      if (receipt != null) {
+        if ((receipt as Map)['hash'] != digest) {
+          throw const OutboxFailure('outbox.op_conflict');
+        }
+        acknowledged = true;
+        return root;
+      }
+      final pending = state['pending'] as Map<String, dynamic>;
+      final old = pending[operation.opId];
+      if (old != null) {
+        if ((old as Map)['hash'] != digest) {
+          throw const OutboxFailure('outbox.op_conflict');
+        }
+        existing = _sealed(old['sealed']);
+        return root;
+      }
+      final reservations = state['reservations'] as Map<String, dynamic>;
+      final abandoned = reservations[operation.opId];
+      if (abandoned != null && (abandoned as Map)['hash'] != digest) {
+        throw const OutboxFailure('outbox.op_conflict');
+      }
+      final used = state['used'] as int;
+      if (used >= maxMessagesPerKey) {
+        throw const OutboxFailure('outbox.key_budget_exhausted');
+      }
+      epoch = state['epoch'] as int;
+      rawKey = state['key'] as String;
+      beforeUse = used;
+      reservation = used + 1;
+      state['used'] = used + 1;
+      reservations[operation.opId] = {'hash': digest, 'use': reservation};
+      return root;
+    });
+    if (acknowledged) return null;
+    if (existing != null) return existing;
+    final raw = fromBase64Url(rawKey!);
+    late HouseholdKey key;
+    try {
+      key = await importHdkRaw(raw, epoch!, messagesUsed: beforeUse!);
+    } finally {
+      raw.fillRange(0, raw.length, 0);
+    }
+    final sealed = await sealOp(
+      op: operation,
+      householdId: householdId,
+      hdk: key,
+      signingKeyHandle: deviceId,
+      sign: sign,
+    );
+    await vault.updateDevice((root) {
+      final state = _state(root);
+      final reservations = state['reservations'] as Map<String, dynamic>;
+      final current = reservations[operation.opId];
+      if (state['epoch'] != epoch ||
+          current is! Map ||
+          current['hash'] != digest ||
+          current['use'] != reservation) {
+        throw const OutboxFailure('outbox.reservation_changed');
+      }
+      (state['pending'] as Map<String, dynamic>)[operation.opId] = {
+        'hash': digest,
+        'sealed': sealed.toJson(),
+      };
+      reservations.remove(operation.opId);
+      return root;
+    });
+    return sealed;
+  }
+
+  Future<int> usage() async => _state(await vault.readDevice())['used'] as int;
+
+  Future<List<SealedOpUpload>> pending() async {
+    final state = _state(await vault.readDevice());
+    return List.unmodifiable(
+      (state['pending'] as Map<String, dynamic>).values.map(
+        (value) => _sealed((value as Map)['sealed']),
+      ),
+    );
+  }
+
+  /// Only exact attempted payloads with a complete, valid server receipt may be
+  /// removed. Timeout/unknown response callers retain the original queue.
+  Future<void> acknowledge(
+    List<SealedOpUpload> attempted,
+    Map<String, int> accepted,
+  ) async {
+    final ids = attempted.map((op) => op.opId).toSet();
+    if (attempted.isEmpty ||
+        ids.length != attempted.length ||
+        accepted.length != ids.length ||
+        !ids.every(accepted.containsKey) ||
+        accepted.values.any((seq) => seq < 1) ||
+        accepted.values.toSet().length != accepted.length) {
+      throw const OutboxFailure('outbox.receipt');
+    }
+    await vault.updateDevice((root) {
+      final state = _state(root);
+      final pending = state['pending'] as Map<String, dynamic>;
+      final receipts = state['receipts'] as Map<String, dynamic>;
+      for (final sent in attempted) {
+        final value = pending[sent.opId];
+        if (value == null) {
+          final previous = receipts[sent.opId];
+          if (previous is! Map || previous['seq'] != accepted[sent.opId]) {
+            throw const OutboxFailure('outbox.receipt');
+          }
+          continue;
+        }
+        final stored = _sealed((value as Map)['sealed']);
+        if (stored.keyEpoch != sent.keyEpoch ||
+            stored.payload != sent.payload) {
+          throw const OutboxFailure('outbox.receipt');
+        }
+      }
+      for (final sent in attempted) {
+        final value = pending.remove(sent.opId);
+        if (value != null) {
+          receipts[sent.opId] = {
+            'hash': (value as Map)['hash'],
+            'seq': accepted[sent.opId],
+          };
+        }
+      }
+      return root;
+    });
+  }
+
+  void _context(Map<String, dynamic> root) {
+    if (root['version'] != 1 ||
+        root['deviceId'] != deviceId ||
+        root['memberId'] != memberId ||
+        root['ledger'] is! Map) {
+      throw const OutboxFailure('outbox.context');
+    }
+  }
+
+  Map<String, dynamic> _journals(Map<String, dynamic> root) {
+    final value = root[_namespace];
+    if (value == null) return <String, dynamic>{};
+    if (value is! Map<String, dynamic> || value.keys.any((id) => !isUuid(id))) {
+      throw const OutboxFailure('outbox.corrupted');
+    }
+    return value;
+  }
+
+  Map<String, dynamic> _state(Map<String, dynamic> root) {
+    _context(root);
+    final value = _journals(root)[householdId];
+    if (value == null) throw const OutboxFailure('outbox.not_initialized');
+    if (value is! Map<String, dynamic> ||
+        value['v'] != 1 ||
+        value['deviceId'] != deviceId ||
+        value['memberId'] != memberId) {
+      throw const OutboxFailure('outbox.corrupted');
+    }
+    final epoch = value['epoch'], used = value['used'];
+    if (epoch is! int ||
+        epoch < 1 ||
+        epoch > maxKeyEpoch ||
+        used is! int ||
+        used < 0 ||
+        used > maxMessagesPerKey ||
+        value['key'] is! String) {
+      throw const OutboxFailure('outbox.corrupted');
+    }
+    try {
+      final raw = fromBase64Url(value['key'] as String);
+      try {
+        if (raw.length != 32) throw const OutboxFailure('outbox.corrupted');
+      } finally {
+        raw.fillRange(0, raw.length, 0);
+      }
+    } catch (_) {
+      throw const OutboxFailure('outbox.corrupted');
+    }
+    for (final name in ['pending', 'reservations', 'receipts']) {
+      final rows = value[name];
+      if (rows is! Map<String, dynamic>) {
+        throw const OutboxFailure('outbox.corrupted');
+      }
+      for (final entry in rows.entries) {
+        final row = entry.value;
+        if (!isUuid(entry.key) ||
+            row is! Map ||
+            row['hash'] is! String ||
+            !RegExp(r'^[a-f0-9]{64}$').hasMatch(row['hash'] as String)) {
+          throw const OutboxFailure('outbox.corrupted');
+        }
+        if (name == 'pending') {
+          if (_sealed(row['sealed']).opId != entry.key) {
+            throw const OutboxFailure('outbox.corrupted');
+          }
+        }
+        if (name == 'reservations' &&
+            (row['use'] is! int ||
+                (row['use'] as int) < 1 ||
+                (row['use'] as int) > used)) {
+          throw const OutboxFailure('outbox.corrupted');
+        }
+        if (name == 'receipts' &&
+            (row['seq'] is! int || (row['seq'] as int) < 1)) {
+          throw const OutboxFailure('outbox.corrupted');
+        }
+      }
+    }
+    return value;
+  }
+
+  SealedOpUpload _sealed(Object? value) {
+    try {
+      final op = SealedOpUpload.fromJson(
+        Map<String, Object?>.from(value as Map),
+      );
+      if (!isUuid(op.opId) || op.payload.length > sealedPayloadMaxChars) {
+        throw const OutboxFailure('outbox.corrupted');
+      }
+      final bytes = fromBase64Url(op.payload);
+      if (bytes.length < 92 || bytes.length > sealedPayloadMaxBytes) {
+        throw const OutboxFailure('outbox.corrupted');
+      }
+      return op;
+    } catch (_) {
+      throw const OutboxFailure('outbox.corrupted');
+    }
+  }
+}
