@@ -1,0 +1,129 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:symply_budget_flutter/auth/auth.dart';
+import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
+import 'package:symply_budget_flutter/main.dart';
+import 'package:symply_budget_flutter/vault/encrypted_vault.dart';
+import 'package:symply_budget_flutter/vault/vault_access.dart';
+
+import '../auth_test.dart' show FixtureTransport, session;
+import 'access_test.dart' show Accounts, backend, member, device;
+import 'encrypted_vault_test.dart' show Fixture;
+
+Future<(VaultAccessController, EncryptedVault, Accounts)> prepare() async {
+  final io = Fixture();
+  final accounts = Accounts();
+  final vault = await EncryptedVault.forTesting(
+    backend: backend,
+    userId: member,
+    secureStore: io.secure,
+    snapshotStore: io.snapshots,
+    iterations: 2,
+  );
+  final access = VaultAccessController(
+    accounts: accounts,
+    open: (_) async => vault,
+  );
+  await access.prepare(backend: backend, userId: member, deviceId: device);
+  return (access, vault, accounts);
+}
+
+void main() {
+  testWidgets(
+    'normal budget setup and open require neither app PIN nor mandatory OS prompt',
+    (tester) async {
+      final (access, _, _) = await prepare();
+      final auth = AuthController(sessionStore: MemorySessionStore());
+      addTearDown(access.dispose);
+      addTearDown(auth.dispose);
+      await tester.pumpWidget(
+        SymplyBudgetApp(
+          controller: auth,
+          localAccess: access,
+          backend: backend,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Create your budget'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.text('PIN'), findsNothing);
+      expect(find.text('Confirm PIN'), findsNothing);
+      await tester.tap(find.text('Create budget'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BudgetHome), findsOneWidget);
+      expect(find.byTooltip('Lock budget'), findsNothing);
+      expect(find.byTooltip('Sign out'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'existing device-stored budget opens offline without restoring online session',
+    (tester) async {
+      final (first, vault, accounts) = await prepare();
+      await first.createDevice('Offline budget', 'CAD');
+      await first.lock();
+      final access = VaultAccessController(
+        accounts: accounts,
+        open: (_) async => vault,
+      );
+      final api = FixtureTransport();
+      final auth = AuthController(
+        sessionStore: MemorySessionStore(StoredSession(session(expired: true))),
+        transport: api,
+      );
+      addTearDown(first.dispose);
+      addTearDown(access.dispose);
+      addTearDown(auth.dispose);
+      await access.restore(configuredBackend: backend);
+      await tester.pumpWidget(
+        SymplyBudgetApp(
+          controller: auth,
+          localAccess: access,
+          backend: backend,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(BudgetHome), findsOneWidget);
+      expect(api.refreshes, isEmpty);
+      expect(api.attempts, 0);
+      expect(find.text('PIN'), findsNothing);
+      expect(find.text('Unlock your budget'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'explicit sign out clears cold online session but preserves budget files',
+    (tester) async {
+      final (first, vault, accounts) = await prepare();
+      await first.createDevice('Retained budget', 'CAD');
+      await first.lock();
+      final store = MemorySessionStore(StoredSession(session()));
+      final api = FixtureTransport();
+      final auth = AuthController(sessionStore: store, transport: api);
+      final access = VaultAccessController(
+        accounts: accounts,
+        open: (_) async => vault,
+        onReauthenticate: auth.signOut,
+      );
+      addTearDown(first.dispose);
+      addTearDown(access.dispose);
+      addTearDown(auth.dispose);
+      await access.restore(configuredBackend: backend);
+      await tester.pumpWidget(
+        SymplyBudgetApp(
+          controller: auth,
+          localAccess: access,
+          backend: backend,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Sign out'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(store.session, isNull);
+      expect(accounts.selected, isNull);
+      expect(await vault.exists(), isTrue);
+      expect(api.revoked, ['fixture-access']);
+    },
+  );
+}

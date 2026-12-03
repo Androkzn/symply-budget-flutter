@@ -196,8 +196,9 @@ String csvCell(Object? value) {
       RegExp(r'^[\t\r]').hasMatch(text)) {
     text = "'$text";
   }
-  if (RegExp('[",\n\r]').hasMatch(text))
+  if (RegExp('[",\n\r]').hasMatch(text)) {
     text = '"${text.replaceAll('"', '""')}"';
+  }
   return text;
 }
 

@@ -228,9 +228,9 @@ class _MortgagePageState extends State<MortgagePage> {
       actions: [
         if (widget.onLock != null)
           IconButton(
-            tooltip: 'Lock budget',
+            tooltip: 'Sign out',
             onPressed: widget.onLock,
-            icon: const Icon(Icons.lock_outline),
+            icon: const Icon(Icons.logout),
           ),
       ],
     ),

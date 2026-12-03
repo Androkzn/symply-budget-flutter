@@ -362,9 +362,9 @@ class _BudgetEditorState extends State<_BudgetEditor> {
                             ),
                           ),
                           IconButton(
-                            tooltip: 'Lock budget',
+                            tooltip: 'Sign out',
                             onPressed: widget.onLock,
-                            icon: const Icon(Icons.lock_outline),
+                            icon: const Icon(Icons.logout),
                           ),
                           IconButton(
                             tooltip: 'Close editor',

@@ -1,3 +1,5 @@
+// SUPERSEDED: experimental custom-PIN fixture; not RN product acceptance.
+// Retained solely to preserve the historical fixture and its source provenance.
 // AC-OFFLINE-01 / SB-LOCK-1, SB-BUD-2, SB-DASH-1: two physical iOS processes.
 // Production app.main + native vault + PBKDF2-SHA-256 (600000), no injected I/O.
 // First: isolated HTTPS registration fixture, UI login/setup/account/category.
@@ -78,199 +80,214 @@ void main() {
       _report(passed && _stage == 'assertions-complete' ? 'PASS' : 'FAIL');
     }),
   );
-  testWidgets('physical iOS offline budget $_phase journey', (tester) async {
-    try {
-      _require(Platform.isIOS && _validId);
-      _require(!_resultFile(_phase).existsSync());
-      _reportEnabled = true;
-      _reach('configuration');
-      final endpoint = Uri.parse(_endpoint);
-      _require(endpoint.scheme == 'https' && endpoint.host.isNotEmpty);
-      final client = http.Client();
-      addTearDown(client.close);
-      final api = SpringAuthApi(baseUri: endpoint, client: client);
-      final accounts = ActiveVaultAccountStore();
-      final sessions = SecureSessionStore(apiBaseUri: api.baseUri);
-      _require(EncryptedVault.productionIterations == 600000);
-      _reach('physical-secure-enclave');
-      _require(await const NativeDeviceIdentity().isSupported());
-      _checks['physicalSecureEnclave'] = true;
-      tester.testTextInput.register();
-      addTearDown(tester.testTextInput.unregister);
+  testWidgets(
+    'physical iOS offline budget $_phase journey',
+    (tester) async {
+      try {
+        _require(Platform.isIOS && _validId);
+        _require(!_resultFile(_phase).existsSync());
+        _reportEnabled = true;
+        _reach('configuration');
+        final endpoint = Uri.parse(_endpoint);
+        _require(endpoint.scheme == 'https' && endpoint.host.isNotEmpty);
+        final client = http.Client();
+        addTearDown(client.close);
+        final api = SpringAuthApi(baseUri: endpoint, client: client);
+        final accounts = ActiveVaultAccountStore();
+        final sessions = SecureSessionStore(apiBaseUri: api.baseUri);
+        _require(EncryptedVault.productionIterations == 600000);
+        _reach('physical-secure-enclave');
+        _require(await const NativeDeviceIdentity().isSupported());
+        _checks['physicalSecureEnclave'] = true;
+        tester.testTextInput.register();
+        addTearDown(tester.testTextInput.unregister);
 
-      if (_restart) {
-        _reach('first-phase-evidence');
-        final first = jsonDecode(await _resultFile('first').readAsString());
-        _require(first is Map<String, dynamic>);
-        final evidence = first as Map<String, dynamic>;
-        _require(evidence['runId'] == _runId && evidence['phase'] == 'first');
-        _require(evidence['verdict'] == 'PASS' && evidence['status'] == 'PASS');
-        _require(evidence['stage'] == 'assertions-complete');
-        _require(evidence['pid'] is int && evidence['pid'] != pid);
-        _require(evidence['kdfIterations'] == 600000);
-        final checks = evidence['checks'];
-        _require(
-          checks is Map &&
-              checks.isNotEmpty &&
-              checks.values.every((v) => v == true),
-        );
-        _checks['firstPhaseEvidence'] = true;
-        _reach('retained-active-scope');
-        final active = await accounts.read();
-        _require(active != null && active.backend == api.baseUri);
-        _scopeHash = await _hash(active!.scope);
-        _require(_scopeHash == evidence['scopeSha256']);
-        _checks['activeScope'] = true;
-        await _checkProductionKdf();
-        final stored = await sessions.read();
-        if (stored != null) _require(stored.session.user.id == active.userId);
-        _onlineSessionState = stored == null
-            ? 'absent'
-            : stored.session.expiresAt.isAfter(DateTime.now())
-            ? 'unexpired'
-            : 'expired';
+        if (_restart) {
+          _reach('first-phase-evidence');
+          final first = jsonDecode(await _resultFile('first').readAsString());
+          _require(first is Map<String, dynamic>);
+          final evidence = first as Map<String, dynamic>;
+          _require(evidence['runId'] == _runId && evidence['phase'] == 'first');
+          _require(
+            evidence['verdict'] == 'PASS' && evidence['status'] == 'PASS',
+          );
+          _require(evidence['stage'] == 'assertions-complete');
+          _require(evidence['pid'] is int && evidence['pid'] != pid);
+          _require(evidence['kdfIterations'] == 600000);
+          final checks = evidence['checks'];
+          _require(
+            checks is Map &&
+                checks.isNotEmpty &&
+                checks.values.every((v) => v == true),
+          );
+          _checks['firstPhaseEvidence'] = true;
+          _reach('retained-active-scope');
+          final active = await accounts.read();
+          _require(active != null && active.backend == api.baseUri);
+          _scopeHash = await _hash(active!.scope);
+          _require(_scopeHash == evidence['scopeSha256']);
+          _checks['activeScope'] = true;
+          await _checkProductionKdf();
+          final stored = await sessions.read();
+          if (stored != null) _require(stored.session.user.id == active.userId);
+          _onlineSessionState = stored == null
+              ? 'absent'
+              : stored.session.expiresAt.isAfter(DateTime.now())
+              ? 'unexpired'
+              : 'expired';
 
-        _reach('backend-unavailable-probe');
-        await _requireUnreachable(api.baseUri);
-        _checks['backendUnavailableBeforeStartup'] = true;
-        _reach('offline-app-entry');
-        await app.main();
-        await _waitFor(tester, find.text('Unlock your budget'));
-        _require(find.text('Welcome to Symply Budget').evaluate().isEmpty);
-        _require(
-          find.widgetWithText(FilledButton, 'Sign in').evaluate().isEmpty,
-        );
-        _reach('offline-pin-unlock');
-        await _unlock(tester);
-        _checks['offlineUnlock'] = true;
-        _checkBudget(
-          tester,
-          balance: 'CAD 100.00',
-          spent: 'CAD 0.00',
-          transactions: 0,
-        );
-        _checks['restoredOpeningBalance'] = true;
+          _reach('backend-unavailable-probe');
+          await _requireUnreachable(api.baseUri);
+          _checks['backendUnavailableBeforeStartup'] = true;
+          _reach('offline-app-entry');
+          await app.main();
+          await _waitFor(tester, find.text('Unlock your budget'));
+          _require(find.text('Welcome to Symply Budget').evaluate().isEmpty);
+          _require(
+            find.widgetWithText(FilledButton, 'Sign in').evaluate().isEmpty,
+          );
+          _reach('offline-pin-unlock');
+          await _unlock(tester);
+          _checks['offlineUnlock'] = true;
+          _checkBudget(
+            tester,
+            balance: 'CAD 100.00',
+            spent: 'CAD 0.00',
+            transactions: 0,
+          );
+          _checks['restoredOpeningBalance'] = true;
 
-        _reach('offline-add-expense');
-        await _tab(tester, 'Spending');
-        await _tap(
-          tester,
-          find.widgetWithText(OutlinedButton, 'Add transaction'),
-        );
-        await _enterKey(tester, 'amount', '12.34');
-        await _enterKey(tester, 'payee', 'Synthetic offline market');
-        await _save(tester);
-        await _tab(tester, 'Dashboard');
-        _checkBudget(
-          tester,
-          balance: 'CAD 87.66',
-          spent: 'CAD 12.34',
-          transactions: 1,
-        );
-        _checks['expenseDashboardAndBalance'] = true;
+          _reach('offline-add-expense');
+          await _tab(tester, 'Spending');
+          await _tap(
+            tester,
+            find.widgetWithText(OutlinedButton, 'Add transaction'),
+          );
+          await _enterKey(tester, 'amount', '12.34');
+          await _enterKey(tester, 'payee', 'Synthetic offline market');
+          await _save(tester);
+          await _tab(tester, 'Dashboard');
+          _checkBudget(
+            tester,
+            balance: 'CAD 87.66',
+            spent: 'CAD 12.34',
+            transactions: 1,
+          );
+          _checks['expenseDashboardAndBalance'] = true;
 
-        _reach('lock-and-reunlock');
-        await _tap(tester, find.byTooltip('Lock budget'));
-        await _waitFor(tester, find.text('Unlock your budget'));
-        _require(find.byType(BudgetHome).evaluate().isEmpty);
-        _require(find.text('CAD 87.66').evaluate().isEmpty);
-        await _unlock(tester);
-        _checkBudget(
-          tester,
-          balance: 'CAD 87.66',
-          spent: 'CAD 12.34',
-          transactions: 1,
-        );
-        final retained = await accounts.read();
-        _require(retained != null && await _hash(retained.scope) == _scopeHash);
-        _checks['lockReunlockPersistence'] = true;
-      } else {
-        _reach('fresh-active-pointer');
-        _require(await accounts.read() == null);
-        _require(await sessions.read() == null);
-        _checks['freshActivePointer'] = true;
-        final email = 'ios-offline-$_runId@example.test';
-        final password = 'Gate-Only88!$_runId-7nLpQ';
-        _reach('live-registration-fixture');
-        final user = await api.register(
-          email: email,
-          password: password,
-          displayName: 'iOS offline acceptance',
-        );
-        _checks['realRegistration'] = true;
-        _network['backendProbe'] = 'registration-201';
-        _network['backendUnavailable'] = false;
-        _reach('normal-app-login');
-        await app.main();
-        await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
-        await _enterLabel(tester, 'Email', email);
-        await _enterLabel(tester, 'Password', password);
-        await _tap(tester, find.widgetWithText(FilledButton, 'Sign in'));
-        await _waitFor(tester, find.text('Welcome to Symply Budget'));
-        final stored = await sessions.read();
-        _require(stored != null && stored.session.user.id == user.id);
-        _require(stored!.session.expiresAt.isAfter(DateTime.now()));
-        _onlineSessionState = 'unexpired';
-        _checks['loginWelcome'] = true;
-        _reach('pin-vault-setup');
-        await _tap(tester, find.widgetWithText(FilledButton, 'Continue'));
-        await _waitFor(tester, find.text('Protect your budget'));
-        await _enterLabel(tester, 'Budget name', 'Offline budget $_runId');
-        await _enterLabel(tester, 'PIN', _pin);
-        await _enterLabel(tester, 'Confirm PIN', _pin);
-        await _tap(
-          tester,
-          find.widgetWithText(FilledButton, 'Create local vault'),
-        );
-        await _waitFor(tester, find.byType(BudgetHome));
-        _checks['pinSetup'] = true;
-        _reach('active-vault-scope');
-        final active = await accounts.read();
-        _require(
-          active != null &&
-              active.backend == api.baseUri &&
-              active.userId == user.id,
-        );
-        _scopeHash = await _hash(active!.scope);
-        _checks['activeScope'] = true;
-        await _checkProductionKdf();
-        final initial = tester
-            .widget<BudgetHome>(find.byType(BudgetHome))
-            .controller
-            .view;
-        _require(
-          initial.accounts.isEmpty &&
-              initial.categories.isEmpty &&
-              initial.transactions.isEmpty,
-        );
-        _reach('create-opening-account');
-        await _tap(tester, find.widgetWithText(OutlinedButton, 'Add account'));
-        await _enterKey(tester, 'name', _accountName);
-        await _enterKey(tester, 'amount', '100.00');
-        await _save(tester);
-        _reach('create-category');
-        await _tap(tester, find.widgetWithText(OutlinedButton, 'Add category'));
-        await _enterKey(tester, 'name', _categoryName);
-        await _save(tester);
-        _checkBudget(
-          tester,
-          balance: 'CAD 100.00',
-          spent: 'CAD 0.00',
-          transactions: 0,
-        );
-        _checks['accountAndCategory'] = true;
-        _checks['noExpense'] = true;
-        // Retain the active pointer, encrypted files and Keychain. No logout,
-        // clearing, alternate runtime, reduced KDF or direct ledger writes.
+          _reach('lock-and-reunlock');
+          await _tap(tester, find.byTooltip('Lock budget'));
+          await _waitFor(tester, find.text('Unlock your budget'));
+          _require(find.byType(BudgetHome).evaluate().isEmpty);
+          _require(find.text('CAD 87.66').evaluate().isEmpty);
+          await _unlock(tester);
+          _checkBudget(
+            tester,
+            balance: 'CAD 87.66',
+            spent: 'CAD 12.34',
+            transactions: 1,
+          );
+          final retained = await accounts.read();
+          _require(
+            retained != null && await _hash(retained.scope) == _scopeHash,
+          );
+          _checks['lockReunlockPersistence'] = true;
+        } else {
+          _reach('fresh-active-pointer');
+          _require(await accounts.read() == null);
+          _require(await sessions.read() == null);
+          _checks['freshActivePointer'] = true;
+          final email = 'ios-offline-$_runId@example.test';
+          final password = 'Gate-Only88!$_runId-7nLpQ';
+          _reach('live-registration-fixture');
+          final user = await api.register(
+            email: email,
+            password: password,
+            displayName: 'iOS offline acceptance',
+          );
+          _checks['realRegistration'] = true;
+          _network['backendProbe'] = 'registration-201';
+          _network['backendUnavailable'] = false;
+          _reach('normal-app-login');
+          await app.main();
+          await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
+          await _enterLabel(tester, 'Email', email);
+          await _enterLabel(tester, 'Password', password);
+          await _tap(tester, find.widgetWithText(FilledButton, 'Sign in'));
+          await _waitFor(tester, find.text('Welcome to Symply Budget'));
+          final stored = await sessions.read();
+          _require(stored != null && stored.session.user.id == user.id);
+          _require(stored!.session.expiresAt.isAfter(DateTime.now()));
+          _onlineSessionState = 'unexpired';
+          _checks['loginWelcome'] = true;
+          _reach('pin-vault-setup');
+          await _tap(tester, find.widgetWithText(FilledButton, 'Continue'));
+          await _waitFor(tester, find.text('Protect your budget'));
+          await _enterLabel(tester, 'Budget name', 'Offline budget $_runId');
+          await _enterLabel(tester, 'PIN', _pin);
+          await _enterLabel(tester, 'Confirm PIN', _pin);
+          await _tap(
+            tester,
+            find.widgetWithText(FilledButton, 'Create local vault'),
+          );
+          await _waitFor(tester, find.byType(BudgetHome));
+          _checks['pinSetup'] = true;
+          _reach('active-vault-scope');
+          final active = await accounts.read();
+          _require(
+            active != null &&
+                active.backend == api.baseUri &&
+                active.userId == user.id,
+          );
+          _scopeHash = await _hash(active!.scope);
+          _checks['activeScope'] = true;
+          await _checkProductionKdf();
+          final initial = tester
+              .widget<BudgetHome>(find.byType(BudgetHome))
+              .controller
+              .view;
+          _require(
+            initial.accounts.isEmpty &&
+                initial.categories.isEmpty &&
+                initial.transactions.isEmpty,
+          );
+          _reach('create-opening-account');
+          await _tap(
+            tester,
+            find.widgetWithText(OutlinedButton, 'Add account'),
+          );
+          await _enterKey(tester, 'name', _accountName);
+          await _enterKey(tester, 'amount', '100.00');
+          await _save(tester);
+          _reach('create-category');
+          await _tap(
+            tester,
+            find.widgetWithText(OutlinedButton, 'Add category'),
+          );
+          await _enterKey(tester, 'name', _categoryName);
+          await _save(tester);
+          _checkBudget(
+            tester,
+            balance: 'CAD 100.00',
+            spent: 'CAD 0.00',
+            transactions: 0,
+          );
+          _checks['accountAndCategory'] = true;
+          _checks['noExpense'] = true;
+          // Retain the active pointer, encrypted files and Keychain. No logout,
+          // clearing, alternate runtime, reduced KDF or direct ledger writes.
+        }
+        _require(_checks.values.every((value) => value));
+        _reach('assertions-complete');
+      } catch (_) {
+        // No caught error text, credentials, PIN, keys, session or payload dumps.
+        _report('FAIL');
+        fail('Live iOS offline budget gate failed at $_stage.');
       }
-      _require(_checks.values.every((value) => value));
-      _reach('assertions-complete');
-    } catch (_) {
-      // No caught error text, credentials, PIN, keys, session or payload dumps.
-      _report('FAIL');
-      fail('Live iOS offline budget gate failed at $_stage.');
-    }
-  }, timeout: const Timeout(Duration(minutes: 15)));
+    },
+    timeout: const Timeout(Duration(minutes: 15)),
+    skip: true, // Superseded; corrected RN native journey required.
+  );
 }
 
 Future<void> _requireUnreachable(Uri baseUri) async {

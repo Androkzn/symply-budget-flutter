@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/money.dart';
 import 'vault_access.dart';
 
+/// Local budget setup/recovery only. No app PIN or mandatory biometric prompt.
 class VaultPage extends StatefulWidget {
   const VaultPage({required this.access, super.key});
   final VaultAccessController access;
@@ -12,59 +13,26 @@ class VaultPage extends StatefulWidget {
 }
 
 class _VaultPageState extends State<VaultPage> {
-  final _pin = TextEditingController();
-  final _confirmation = TextEditingController();
   final _name = TextEditingController(text: 'My budget');
   String _currency = 'CAD';
   String? _validation;
 
   @override
   void dispose() {
-    _pin.dispose();
-    _confirmation.dispose();
     _name.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    final access = widget.access;
-    final creating = access.phase == VaultAccessPhase.setup;
-    if (creating && _pin.text != _confirmation.text) {
-      setState(() => _validation = 'PINs do not match.');
-      return;
-    }
-    if (creating &&
-        (_name.text.trim().isEmpty || _name.text.trim().length > 60)) {
+  Future<void> _create() async {
+    if (_name.text.trim().isEmpty || _name.text.trim().length > 60) {
       setState(
         () => _validation = 'Enter a budget name of up to 60 characters.',
       );
       return;
     }
     setState(() => _validation = null);
-    final pin = _pin.text;
-    _pin.clear();
-    _confirmation.clear();
-    if (creating) {
-      await access.create(pin, _name.text, _currency);
-    } else {
-      await access.unlock(pin);
-    }
+    await widget.access.createDevice(_name.text, _currency);
   }
-
-  Widget _pinField(TextEditingController controller, String label) => TextField(
-    controller: controller,
-    enabled: !widget.access.busy,
-    obscureText: true,
-    keyboardType: TextInputType.number,
-    autocorrect: false,
-    enableSuggestions: false,
-    maxLength: 12,
-    decoration: InputDecoration(
-      labelText: label,
-      border: const OutlineInputBorder(),
-    ),
-    onSubmitted: (_) => _submit(),
-  );
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -72,9 +40,9 @@ class _VaultPageState extends State<VaultPage> {
     builder: (context, _) {
       final access = widget.access;
       final creating = access.phase == VaultAccessPhase.setup;
-      final recover =
-          access.phase == VaultAccessPhase.destroyed ||
-          access.phase == VaultAccessPhase.failed;
+      final recovery =
+          access.phase == VaultAccessPhase.failed ||
+          access.phase == VaultAccessPhase.destroyed;
       return Scaffold(
         appBar: AppBar(title: const Text('Symply Budget')),
         body: SafeArea(
@@ -86,25 +54,15 @@ class _VaultPageState extends State<VaultPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.lock_outline, size: 48),
-                    const SizedBox(height: 20),
                     Text(
-                      recover
-                          ? 'Restore access'
-                          : creating
-                          ? 'Protect your budget'
-                          : 'Unlock your budget',
+                      creating
+                          ? 'Create your budget'
+                          : recovery
+                          ? 'Your local budget needs attention'
+                          : 'Open your budget',
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      recover
-                          ? 'Sign in to recover your household data.'
-                          : creating
-                          ? 'Choose a PIN to protect your data on this device. You can unlock your budget without an internet connection.'
-                          : 'Enter your PIN to open your budget.',
-                    ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
                     if (creating) ...[
                       TextField(
                         controller: _name,
@@ -123,27 +81,16 @@ class _VaultPageState extends State<VaultPage> {
                           border: OutlineInputBorder(),
                         ),
                         items: [
-                          for (final currency in Money.exponents.keys)
-                            DropdownMenuItem(
-                              value: currency,
-                              child: Text(currency),
-                            ),
+                          for (final code in Money.exponents.keys)
+                            DropdownMenuItem(value: code, child: Text(code)),
                         ],
                         onChanged: access.busy
                             ? null
                             : (value) => setState(() => _currency = value!),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
                     ],
-                    if (!recover) ...[
-                      _pinField(_pin, 'PIN'),
-                      if (creating) ...[
-                        const SizedBox(height: 12),
-                        _pinField(_confirmation, 'Confirm PIN'),
-                      ],
-                    ],
-                    if (_validation ?? access.error case final message?) ...[
-                      const SizedBox(height: 12),
+                    if (_validation ?? access.error case final message?)
                       Semantics(
                         liveRegion: true,
                         child: Text(
@@ -153,30 +100,28 @@ class _VaultPageState extends State<VaultPage> {
                           ),
                         ),
                       ),
-                    ],
                     const SizedBox(height: 20),
-                    FilledButton(
-                      onPressed: access.busy
-                          ? null
-                          : recover
-                          ? access.signInForRecovery
-                          : _submit,
-                      child: Text(
-                        access.busy
-                            ? 'Please wait…'
-                            : recover
-                            ? 'Sign in to recover'
+                    if (!recovery)
+                      FilledButton(
+                        onPressed: access.busy
+                            ? null
                             : creating
-                            ? 'Create local vault'
-                            : 'Unlock',
+                            ? _create
+                            : access.openDevice,
+                        child: Text(
+                          access.busy
+                              ? 'Please wait…'
+                              : creating
+                              ? 'Create budget'
+                              : 'Open budget',
+                        ),
                       ),
-                    ),
-                    if (!recover && !creating)
-                      TextButton(
+                    if (recovery)
+                      FilledButton(
                         onPressed: access.busy
                             ? null
                             : access.signInForRecovery,
-                        child: const Text('Use another account'),
+                        child: const Text('Return to sign in'),
                       ),
                   ],
                 ),

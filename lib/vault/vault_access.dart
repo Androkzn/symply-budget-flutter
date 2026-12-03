@@ -47,6 +47,7 @@ class VaultAccessController extends ChangeNotifier {
 
   Future<void> restore({Uri? configuredBackend}) => _perform(() async {
     await lock();
+    _lockOnReady = false;
     final saved = await _accounts.read();
     if (saved == null ||
         (configuredBackend != null && saved.backend != configuredBackend)) {
@@ -60,7 +61,10 @@ class VaultAccessController extends ChangeNotifier {
       VaultStatus.missing => VaultAccessPhase.failed,
       _ => VaultAccessPhase.locked,
     };
-    await _vault!.lock();
+    if (phase == VaultAccessPhase.locked) {
+      if (!await _vault!.usesDeviceStorage) throw const VaultLegacyFormat();
+      await _activate(await _vault!.openDevice());
+    }
     if (phase == VaultAccessPhase.failed) {
       error = 'The local vault is unavailable. Sign in to recover your data.';
     }
@@ -72,6 +76,7 @@ class VaultAccessController extends ChangeNotifier {
     required String deviceId,
   }) => _perform(() async {
     await lock();
+    _lockOnReady = false;
     final selected = LocalVaultAccount(backend: backend, userId: userId);
     final vault = await _open(selected);
     final status = await vault.status();
@@ -83,49 +88,47 @@ class VaultAccessController extends ChangeNotifier {
       VaultStatus.destroyed => VaultAccessPhase.destroyed,
       _ => VaultAccessPhase.locked,
     };
-    await vault.lock();
+    if (phase == VaultAccessPhase.locked) {
+      if (!await vault.usesDeviceStorage) {
+        throw const VaultLegacyFormat();
+      }
+      final snapshot = await vault.openDevice();
+      await _accounts.write(selected);
+      await _activate(snapshot);
+    }
   });
 
-  Future<void> create(String pin, String name, String currency) => _perform(
-    () async {
-      _lockOnReady = false;
-      if (phase != VaultAccessPhase.setup) {
-        throw StateError('Vault is already initialized');
-      }
-      final deviceId = _newDeviceId!;
-      final memberId = account!.userId;
-      final op = BudgetOp(
-        opId: newEntityId(),
-        hlc: HlcClock(deviceId)
-            .send(DateTime.now().millisecondsSinceEpoch)
-            .stamp,
-        deviceId: deviceId,
-        memberId: memberId,
-        entity: EntityKind.settings,
-        entityId: 'settings',
-        action: OpAction.upsert,
-        fields: {'name': name.trim(), 'currency': currency, 'monthStartDay': 1},
-      );
-      final snapshot = <String, dynamic>{
-        'version': 1,
-        'deviceId': deviceId,
-        'memberId': memberId,
-        'ledger': BudgetState.fold([op]).toJson(),
-      };
-      await _vault!.create(pin, snapshot);
-      // If selecting the active account fails, retain its initialized vault.
-      phase = VaultAccessPhase.locked;
-      await _accounts.write(account!);
-      await _activate(snapshot);
-    },
-  );
-
-  Future<void> unlock(String pin) => _perform(() async {
-    if (phase != VaultAccessPhase.locked) {
-      throw StateError('Vault is not waiting for unlock');
+  Future<void> createDevice(String name, String currency) => _perform(() async {
+    if (phase != VaultAccessPhase.setup) {
+      throw StateError('Budget already exists');
     }
     _lockOnReady = false;
-    final snapshot = await _vault!.unlock(pin);
+    final deviceId = _newDeviceId!;
+    final op = BudgetOp(
+      opId: newEntityId(),
+      hlc: HlcClock(deviceId).send(DateTime.now().millisecondsSinceEpoch).stamp,
+      deviceId: deviceId,
+      memberId: account!.userId,
+      entity: EntityKind.settings,
+      entityId: 'settings',
+      action: OpAction.upsert,
+      fields: {'name': name.trim(), 'currency': currency, 'monthStartDay': 1},
+    );
+    final snapshot = <String, dynamic>{
+      'version': 1,
+      'deviceId': deviceId,
+      'memberId': account!.userId,
+      'ledger': BudgetState.fold([op]).toJson(),
+    };
+    await _vault!.createDevice(snapshot);
+    phase = VaultAccessPhase.locked;
+    await _accounts.write(account!);
+    await _activate(snapshot);
+  });
+
+  Future<void> openDevice() => _perform(() async {
+    _lockOnReady = false;
+    final snapshot = await _vault!.openDevice();
     await _accounts.write(account!);
     await _activate(snapshot);
   });
@@ -157,7 +160,7 @@ class VaultAccessController extends ChangeNotifier {
           await vault.save(Map<String, dynamic>.from(value));
         } catch (_) {
           await lock();
-          error = 'Your change could not be saved. Unlock your budget to try again.';
+          error = 'Your change could not be saved. Reopen your budget to try again.';
           _notify();
           rethrow;
         }
@@ -179,9 +182,12 @@ class VaultAccessController extends ChangeNotifier {
   }
 
   Future<void> signInForRecovery() => _perform(() async {
-    await _vault?.lock();
+    budget?.lock();
     budget?.dispose();
     budget = null;
+    phase = VaultAccessPhase.loading;
+    _notify();
+    await _vault?.lock();
     await onReauthenticate?.call();
     await _accounts.clear();
     phase = VaultAccessPhase.online;
@@ -194,17 +200,12 @@ class VaultAccessController extends ChangeNotifier {
     _notify();
     try {
       await action();
-    } on VaultWrongPin catch (failure) {
-      error = failure.retryAfter == Duration.zero
-          ? 'Incorrect PIN. Try again.'
-          : 'Incorrect PIN. Try again in ${failure.retryAfter.inSeconds} seconds.';
-    } on VaultRetryRequired catch (failure) {
-      error = 'Try again in ${failure.retryAfter.inSeconds + 1} seconds.';
-    } on VaultInvalidPin {
-      error = 'Use 4 to 12 digits for your PIN.';
+    } on VaultLegacyFormat {
+      phase = VaultAccessPhase.failed;
+      error = 'This budget uses an older experimental storage format. Its encrypted data has been preserved; recovery is required.';
     } on VaultDestroyed {
       phase = VaultAccessPhase.destroyed;
-      error = 'Too many attempts. Sign in and restore your household data.';
+      error = 'This older experimental budget needs recovery. Its stored data has not been changed.';
     } on VaultCorrupted {
       await _vault?.lock();
       phase = VaultAccessPhase.failed;

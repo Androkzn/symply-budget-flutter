@@ -29,7 +29,7 @@ void main() {
         open: (_) async => vault,
       );
       await access.prepare(backend: backend, userId: member, deviceId: device);
-      await access.create('582639', 'Synthetic budget', 'CAD');
+      await access.createDevice('Synthetic budget', 'CAD');
       addTearDown(auth.dispose);
       addTearDown(access.dispose);
       await tester.pumpWidget(
@@ -48,12 +48,12 @@ void main() {
         find.byKey(const ValueKey('mortgage-principal')),
         '500000',
       );
-      await tester.tap(find.byTooltip('Lock budget'));
+      await tester.tap(find.byTooltip('Sign out'));
       await tester.pumpAndSettle();
-      expect(find.text('Unlock your budget'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
       expect(find.byType(MortgagePage), findsNothing);
       expect(find.byKey(const ValueKey('mortgage-principal')), findsNothing);
-      await access.unlock('582639');
+      await access.prepare(backend: backend, userId: member, deviceId: device);
       await tester.pumpAndSettle();
       expect(find.byType(BudgetHome), findsOneWidget);
       expect(find.byType(MortgagePage), findsNothing);

@@ -307,7 +307,7 @@ void main() {
           .text,
       '2026-12-01',
     );
-    await tester.tap(find.byTooltip('Lock budget').last);
+    await tester.tap(find.byTooltip('Sign out').last);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('field-date')), findsNothing);
     expect(find.text('Budget locked'), findsOneWidget);

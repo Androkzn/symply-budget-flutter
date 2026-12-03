@@ -176,90 +176,42 @@ void main() {
   }
 
   test(
-    'TR-VAULT-3 delays persist over restart, wipe only scoped DEK on tenth',
+    'legacy failures do not charge attempts, delay or destroy stored keys',
     () async {
       final f = Fixture();
       var vault = await f.open();
       await vault.create('1234', initial);
-      final vaultKey = f.secure.data.keys.single;
-      f.secure.data['unrelated-session'] = 'preserve this';
+      f.secure.data['unrelated-session'] = 'preserved';
+      final records = Map<String, String>.from(f.secure.data);
       final ciphertext = Map<String, String>.from(f.snapshots.data);
-      const delays = [0, 0, 0, 1, 2, 5, 15, 30, 60];
-      for (var i = 0; i < delays.length; i++) {
-        final delay = Duration(seconds: delays[i]);
-        await expectLater(
-          vault.unlock('9999'),
-          throwsA(
-            isA<VaultWrongPin>()
-                .having((e) => e.failures, 'failures', i + 1)
-                .having((e) => e.retryAfter, 'retryAfter', delay),
-          ),
-        );
+      for (var attempt = 0; attempt < 12; attempt++) {
+        await expectLater(vault.unlock('9999'), throwsA(isA<VaultWrongPin>()));
         vault = await f.open(restart: true);
-        if (delay > Duration.zero) {
-          final before = f.secure.data[vaultKey];
-          await expectLater(
-            vault.unlock('1234'),
-            throwsA(
-              isA<VaultRetryRequired>().having(
-                (e) => e.retryAfter,
-                'retryAfter',
-                delay,
-              ),
-            ),
-          );
-          expect(f.secure.data[vaultKey], before);
-          f.now = f.now.add(delay);
-        }
       }
-      await expectLater(vault.unlock('9999'), throwsA(isA<VaultDestroyed>()));
-      expect(jsonDecode(f.secure.data[vaultKey]!)['wrapped'], isNull);
-      expect(f.secure.data['unrelated-session'], 'preserve this');
+      expect(f.secure.data, records);
       expect(f.snapshots.data, ciphertext);
-      vault = await f.open(restart: true);
-      expect(await vault.status(), VaultStatus.destroyed);
-      expect(await vault.exists(), isTrue);
-      await expectLater(vault.unlock('1234'), throwsA(isA<VaultDestroyed>()));
-      await expectLater(vault.save(initial), throwsA(isA<VaultDestroyed>()));
-      await expectLater(
-        vault.create('1234', initial),
-        throwsA(isA<VaultAlreadyExists>()),
-      );
-      await vault.recreateAfterSignIn('4321', {'fresh': true});
-      expect(await vault.unlock('4321'), {'fresh': true});
-      expect(f.secure.data['unrelated-session'], 'preserve this');
-    },
-  );
-
-  test(
-    'correct tenth attempt succeeds; success resets persisted failures',
-    () async {
-      final f = Fixture();
-      final vault = await f.open();
-      await vault.create('1234', initial);
-      f.editRecord((r) {
-        r['failures'] = 9;
-        r['blockedUntil'] = 0;
-      });
       expect(await vault.unlock('1234'), initial);
-      expect(f.record['failures'], 0);
       await expectLater(
-        vault.unlock('9999'),
-        throwsA(isA<VaultWrongPin>().having((e) => e.failures, 'failures', 1)),
+        vault.recreateAfterSignIn('4321', {'empty': true}),
+        throwsA(isA<VaultLegacyFormat>()),
       );
+      expect(f.secure.data, records);
     },
   );
 
   test(
-    'interrupted tenth attempt completes key destruction at restart',
+    'legacy failure markers are read-only and never complete a wipe on read',
     () async {
       final f = Fixture();
       final vault = await f.open();
       await vault.create('1234', initial);
       f.editRecord((r) => r['failures'] = 10);
+      final before = Map<String, String>.from(f.secure.data);
       final restarted = await f.open(restart: true);
       expect(await restarted.status(), VaultStatus.destroyed);
-      expect(f.record.containsKey('wrapped'), isFalse);
+      expect(f.secure.data, before);
+      expect(f.record.containsKey('wrapped'), isTrue);
+      expect(await restarted.unlock('1234'), initial);
     },
   );
 
@@ -286,33 +238,20 @@ void main() {
     expect(await second.status(), VaultStatus.locked);
   });
 
-  test(
-    'concurrent wrong PINs cannot lose attempt increments or bypass delay',
-    () async {
-      final f = Fixture();
-      final vault = await f.open();
-      final second = await f.open();
-      await vault.create('1234', initial);
-      final errors = await Future.wait(
-        List.generate(20, (i) async {
-          try {
-            await (i.isEven ? vault : second).unlock('9999');
-            return null;
-          } catch (error) {
-            return error;
-          }
-        }),
-      );
-      expect(errors.whereType<VaultWrongPin>().map((e) => e.failures), [
-        1,
-        2,
-        3,
-        4,
-      ]);
-      expect(errors.whereType<VaultRetryRequired>(), hasLength(16));
-      expect(f.record['failures'], 4);
-    },
-  );
+  test('concurrent legacy read failures do not mutate key records', () async {
+    final f = Fixture();
+    final vault = await f.open();
+    await vault.create('1234', initial);
+    final before = Map<String, String>.from(f.secure.data);
+    await Future.wait(
+      List.generate(
+        12,
+        (_) => expectLater(vault.unlock('9999'), throwsA(isA<VaultWrongPin>())),
+      ),
+    );
+    expect(f.secure.data, before);
+    expect(await vault.unlock('1234'), initial);
+  });
 
   for (final field in ['nonce', 'ciphertext', 'tag']) {
     test(
@@ -349,31 +288,23 @@ void main() {
     });
   }
 
-  test('failure delay begins after verification, not before KDF', () async {
-    final f = Fixture();
-    final vault = await f.open();
-    await vault.create('1234', initial);
-    f.editRecord((r) => r['failures'] = 3);
-    // Simulate five seconds elapsing after the attempt reservation, while the
-    // KDF executes. The final delay must still be a full second.
-    f.secure.afterWrite = () {
-      f.now = f.now.add(const Duration(seconds: 5));
-      f.secure.afterWrite = null;
-    };
-    await expectLater(vault.unlock('9999'), throwsA(isA<VaultWrongPin>()));
-    await expectLater(
-      vault.unlock('1234'),
-      throwsA(
-        isA<VaultRetryRequired>().having(
-          (e) => e.retryAfter,
-          'full delay',
-          const Duration(seconds: 1),
-        ),
-      ),
-    );
-    f.now = f.now.add(const Duration(seconds: 1));
-    expect(await vault.unlock('1234'), initial);
-  });
+  test(
+    'old blocked-until metadata cannot introduce a new PIN delay policy',
+    () async {
+      final f = Fixture();
+      final vault = await f.open();
+      await vault.create('1234', initial);
+      f.editRecord((r) {
+        r['failures'] = 3;
+        r['blockedUntil'] = f.now
+            .add(const Duration(days: 1))
+            .millisecondsSinceEpoch;
+      });
+      final before = Map<String, String>.from(f.secure.data);
+      expect(await vault.unlock('1234'), initial);
+      expect(f.secure.data, before);
+    },
+  );
 
   test('TR-CRYPTO-4 every byte of snapshot nonce, ciphertext and tag authenticates', () async {
     final baseline = Fixture();
@@ -548,10 +479,7 @@ void main() {
       f.snapshots.failWrite = false;
       expect(await vault.unlock('1234'), initial);
       f.secure.failWrite = true;
-      await expectLater(
-        vault.unlock('9999'),
-        throwsA(isA<FileSystemException>()),
-      );
+      await expectLater(vault.unlock('9999'), throwsA(isA<VaultWrongPin>()));
       expect(await vault.status(), VaultStatus.locked);
       final orphan = Fixture();
       orphan.secure.failWrite = true;

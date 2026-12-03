@@ -30,22 +30,7 @@ class _RunApp extends StatefulWidget {
   State<_RunApp> createState() => _RunAppState();
 }
 
-class _RunAppState extends State<_RunApp> with WidgetsBindingObserver {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden) {
-      unawaited(widget.localAccess.lock());
-    }
-  }
-
+class _RunAppState extends State<_RunApp> {
   @override
   Widget build(BuildContext context) => SymplyBudgetApp(
     controller: widget.runtime.controller,
@@ -55,7 +40,6 @@ class _RunAppState extends State<_RunApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     widget.localAccess.dispose();
     widget.runtime.dispose();
     super.dispose();
@@ -85,7 +69,7 @@ class SymplyBudgetApp extends StatelessWidget {
   }
 
   Widget _application() => MaterialApp(
-    // A lock disposes routes and their plaintext form buffers.
+    // Account changes dispose routes and their plaintext form buffers.
     key: ValueKey(localAccess?.phase),
     title: 'Symply Budget',
     theme: ThemeData(
@@ -103,7 +87,7 @@ class SymplyBudgetApp extends StatelessWidget {
       VaultAccessPhase.loading => const _SplashPage(),
       VaultAccessPhase.unlocked => BudgetHome(
         controller: localAccess!.budget!,
-        onLock: () => unawaited(localAccess!.lock()),
+        onLock: () => unawaited(localAccess!.signInForRecovery()),
       ),
       VaultAccessPhase.setup ||
       VaultAccessPhase.locked ||

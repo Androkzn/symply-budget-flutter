@@ -154,7 +154,7 @@ void main() {
       () async {
         final f = await _AccessFixture.prepare();
         if (!creating) {
-          await f.access.create('2468', 'Retained budget', 'CAD');
+          await f.access.createDevice('Retained budget', 'CAD');
           await f.access.budget!.addAccount(
             'Retained account',
             const Money(10000),
@@ -164,16 +164,16 @@ void main() {
         final previous = Map<String, String>.from(f.io.snapshots.data);
         f.accounts.failWrite = true;
         if (creating) {
-          await f.access.create('2468', 'Retained budget', 'CAD');
+          await f.access.createDevice('Retained budget', 'CAD');
         } else {
-          await f.access.unlock('2468');
+          await f.access.openDevice();
         }
         await f.expectLocked();
         expect(f.access.error, isNotNull);
         if (!creating) expect(f.io.snapshots.data, previous);
         final persisted = Map<String, String>.from(f.io.snapshots.data);
         f.accounts.failWrite = false;
-        await f.access.unlock('2468');
+        await f.access.openDevice();
         expect(f.access.phase, VaultAccessPhase.unlocked);
         expect(f.access.budget!.view.settings!.name, 'Retained budget');
         if (!creating) {
@@ -190,7 +190,7 @@ void main() {
 
   test('save failure removes plaintext budget and unlocked UI state', () async {
     final f = await _AccessFixture.prepare();
-    await f.access.create('2468', 'Private budget', 'CAD');
+    await f.access.createDevice('Private budget', 'CAD');
     await f.access.budget!.addAccount('Already saved', const Money(10000));
     final previous = Map<String, String>.from(f.io.snapshots.data);
     final plaintext = f.access.budget!;
@@ -208,7 +208,7 @@ void main() {
     expect(phases.last, VaultAccessPhase.locked);
     expect(f.io.snapshots.data, previous);
     f.io.snapshots.failWrite = false;
-    await f.access.unlock('2468');
+    await f.access.openDevice();
     expect(f.access.budget!.view.accounts.map((a) => a.name), [
       'Already saved',
     ]);
@@ -222,15 +222,20 @@ void main() {
       'disposed while unlock awaits $boundary never creates a new budget',
       () async {
         final f = await _AccessFixture.prepare();
-        await f.access.create('2468', 'Private budget', 'CAD');
+        await f.access.createDevice('Private budget', 'CAD');
         await f.access.lock();
         var notificationsAfterDisposal = 0;
         var disposed = false;
         f.access.addListener(() {
           if (disposed) notificationsAfterDisposal++;
         });
+        if (!activePointer) {
+          // Exercise recovery of an interrupted metadata commit. Normal open
+          // needs no secure write and imposes no authentication policy.
+          f.io.editRecord((r) => r['pending'] = true);
+        }
         final gate = f.pauseNextWrite(activePointer: activePointer);
-        final pending = f.access.unlock('2468');
+        final pending = f.access.openDevice();
         await gate.entered;
         expect(f.access.busy, isTrue);
         expect(f.access.budget, isNull);
@@ -249,7 +254,7 @@ void main() {
         () async {
           final f = await _AccessFixture.prepare();
           if (!creating) {
-            await f.access.create('2468', 'Private budget', 'CAD');
+            await f.access.createDevice('Private budget', 'CAD');
             await f.access.budget!.addAccount(
               'Retained account',
               const Money(10000),
@@ -258,10 +263,13 @@ void main() {
           }
           final phases = <VaultAccessPhase>[];
           f.access.addListener(() => phases.add(f.access.phase));
+          if (!creating && !activePointer) {
+            f.io.editRecord((r) => r['pending'] = true);
+          }
           final gate = f.pauseNextWrite(activePointer: activePointer);
           final pending = creating
-              ? f.access.create('2468', 'Private budget', 'CAD')
-              : f.access.unlock('2468');
+              ? f.access.createDevice('Private budget', 'CAD')
+              : f.access.openDevice();
           await gate.entered;
           expect(f.access.busy, isTrue);
           await f.access.lock();
@@ -270,7 +278,7 @@ void main() {
           await pending;
           await f.expectLocked();
           expect(phases, isNot(contains(VaultAccessPhase.unlocked)));
-          await f.access.unlock('2468');
+          await f.access.openDevice();
           expect(f.access.phase, VaultAccessPhase.unlocked);
           expect(f.access.budget!.view.settings!.name, 'Private budget');
           if (!creating) {
@@ -307,15 +315,15 @@ void main() {
       expect(first.phase, VaultAccessPhase.online);
       await first.prepare(backend: backend, userId: member, deviceId: device);
       expect(first.phase, VaultAccessPhase.setup);
-      await first.create('2468', 'Household', 'CAD');
+      await first.createDevice('Household', 'CAD');
       expect(first.phase, VaultAccessPhase.unlocked);
       await first.budget!.addAccount('Chequing', const Money(10000));
       await first.lock();
       expect(first.budget, isNull);
       final second = open(restart: true);
       await second.restore(configuredBackend: backend);
-      expect(second.phase, VaultAccessPhase.locked);
-      await second.unlock('2468');
+      // Local device storage opens without imposing an app root lock.
+      expect(second.phase, VaultAccessPhase.unlocked);
       expect(second.phase, VaultAccessPhase.unlocked);
       expect(second.budget!.view.accounts.single.name, 'Chequing');
       expect(second.budget!.view.settings!.name, 'Household');
@@ -336,12 +344,12 @@ void main() {
         open: (_) => fixture.open(backend: backend.toString(), userId: member),
       );
       await access.prepare(backend: backend, userId: member, deviceId: device);
-      await access.create('2468', 'Retained budget', 'CAD');
+      await access.createDevice('Retained budget', 'CAD');
       expect(access.phase, VaultAccessPhase.locked);
       expect(access.budget, isNull);
       expect(access.error, isNotNull);
       accounts.failWrite = false;
-      await access.unlock('2468');
+      await access.openDevice();
       expect(access.phase, VaultAccessPhase.unlocked);
       expect(access.budget!.view.settings!.name, 'Retained budget');
       await access.lock();

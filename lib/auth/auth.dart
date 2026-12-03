@@ -241,12 +241,19 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
-    final session = _session;
-    if (session == null) return;
+    if (_status == AuthStatus.signingOut) return;
+    var session = _session;
     _session = null;
     _set(AuthStatus.signingOut);
+    if (session == null) {
+      try {
+        session = (await _sessionStore.read())?.session;
+      } on Exception {
+        /* Clearing the local record remains mandatory. */
+      }
+    }
     await _clearSession();
-    await _revoke(session);
+    if (session != null) await _revoke(session);
   }
 
   Future<void> _save(Session session) async {

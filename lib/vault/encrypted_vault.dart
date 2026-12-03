@@ -53,7 +53,8 @@ class VaultNotFound extends VaultException {
   const VaultNotFound();
 }
 
-/// Stores a single scoped record: wrapped DEK and failure policy, never data/PIN.
+/// Stores a scoped device key or preserved legacy wrapped-key metadata.
+/// Budget plaintext and user credentials are never stored here.
 /// A write must replace the record atomically or throw.
 abstract interface class VaultSecureStore {
   Future<String?> read(String key);
@@ -152,14 +153,12 @@ class EncryptedVault {
     this._secure,
     this._snapshots,
     this._iterations,
-    this._now,
   ) : _shared = (_scopes[_secure] ??= <String, _SharedVault>{}).putIfAbsent(
         _name,
         _SharedVault.new,
       );
 
   static const productionIterations = 600000;
-  static const _delays = [0, 0, 0, 1, 2, 5, 15, 30, 60];
   static final _nativeSecure = _NativeSecureStore();
   static final _scopes = Expando<Map<String, _SharedVault>>();
   static final _aes = AesGcm.with256bits();
@@ -169,7 +168,6 @@ class EncryptedVault {
   final VaultSecureStore _secure;
   final VaultSnapshotStore _snapshots;
   final int _iterations;
-  final DateTime Function() _now;
   final _SharedVault _shared;
   String get _key => 'symply.vault.v1.$_name';
 
@@ -186,7 +184,6 @@ class EncryptedVault {
       _nativeSecure,
       FileVaultSnapshotStore(Directory('${directory.path}/encrypted-vaults')),
       productionIterations,
-      DateTime.now,
     );
   }
 
@@ -211,7 +208,6 @@ class EncryptedVault {
       secureStore,
       snapshotStore,
       iterations,
-      now ?? DateTime.now,
     );
   }
 
@@ -255,26 +251,47 @@ class EncryptedVault {
     final record = await _readRecord();
     if (record == null) return VaultStatus.missing;
     if (record['failures'] == 10) return VaultStatus.destroyed;
-    _snapshot(await _snapshots.read(_name));
+    final snapshot = await _snapshots.read(_name);
+    if (record['v'] == 2 && record['pending'] == true && snapshot == null) {
+      return VaultStatus.missing;
+    }
+    _snapshot(snapshot);
     return _shared.dek == null ? VaultStatus.locked : VaultStatus.unlocked;
   });
 
   /// New normal flow: the OS protects this random key at rest. No custom PIN
   /// or mandatory biometric prompt is introduced by the application.
   Future<void> createDevice(Map<String, dynamic> initial) => _serial(() async {
-    if (await _readRecord() != null) throw const VaultAlreadyExists();
-    final dek = SecretKeyData(_randomBytes(32), overwriteWhenDestroyed: true);
+    final previous = await _readRecord();
+    if (previous != null &&
+        !(previous['v'] == 2 &&
+            previous['pending'] == true &&
+            await _snapshots.read(_name) == null)) {
+      throw const VaultAlreadyExists();
+    }
+    final bytes = previous == null
+        ? _randomBytes(32)
+        : _decode(previous['key'], 32);
+    final dek = SecretKeyData(bytes.toList(), overwriteWhenDestroyed: true);
+    final encodedKey = _encode(bytes);
+    bytes.fillRange(0, bytes.length, 0);
     final plain = utf8.encode(jsonEncode(initial));
     try {
-      await _snapshots.writeAtomically(_name, await _seal(plain, dek, 1));
-      final bytes = (await dek.extractBytes()).toList();
-      try {
-        await _secure.write(_key, jsonEncode({'v': 2, 'key': _encode(bytes)}));
-      } finally {
-        bytes.fillRange(0, bytes.length, 0);
+      // Preserve the key before any ciphertext can become durable. The pending
+      // marker allows retry with the same key if the initial file write fails.
+      if (previous == null) {
+        await _secure.write(
+          _key,
+          jsonEncode({'v': 2, 'key': encodedKey, 'pending': true}),
+        );
       }
+      await _snapshots.writeAtomically(_name, await _seal(plain, dek, 1));
+      await _secure.write(
+        _key,
+        jsonEncode({'v': 2, 'key': encodedKey, 'pending': false}),
+      );
       _shared.dek = dek;
-      _shared.wrappedIdentity = 'device-v2';
+      _shared.wrappedIdentity = await _hash(encodedKey);
     } catch (_) {
       dek.destroy();
       rethrow;
@@ -299,7 +316,10 @@ class EncryptedVault {
         dek,
       );
       _shared.dek = dek;
-      _shared.wrappedIdentity = 'device-v2';
+      _shared.wrappedIdentity = await _hash(record['key'] as String);
+      if (record['pending'] == true) {
+        await _secure.write(_key, jsonEncode({...record, 'pending': false}));
+      }
       return snapshot;
     } catch (_) {
       dek.destroy();
@@ -311,46 +331,50 @@ class EncryptedVault {
   /// Callers must prove the precise synthetic fixture scope before invoking it.
   /// Snapshot ciphertext and the original wrapped key record are retained.
   @visibleForTesting
-  Future<Map<String, dynamic>> migrateLegacyFixture(String pin) => _serial(
-    () async {
-      _shared.clear();
-      final record = await _requiredRecord();
-      if (record['v'] != 1 || record['wrapped'] is! Map<String, dynamic>) {
-        throw const VaultLegacyFormat();
-      }
-      final wrapped = record['wrapped'] as Map<String, dynamic>;
-      final kek = await _derive(pin, _decode(wrapped['salt'], 16));
-      SecretKeyData? dek;
-      List<int>? bytes;
-      try {
-        bytes = await _aes.decrypt(
-          _box(wrapped, cipherLength: 32),
-          secretKey: kek,
-          aad: _aad('dek:PBKDF2-SHA-256:$_iterations'),
-        );
-        dek = SecretKeyData(bytes.toList(), overwriteWhenDestroyed: true);
-        final snapshot = await _decrypt(
-          _snapshot(await _snapshots.read(_name)),
-          dek,
-        );
-        final backupKey = '$_key.legacy-preserved.v1';
-        final previous = await _secure.read(backupKey);
-        if (previous == null)
-          await _secure.write(backupKey, jsonEncode(record));
-        else if (previous != jsonEncode(record))
-          throw const VaultCorrupted();
-        await _secure.write(_key, jsonEncode({'v': 2, 'key': _encode(bytes)}));
-        _shared.dek = dek;
-        _shared.wrappedIdentity = 'device-v2';
-        dek = null;
-        return snapshot;
-      } finally {
-        bytes?.fillRange(0, bytes.length, 0);
-        dek?.destroy();
-        kek.destroy();
-      }
-    },
-  );
+  Future<Map<String, dynamic>> migrateLegacyFixture(String pin) =>
+      _serial(() async {
+        _shared.clear();
+        final record = await _requiredRecord();
+        if (record['v'] != 1 || record['wrapped'] is! Map<String, dynamic>) {
+          throw const VaultLegacyFormat();
+        }
+        final wrapped = record['wrapped'] as Map<String, dynamic>;
+        final kek = await _derive(pin, _decode(wrapped['salt'], 16));
+        SecretKeyData? dek;
+        List<int>? bytes;
+        try {
+          bytes = await _aes.decrypt(
+            _box(wrapped, cipherLength: 32),
+            secretKey: kek,
+            aad: _aad('dek:PBKDF2-SHA-256:$_iterations'),
+          );
+          dek = SecretKeyData(bytes.toList(), overwriteWhenDestroyed: true);
+          final snapshot = await _decrypt(
+            _snapshot(await _snapshots.read(_name)),
+            dek,
+          );
+          final backupKey = '$_key.legacy-preserved.v1';
+          final previous = await _secure.read(backupKey);
+          if (previous == null) {
+            await _secure.write(backupKey, jsonEncode(record));
+          } else if (previous != jsonEncode(record)) {
+            throw const VaultCorrupted();
+          }
+          final encodedKey = _encode(bytes);
+          await _secure.write(
+            _key,
+            jsonEncode({'v': 2, 'key': encodedKey, 'pending': false}),
+          );
+          _shared.dek = dek;
+          _shared.wrappedIdentity = await _hash(encodedKey);
+          dek = null;
+          return snapshot;
+        } finally {
+          bytes?.fillRange(0, bytes.length, 0);
+          dek?.destroy();
+          kek.destroy();
+        }
+      });
 
   /// Retained only for reading/testing the old experimental format.
   Future<void> create(String pin, Map<String, dynamic> initial) =>
@@ -362,15 +386,11 @@ class EncryptedVault {
 
   /// Caller must first authenticate online and obtain a fresh synced snapshot.
   /// This is intentionally separate from create/unlock and never auto-recovers.
-  Future<void> recreateAfterSignIn(String pin, Map<String, dynamic> initial) =>
-      _serial(() async {
-        _validatePin(pin);
-        final record = await _readRecord();
-        if (record == null || record['failures'] != 10) {
-          throw const VaultAlreadyExists();
-        }
-        await _create(pin, initial);
-      });
+  /// Never replace retained data with a fabricated empty recovery snapshot.
+  Future<void> recreateAfterSignIn(
+    String pin,
+    Map<String, dynamic> initial,
+  ) async => throw const VaultLegacyFormat();
 
   Future<void> _create(String pin, Map<String, dynamic> initial) async {
     _shared.clear();
@@ -413,34 +433,23 @@ class EncryptedVault {
     }
   }
 
+  /// Non-destructive legacy fixture reader. Old retry/wipe fields are metadata
+  /// only: no new app PIN policy or destructive attempt counter is enforced.
+  @visibleForTesting
   Future<Map<String, dynamic>> unlock(String pin) => _serial(() async {
     _shared.clear();
     _validatePin(pin);
-    final record = await _requiredRecord();
-    final now = _now().millisecondsSinceEpoch;
-    final deadline = record['blockedUntil'] as int;
-    if (deadline > now) {
-      throw VaultRetryRequired(Duration(milliseconds: deadline - now));
+    final record = await _readRecord();
+    if (record == null) throw const VaultNotFound();
+    if (record['v'] != 1) throw const VaultLegacyFormat();
+    if (record['wrapped'] is! Map<String, dynamic>) {
+      throw const VaultDestroyed();
     }
-    final envelope = _snapshot(await _snapshots.read(_name));
     final wrapped = record['wrapped'] as Map<String, dynamic>;
-    final failures = (record['failures'] as int) + 1;
-    final delay = Duration(seconds: failures < 10 ? _delays[failures - 1] : 0);
-    // Charge attempts before expensive crypto so process termination cannot
-    // bypass the failure count. A successful unlock resets this reservation.
-    await _secure.write(
-      _key,
-      jsonEncode({
-        ...record,
-        'failures': failures,
-        'blockedUntil': now + delay.inMilliseconds,
-      }),
-    );
-    SecretKey? kek;
+    final kek = await _derive(pin, _decode(wrapped['salt'], 16));
     SecretKeyData? dek;
+    List<int>? bytes;
     try {
-      kek = await _derive(pin, _decode(wrapped['salt'], 16));
-      List<int> bytes;
       try {
         bytes = await _aes.decrypt(
           _box(wrapped, cipherLength: 32),
@@ -448,34 +457,21 @@ class EncryptedVault {
           aad: _aad('dek:PBKDF2-SHA-256:$_iterations'),
         );
       } on SecretBoxAuthenticationError {
-        if (failures >= 10) {
-          await _destroy();
-          throw const VaultDestroyed();
-        }
-        await _secure.write(
-          _key,
-          jsonEncode({
-            ...record,
-            'failures': failures,
-            'blockedUntil':
-                _now().millisecondsSinceEpoch + delay.inMilliseconds,
-          }),
-        );
-        throw VaultWrongPin(failures, delay);
+        throw const VaultWrongPin(0, Duration.zero);
       }
-      dek = SecretKeyData(bytes, overwriteWhenDestroyed: true);
-      final snapshot = await _decrypt(envelope, dek);
-      await _secure.write(
-        _key,
-        jsonEncode({...record, 'failures': 0, 'blockedUntil': 0}),
+      dek = SecretKeyData(bytes.toList(), overwriteWhenDestroyed: true);
+      final snapshot = await _decrypt(
+        _snapshot(await _snapshots.read(_name)),
+        dek,
       );
       _shared.dek = dek;
       _shared.wrappedIdentity = jsonEncode(wrapped);
       dek = null;
       return snapshot;
     } finally {
+      bytes?.fillRange(0, bytes.length, 0);
       dek?.destroy();
-      kek?.destroy();
+      kek.destroy();
     }
   });
 
@@ -558,15 +554,6 @@ class EncryptedVault {
     }
   }
 
-  Future<void> _destroy() async {
-    _shared.clear();
-    // Replace just this scoped keychain item. No deleteAll, no other entries.
-    await _secure.write(
-      _key,
-      jsonEncode({'v': 1, 'failures': 10, 'blockedUntil': 0}),
-    );
-  }
-
   Future<Map<String, dynamic>?> _readRecord() async {
     final raw = await _secure.read(_key);
     if (raw == null) {
@@ -577,7 +564,9 @@ class EncryptedVault {
     final record = _json(raw);
     if (record['v'] == 2) {
       _decode(record['key'], 32);
-      if (_shared.dek != null && _shared.wrappedIdentity != 'device-v2') {
+      if (record['pending'] is! bool) throw const VaultCorrupted();
+      if (_shared.dek != null &&
+          _shared.wrappedIdentity != await _hash(record['key'] as String)) {
         throw const VaultCorrupted();
       }
       return record;
