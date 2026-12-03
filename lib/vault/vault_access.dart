@@ -157,7 +157,7 @@ class VaultAccessController extends ChangeNotifier {
       memberId: account!.userId,
       persist: (value) async {
         try {
-          await vault.save(Map<String, dynamic>.from(value));
+          await vault.updateDevice((current) => {...current, ...value});
         } catch (_) {
           await lock();
           error = 'Your change could not be saved. Reopen your budget to try again.';

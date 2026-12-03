@@ -370,7 +370,7 @@ class EncryptedVault {
           dek = null;
           return snapshot;
         } finally {
-          bytes?.fillRange(0, bytes.length, 0);
+          _eraseProviderBuffer(bytes);
           dek?.destroy();
           kek.destroy();
         }
@@ -469,7 +469,7 @@ class EncryptedVault {
       dek = null;
       return snapshot;
     } finally {
-      bytes?.fillRange(0, bytes.length, 0);
+      _eraseProviderBuffer(bytes);
       dek?.destroy();
       kek.destroy();
     }
@@ -485,6 +485,32 @@ class EncryptedVault {
     final count = old['count'] as int;
     if (count >= 0x100000000) throw const VaultCorrupted();
     final plain = utf8.encode(jsonEncode(snapshot));
+    try {
+      await _snapshots.writeAtomically(
+        _name,
+        await _seal(plain, dek, count + 1),
+      );
+    } finally {
+      plain.fillRange(0, plain.length, 0);
+    }
+  });
+
+  /// Atomically read, authenticate, transform and replace a device snapshot.
+  /// The synchronous transform must not re-enter this vault. All handles in
+  /// this app isolate share the same queue, including key clearing on lock.
+  Future<void> updateDevice(
+    Map<String, dynamic> Function(Map<String, dynamic> current) transform,
+  ) => _serial(() async {
+    final record = await _requiredRecord();
+    if (record['v'] != 2) throw const VaultLegacyFormat();
+    final dek = _shared.dek;
+    if (dek == null) throw const VaultLocked();
+    final old = _snapshot(await _snapshots.read(_name));
+    final current = await _decrypt(old, dek);
+    final count = old['count'] as int;
+    if (count >= 0x100000000) throw const VaultCorrupted();
+    final next = transform(current);
+    final plain = utf8.encode(jsonEncode(next));
     try {
       await _snapshots.writeAtomically(
         _name,
@@ -550,7 +576,7 @@ class EncryptedVault {
     } on FormatException {
       throw const VaultCorrupted();
     } finally {
-      plain?.fillRange(0, plain.length, 0);
+      _eraseProviderBuffer(plain);
     }
   }
 
@@ -673,4 +699,17 @@ Map<String, dynamic> _boxJson(SecretBox box) => {
 List<int> _randomBytes(int count) {
   final random = Random.secure();
   return List<int>.generate(count, (_) => random.nextInt(256));
+}
+
+// Native providers can return borrowed, read-only plaintext/key buffers. Clear
+// writable results best-effort; immutable provider memory cannot be overwritten
+// by Dart. Owned SecretKeyData copies are still destroyed explicitly.
+void _eraseProviderBuffer(List<int>? bytes) {
+  if (bytes == null) return;
+  try {
+    bytes.fillRange(0, bytes.length, 0);
+  } on UnsupportedError {
+    // Do not turn successful authentication into a storage failure merely
+    // because the provider owns an immutable result buffer.
+  }
 }

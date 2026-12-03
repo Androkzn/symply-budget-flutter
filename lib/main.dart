@@ -87,6 +87,7 @@ class SymplyBudgetApp extends StatelessWidget {
       VaultAccessPhase.loading => const _SplashPage(),
       VaultAccessPhase.unlocked => BudgetHome(
         controller: localAccess!.budget!,
+        exportScope: localAccess!.account!.scope,
         onLock: () => unawaited(localAccess!.signInForRecovery()),
       ),
       VaultAccessPhase.setup ||

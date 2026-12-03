@@ -176,8 +176,8 @@ List<ExportTable> budgetExportTables(
             [
               b.id,
               b.month,
-              b.fields['categoryId'],
-              categoryNames[b.fields['categoryId']] ?? '',
+              b.categoryId,
+              categoryNames[b.categoryId] ?? '',
               b.amount.minor,
               b.amount.currency,
             ],
@@ -205,20 +205,30 @@ String csvCell(Object? value) {
 String tableCsv(ExportTable table) =>
     '${[table.headers.map(csvCell).join(','), ...table.rows.map((row) => row.map(csvCell).join(','))].join('\n')}\n';
 
-Uint8List csvArchive(List<ExportTable> tables) {
+/// RN's shareable CSV text shape: one file containing labeled CSV sections.
+/// This adapter exports the actual Flutter ledger schema, not a fabricated RN
+/// household snapshot or tables that have not been implemented yet.
+String csvBundleText(List<ExportTable> tables, {required DateTime exportedAt}) {
   _validate(tables);
-  final archive = Archive();
-  for (final table in tables) {
-    final data = utf8.encode(tableCsv(table));
-    archive.addFile(
-      ArchiveFile(
-        '${table.name.toLowerCase().replaceAll(' ', '_')}.csv',
-        data.length,
-        data,
-      ),
-    );
+  return '# symply-budget-export v1\n'
+      '# exported_at=${exportedAt.toUtc().toIso8601String()}\n'
+      '# Amounts are integer cents unless noted.\n\n'
+      '${tables.map((table) => '===== ${table.name.toLowerCase().replaceAll(' ', '_')}.csv =====\n${tableCsv(table)}').join('\n')}';
+}
+
+String budgetExportFileName(
+  DateTime day,
+  String budgetName, {
+  required bool xlsx,
+}) {
+  var slug = budgetName
+      .toLowerCase()
+      .replaceAll(RegExp('[^a-z0-9]+'), '-')
+      .replaceAll(RegExp(r'^-+|-+$'), '');
+  if (slug.length > 40) {
+    slug = slug.substring(0, 40).replaceAll(RegExp(r'-+$'), '');
   }
-  return Uint8List.fromList(ZipEncoder().encode(archive)!);
+  return 'symply-budget-${day.toUtc().toIso8601String().substring(0, 10)}${slug.isEmpty ? '' : '-$slug'}.${xlsx ? 'xlsx' : 'csv.txt'}';
 }
 
 const _mainNs = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';

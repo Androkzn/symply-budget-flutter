@@ -7,16 +7,23 @@ import '../domain/projections.dart';
 import '../domain/state.dart';
 import '../domain/validation.dart';
 import 'mortgage_page.dart';
+import '../export/export_page.dart';
 
 part 'budget_forms.dart';
 
 /// Budget surface for an unlocked controller. The owner handles lock/startup and
 /// removes the entire route stack on [onLock], including any open editor.
 class BudgetHome extends StatefulWidget {
-  const BudgetHome({super.key, required this.controller, required this.onLock});
+  const BudgetHome({
+    super.key,
+    required this.controller,
+    required this.onLock,
+    this.exportScope,
+  });
 
   final BudgetController controller;
   final VoidCallback onLock;
+  final String? exportScope;
 
   @override
   State<BudgetHome> createState() => _BudgetHomeState();
@@ -98,6 +105,25 @@ class _BudgetHomeState extends State<BudgetHome> {
             appBar: AppBar(
               title: Text(['Dashboard', 'Planning', 'Spending'][_tab]),
               actions: [
+                IconButton(
+                  tooltip: 'Export budget',
+                  onPressed: busy
+                      ? null
+                      : () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => BudgetExportPage(
+                              controller: widget.controller,
+                              onSignOut: widget.onLock,
+                              preferences: widget.exportScope == null
+                                  ? null
+                                  : ScopedExportPreferences(
+                                      widget.exportScope!,
+                                    ),
+                            ),
+                          ),
+                        ),
+                  icon: const Icon(Icons.ios_share),
+                ),
                 IconButton(
                   tooltip: 'Mortgage calculator',
                   onPressed: busy
