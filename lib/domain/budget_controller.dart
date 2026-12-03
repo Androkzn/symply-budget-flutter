@@ -1,0 +1,168 @@
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+
+import 'money.dart';
+import 'operations.dart';
+import 'projections.dart';
+import 'state.dart';
+import 'validation.dart';
+
+/// Publishes edits only after their operation log has been durably encrypted.
+class BudgetController extends ChangeNotifier {
+  BudgetController({
+    required BudgetState state,
+    required this.deviceId,
+    required this.memberId,
+    required this.persist,
+    DateTime Function()? now,
+    String Function()? nextId,
+  }) : _state = state,
+       _now = now ?? DateTime.now,
+       _nextId = nextId ?? newEntityId {
+    _clock = HlcClock(deviceId);
+    for (final op in state.operations) {
+      _clock = _clock.receive(op.hlc, _now().millisecondsSinceEpoch).clock;
+    }
+  }
+
+  final String deviceId;
+  final String memberId;
+  final Future<void> Function(Map<String, Object?>) persist;
+  final DateTime Function() _now;
+  final String Function() _nextId;
+  BudgetState? _state;
+  late HlcClock _clock;
+  bool _saving = false;
+  bool _disposed = false;
+  bool get saving => _saving;
+  bool get locked => _state == null;
+  BudgetView get view => _requireState().view;
+  BudgetState _requireState() =>
+      _state ?? (throw StateError('Budget is locked'));
+
+  String get currentMonth => _now().toIso8601String().substring(0, 7);
+  MonthSummary summary(String month) => monthSummary(view, month);
+
+  Map<String, Object?> _snapshot(BudgetState state) => {
+    'version': 1,
+    'deviceId': deviceId,
+    'memberId': memberId,
+    'ledger': state.toJson(),
+  };
+
+  Future<void> edit({
+    required EntityKind entity,
+    required String id,
+    Map<String, Object?>? fields,
+    bool delete = false,
+  }) async {
+    if (_saving) throw StateError('An edit is already being saved');
+    final previous = _requireState();
+    final clock = _clock.send(_now().millisecondsSinceEpoch);
+    final op = BudgetOp(
+      opId: _nextId(),
+      hlc: clock.stamp,
+      deviceId: deviceId,
+      memberId: memberId,
+      entity: entity,
+      entityId: id,
+      action: delete ? OpAction.delete : OpAction.upsert,
+      fields: delete ? null : fields,
+    );
+    final candidate = previous.apply(op);
+    if (candidate.view.invalid.isNotEmpty) {
+      throw DomainException(candidate.view.invalid.expand((e) => e.errors));
+    }
+    _saving = true;
+    notifyListeners();
+    try {
+      await persist(_snapshot(candidate));
+      // A lifecycle lock can occur while the encrypted write is pending.
+      if (_state != null) {
+        _state = candidate;
+        _clock = clock;
+      }
+    } finally {
+      _saving = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> addAccount(
+    String name,
+    Money opening, {
+    String type = 'chequing',
+  }) => edit(
+    entity: EntityKind.account,
+    id: _nextId(),
+    fields: {
+      'name': name.trim(),
+      'type': type,
+      'openingBalance': opening.toJson(),
+      'archived': false,
+    },
+  );
+
+  Future<void> addTransaction({
+    required String kind,
+    required Money amount,
+    required String accountId,
+    required String date,
+    String? categoryId,
+    String? toAccountId,
+    String? payee,
+    String? note,
+  }) async {
+    final accounts = view.accounts
+        .where((a) => !a.archived)
+        .map((a) => a.id)
+        .toSet();
+    if (!accounts.contains(accountId) ||
+        (kind == 'transfer' && !accounts.contains(toAccountId))) {
+      throw ArgumentError('Choose an active account');
+    }
+    if (kind != 'transfer' &&
+        !view.categories.any((c) => c.id == categoryId && !c.archived)) {
+      throw ArgumentError('Choose an active category');
+    }
+    await edit(
+      entity: EntityKind.transaction,
+      id: _nextId(),
+      fields: {
+        'kind': kind,
+        'amount': amount.toJson(),
+        'date': date,
+        'accountId': accountId,
+        'categoryId': ?categoryId,
+        'toAccountId': ?toAccountId,
+        if (payee != null && payee.isNotEmpty) 'payee': payee.trim(),
+        if (note != null && note.isNotEmpty) 'note': note.trim(),
+      },
+    );
+  }
+
+  void lock() {
+    _state = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _state = null;
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+String newEntityId() {
+  final random = Random.secure();
+  final bytes = List.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = bytes
+      .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+      .join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+      '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}

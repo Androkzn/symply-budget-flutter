@@ -1,0 +1,691 @@
+openapi: 3.1.0
+info:
+  title: Symply Budget API
+  version: 0.1.0
+  summary: Zero-knowledge control plane for Symply Budget (identity, households, devices, key envelopes, encrypted op mailbox).
+  description: |
+    Normative contract for `app/` (Ionic client) and `api/` (Spring Boot). See docs/TRD.md.
+    The server never receives plaintext financial data. All household payloads are opaque base64url ciphertext.
+    Errors use RFC 9457 problem+json with a stable `code`.
+servers:
+  - url: http://localhost:8080/v1
+    description: Local
+security:
+  - bearer: []
+
+tags:
+  - name: auth
+  - name: devices
+  - name: households
+  - name: invites
+  - name: keys
+  - name: mailbox
+
+paths:
+  /auth/register:
+    post:
+      tags: [auth]
+      security: []
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: Account created. The client then calls /auth/login to register its device.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /auth/login:
+    post:
+      tags: [auth]
+      security: []
+      operationId: login
+      description: Authenticates and registers (or re-identifies) the calling device by its public keys.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Signed in
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /auth/refresh:
+    post:
+      tags: [auth]
+      security: []
+      operationId: refresh
+      description: Rotates the refresh token. Presenting an already-rotated token revokes the whole session family.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string, minLength: 43, maxLength: 128 }
+      responses:
+        '200':
+          description: New token pair
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      description: Revokes the current session (the session family of the presented access token).
+      responses:
+        '204': { description: Signed out }
+        '401': { $ref: '#/components/responses/Problem' }
+
+  /me:
+    get:
+      tags: [auth]
+      operationId: me
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [auth]
+      operationId: deleteAccount
+      description: Deletes the account, its devices, sessions and memberships. Households where the user is the only member are deleted with their mailbox.
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Problem' }
+
+  /devices:
+    get:
+      tags: [devices]
+      operationId: listDevices
+      responses:
+        '200':
+          description: The caller's devices
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items: { $ref: '#/components/schemas/Device' }
+        '401': { $ref: '#/components/responses/Problem' }
+
+  /devices/{deviceId}/revoke:
+    post:
+      tags: [devices]
+      operationId: revokeDevice
+      parameters: [{ $ref: '#/components/parameters/DeviceId' }]
+      responses:
+        '204': { description: Revoked. Its sessions end and it stops receiving envelopes and ops. }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /households:
+    get:
+      tags: [households]
+      operationId: listHouseholds
+      responses:
+        '200':
+          description: Households where the caller is an active member
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 20
+                items: { $ref: '#/components/schemas/Household' }
+        '401': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [households]
+      operationId: createHousehold
+      description: Creates a household with the caller as OWNER and key epoch 1. The display name and currency live only in encrypted ops, not here.
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Household' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /households/{householdId}:
+    get:
+      tags: [households]
+      operationId: getHousehold
+      parameters: [{ $ref: '#/components/parameters/HouseholdId' }]
+      responses:
+        '200':
+          description: Household (404 when the caller is not an active member)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Household' }
+        '404': { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [households]
+      operationId: advanceKeyEpoch
+      description: OWNER only. Moves the household to a new key epoch after envelopes for it were uploaded for every active device.
+      parameters: [{ $ref: '#/components/parameters/HouseholdId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [currentKeyEpoch]
+              properties:
+                currentKeyEpoch: { type: integer, minimum: 2 }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Household' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /households/{householdId}/members:
+    get:
+      tags: [households]
+      operationId: listMembers
+      parameters: [{ $ref: '#/components/parameters/HouseholdId' }]
+      responses:
+        '200':
+          description: Active members and their active devices (public keys for envelope wrapping and signature checks)
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 12
+                items: { $ref: '#/components/schemas/Member' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /households/{householdId}/members/{userId}:
+    delete:
+      tags: [households]
+      operationId: removeMember
+      description: OWNER only (or self, to leave). Ends membership and stops delivery. The owner device must then rotate the key epoch.
+      parameters:
+        - { $ref: '#/components/parameters/HouseholdId' }
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Removed }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /households/{householdId}/invites:
+    get:
+      tags: [invites]
+      operationId: listInvites
+      parameters: [{ $ref: '#/components/parameters/HouseholdId' }]
+      responses:
+        '200':
+          description: OWNER only
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 100
+                items: { $ref: '#/components/schemas/Invite' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [invites]
+      operationId: createInvite
+      parameters: [{ $ref: '#/components/parameters/HouseholdId' }]
+      responses:
+        '201':
+          description: OWNER only. The secret and code are returned once and stored only as hashes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreatedInvite' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /households/{householdId}/invites/{inviteId}:
+    delete:
+      tags: [invites]
+      operationId: revokeInvite
+      parameters:
+        - { $ref: '#/components/parameters/HouseholdId' }
+        - { name: inviteId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Revoked }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /invites/accept:
+    post:
+      tags: [invites]
+      operationId: acceptInvite
+      description: Exactly one of secret or code. Creates a PENDING join request for the calling device. Single use.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                secret: { type: string, pattern: '^[A-Za-z0-9_-]{22}$' }
+                code: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{8}$' }
+      responses:
+        '201':
+          description: Join request created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JoinRequest' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '410': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /households/{householdId}/join-requests:
+    get:
+      tags: [invites]
+      operationId: listJoinRequests
+      parameters: [{ $ref: '#/components/parameters/HouseholdId' }]
+      responses:
+        '200':
+          description: OWNER only. Pending requests with the requesting device's public keys for out-of-band fingerprint comparison.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items: { $ref: '#/components/schemas/JoinRequest' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /households/{householdId}/join-requests/{requestId}/approve:
+    post:
+      tags: [invites]
+      operationId: approveJoinRequest
+      description: OWNER only. Atomically activates membership and stores the supplied envelopes (one per key epoch the new device needs).
+      parameters:
+        - { $ref: '#/components/parameters/HouseholdId' }
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [envelopes]
+              properties:
+                envelopes:
+                  type: array
+                  minItems: 1
+                  maxItems: 64
+                  items: { $ref: '#/components/schemas/KeyEnvelopeUpload' }
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JoinRequest' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /households/{householdId}/join-requests/{requestId}/reject:
+    post:
+      tags: [invites]
+      operationId: rejectJoinRequest
+      parameters:
+        - { $ref: '#/components/parameters/HouseholdId' }
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Rejected }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /households/{householdId}/key-envelopes:
+    get:
+      tags: [keys]
+      operationId: listMyKeyEnvelopes
+      description: Envelopes addressed to the calling device only.
+      parameters: [{ $ref: '#/components/parameters/HouseholdId' }]
+      responses:
+        '200':
+          description: Envelopes for this device
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 64
+                items: { $ref: '#/components/schemas/KeyEnvelope' }
+        '404': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [keys]
+      operationId: uploadKeyEnvelopes
+      description: Any active member device may upload envelopes for its own other devices. Only OWNER may address other members' devices. Recipients must be active devices of active members.
+      parameters: [{ $ref: '#/components/parameters/HouseholdId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [envelopes]
+              properties:
+                envelopes:
+                  type: array
+                  minItems: 1
+                  maxItems: 64
+                  items: { $ref: '#/components/schemas/KeyEnvelopeUpload' }
+      responses:
+        '204': { description: Stored (idempotent per recipient + epoch) }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /households/{householdId}/ops:
+    get:
+      tags: [mailbox]
+      operationId: pullOps
+      parameters:
+        - { $ref: '#/components/parameters/HouseholdId' }
+        - { name: after, in: query, required: true, schema: { type: integer, format: int64, minimum: 0 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500, default: 500 } }
+      responses:
+        '200':
+          description: Ops with seq > after, ascending
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OpPage' }
+        '404': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [mailbox]
+      operationId: pushOps
+      parameters: [{ $ref: '#/components/parameters/HouseholdId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ops]
+              properties:
+                ops:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: { $ref: '#/components/schemas/SealedOpUpload' }
+      responses:
+        '200':
+          description: Accepted. Already-known opIds are returned with their original seq (idempotent).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted]
+                properties:
+                  accepted:
+                    type: array
+                    items:
+                      type: object
+                      required: [opId, seq]
+                      properties:
+                        opId: { type: string, format: uuid }
+                        seq: { type: integer, format: int64 }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    HouseholdId:
+      name: householdId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    DeviceId:
+      name: deviceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Problem:
+      description: RFC 9457 problem
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Base64Url:
+      type: string
+      pattern: '^[A-Za-z0-9_-]+$'
+
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password, displayName]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 12, maxLength: 128 }
+        displayName: { type: string, minLength: 1, maxLength: 80 }
+
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password, device]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 128 }
+        device: { $ref: '#/components/schemas/DeviceRegistration' }
+
+    DeviceRegistration:
+      type: object
+      additionalProperties: false
+      required: [name, agreementPublicKey, signingPublicKey]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60, description: 'e.g. "Andrei’s iPhone"' }
+        agreementPublicKey:
+          allOf: [{ $ref: '#/components/schemas/Base64Url' }]
+          maxLength: 200
+          description: ECDH P-256 public key, SPKI DER, base64url
+        signingPublicKey:
+          allOf: [{ $ref: '#/components/schemas/Base64Url' }]
+          maxLength: 200
+          description: ECDSA P-256 public key, SPKI DER, base64url
+
+    TokenResponse:
+      type: object
+      required: [accessToken, expiresIn, refreshToken, user, deviceId]
+      properties:
+        accessToken: { type: string }
+        expiresIn: { type: integer, description: seconds }
+        refreshToken: { type: string }
+        deviceId: { type: string, format: uuid }
+        user: { $ref: '#/components/schemas/User' }
+
+    User:
+      type: object
+      required: [id, email, displayName, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    Device:
+      type: object
+      required: [id, name, agreementPublicKey, signingPublicKey, createdAt, current]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        agreementPublicKey: { $ref: '#/components/schemas/Base64Url' }
+        signingPublicKey: { $ref: '#/components/schemas/Base64Url' }
+        createdAt: { type: string, format: date-time }
+        lastSeenAt: { type: [string, 'null'], format: date-time }
+        revokedAt: { type: [string, 'null'], format: date-time }
+        current: { type: boolean, description: true for the device of the calling session }
+
+    Household:
+      type: object
+      required: [id, role, currentKeyEpoch, createdAt, lastSeq]
+      properties:
+        id: { type: string, format: uuid }
+        role: { type: string, enum: [OWNER, ADULT] }
+        currentKeyEpoch: { type: integer, minimum: 1 }
+        lastSeq: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+
+    Member:
+      type: object
+      required: [userId, displayName, role, joinedAt, devices]
+      properties:
+        userId: { type: string, format: uuid }
+        displayName: { type: string }
+        role: { type: string, enum: [OWNER, ADULT] }
+        joinedAt: { type: string, format: date-time }
+        devices:
+          type: array
+          items:
+            type: object
+            required: [id, name, agreementPublicKey, signingPublicKey]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              agreementPublicKey: { $ref: '#/components/schemas/Base64Url' }
+              signingPublicKey: { $ref: '#/components/schemas/Base64Url' }
+
+    Invite:
+      type: object
+      required: [id, createdAt, expiresAt, status]
+      properties:
+        id: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        status: { type: string, enum: [PENDING, ACCEPTED, EXPIRED, REVOKED] }
+
+    CreatedInvite:
+      allOf:
+        - { $ref: '#/components/schemas/Invite' }
+        - type: object
+          required: [secret, code]
+          properties:
+            secret: { type: string, description: 128-bit, base64url (22 chars). Shown once. }
+            code: { type: string, description: 8-char Crockford base32. Shown once. }
+
+    JoinRequest:
+      type: object
+      required: [id, householdId, userId, displayName, device, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        householdId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        displayName: { type: string }
+        device:
+          type: object
+          required: [id, name, agreementPublicKey, signingPublicKey]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            agreementPublicKey: { $ref: '#/components/schemas/Base64Url' }
+            signingPublicKey: { $ref: '#/components/schemas/Base64Url' }
+        status: { type: string, enum: [PENDING, APPROVED, REJECTED] }
+        createdAt: { type: string, format: date-time }
+
+    KeyEnvelopeUpload:
+      type: object
+      additionalProperties: false
+      required: [keyEpoch, recipientDeviceId, payload]
+      properties:
+        keyEpoch: { type: integer, minimum: 1 }
+        recipientDeviceId: { type: string, format: uuid }
+        payload:
+          allOf: [{ $ref: '#/components/schemas/Base64Url' }]
+          maxLength: 2048
+          description: Opaque wrapped HDK (salt ‖ nonce ‖ ciphertext), base64url
+
+    KeyEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/KeyEnvelopeUpload' }
+        - type: object
+          required: [senderDeviceId, createdAt]
+          properties:
+            senderDeviceId: { type: string, format: uuid }
+            createdAt: { type: string, format: date-time }
+
+    SealedOpUpload:
+      type: object
+      additionalProperties: false
+      required: [opId, keyEpoch, payload]
+      properties:
+        opId: { type: string, format: uuid }
+        keyEpoch: { type: integer, minimum: 1 }
+        payload:
+          allOf: [{ $ref: '#/components/schemas/Base64Url' }]
+          maxLength: 87382
+          description: Opaque sealed op (nonce ‖ ciphertext ‖ signature), base64url, ≤ 64 KiB decoded
+
+    SealedOp:
+      allOf:
+        - { $ref: '#/components/schemas/SealedOpUpload' }
+        - type: object
+          required: [seq, authorDeviceId, createdAt]
+          properties:
+            seq: { type: integer, format: int64 }
+            authorDeviceId: { type: string, format: uuid }
+            createdAt: { type: string, format: date-time }
+
+    OpPage:
+      type: object
+      required: [ops, hasMore, lastSeq]
+      properties:
+        ops:
+          type: array
+          items: { $ref: '#/components/schemas/SealedOp' }
+        hasMore: { type: boolean }
+        lastSeq: { type: integer, format: int64 }
+
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, examples: [auth.invalid_credentials, household.not_found, invite.expired, mailbox.stale_epoch] }

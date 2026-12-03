@@ -1,0 +1,109 @@
+{
+  "provenance": {
+    "repository": "Androkzn/symply-budget",
+    "revision": "e11279787b4a7374e44593defee3878df426bc6d",
+    "generator": "test/backup/reference_codec.cjs",
+    "synthetic": true
+  },
+  "phrase": "abandon math mimic master filter design carbon crystal rookie group knife young",
+  "payload": {
+    "snapshotJson": "{\"schemaVersion\":1,\"ops\":[]}",
+    "householdId": "hh_public_fixture_a",
+    "deviceId": "dev_public_fixture",
+    "keyEpoch": 1,
+    "createdAt": "2026-12-03T12:00:00.000Z"
+  },
+  "sections": [
+    {
+      "snapshotJson": "{\"schemaVersion\":1,\"ops\":[]}",
+      "householdId": "hh_public_fixture_a",
+      "deviceId": "dev_public_fixture",
+      "keyEpoch": 1,
+      "createdAt": "2026-12-03T12:00:00.000Z",
+      "householdName": "Synthetic household A",
+      "attachmentsJson": "{\"synthetic\":\"AA==\"}"
+    },
+    {
+      "snapshotJson": "{\"schemaVersion\":1,\"ops\":[]}",
+      "householdId": "hh_public_fixture_b",
+      "deviceId": "dev_public_fixture",
+      "keyEpoch": 1,
+      "createdAt": "2026-12-03T12:00:00.000Z",
+      "householdName": "Synthetic household B"
+    }
+  ],
+  "mobile": {
+    "format": "symply-local-first-backup",
+    "version": 2,
+    "saltB64": "AAECAwQFBgcICQoLDA0ODw==",
+    "ciphertextB64": "bmMKJFjzhjujO2eQTVVKhcwPtFfn17+UBsoTqYH2XibTU8z12nS/RN8u3myJVch4LYNG+QkQgV/u/IKTbv8Km+Z6ckfZYkgHMBS6WjhEmqq6jK1xFP7Xa67+5ON5OnuCNJAIWzibJ02gl7M/reXMij/QIjWR9yAa6RYTMbpFXYGVNasX53YwqeLpAiQKMtzD9HFfJwVdThuvZ1O9PISB+VD229WOJiquCySr9Ct15YNCok9avviTiYzHM8UzJ+Tc0H/wo2pBrA==",
+    "meta": {
+      "householdId": "hh_public_fixture_a",
+      "createdAt": "2026-12-03T12:00:00.000Z",
+      "keyEpoch": 1,
+      "kdf": {
+        "t": 2,
+        "m": 19456,
+        "p": 1,
+        "dkLen": 32
+      }
+    }
+  },
+  "legacy": {
+    "format": "symply-local-first-backup",
+    "version": 2,
+    "saltB64": "AAECAwQFBgcICQoLDA0ODw==",
+    "ciphertextB64": "Z7gtu50yw2G2UkYWQSDlv0I3WRb5O3uZz5P5WOC888C04FlKFLDWx18t0sAb8o5+D4FfWCUfZvYBncY9QyMspcqaYBMED9CnnqmiU2L4p4vP8ceyW39TOg1plUXTbTOIQn+7tJNOQ9OeS5rNrkiKoomNivLQMQaCgTjo0J925zafVpeslQB0RvRH9JyPtEryy50sqfb9jC6B+w0pBujOBuCgMq2PAT/hA6CSPMlgmVC7h7bj9CbdygGlFsZVrfOd7dnCdwmSiA==",
+    "meta": {
+      "householdId": "hh_public_fixture_a",
+      "createdAt": "2026-12-03T12:00:00.000Z",
+      "keyEpoch": 1
+    }
+  },
+  "malformedPayload": {
+    "format": "symply-local-first-backup",
+    "version": 2,
+    "saltB64": "AAECAwQFBgcICQoLDA0ODw==",
+    "ciphertextB64": "AkDwzTRIcNttyS7GlIMRMFEpk6DVQP7x/+NTbZSwMaorMtXCXnkPqGPSp3hiwjoQIsURk62JXdkzWSRkrjtqTShxVUf1wtZ8/Uhf6/IjuRpnN4t/XUYTXsboAYlexfDGkLWiqpVUab3++ieeC36qPp8Hg2ZdA5SiiDRbxYoVNcHfDDF7OkeAIka6TYjI0AZmkcjDknqfHz9+FfDP1ZWpeYX+E1haVQ==",
+    "meta": {
+      "householdId": "hh_public_fixture_a",
+      "createdAt": "2026-12-03T12:00:00.000Z",
+      "keyEpoch": 1,
+      "kdf": {
+        "t": 2,
+        "m": 19456,
+        "p": 1,
+        "dkLen": 32
+      }
+    }
+  },
+  "bundle": {
+    "format": "symply-local-first-backup",
+    "version": 3,
+    "saltB64": "AAECAwQFBgcICQoLDA0ODw==",
+    "meta": {
+      "createdAt": "2026-12-03T12:00:00.000Z",
+      "deviceId": "dev_public_fixture",
+      "kdf": {
+        "t": 2,
+        "m": 19456,
+        "p": 1,
+        "dkLen": 32
+      },
+      "householdIds": [
+        "hh_public_fixture_a",
+        "hh_public_fixture_b"
+      ]
+    },
+    "households": [
+      {
+        "householdId": "hh_public_fixture_a",
+        "ciphertextB64": "ClcAN/HJ6c2wLv3wNPHfmWbY6n1OhzMR/woLwfLMFlITYL7C1QV+UD+3hfWcE32gzckwbrUx0ahLZ2l1/rRCsdmt6BvMU63vecluT+noj+zUlGzTvbZ+jy0NVbI37yzwlNFJzItbPOicQx3dUNQZwVWMJIteV780MNPC/+SRro/VrIBiz+BqQVY7bfUhOntMGa35cSxWsYAvXwJ7ZnGWLjxSaG8h4VWGK3lLKytQG6Ie/MW1WyAHZObarsUJ+Cbwvxd+4tVyCjSf4In3Xbrin70KrgnHswUrvpuOEtHpSptSvcPhC7zZmFWzf4DgQ/x/RjVv+Nb98D9JV7MaDIOAu333hIUBSH/B64XW/5BmKXTe+iFOhZHHLUCYosQ="
+      },
+      {
+        "householdId": "hh_public_fixture_b",
+        "ciphertextB64": "JToxRCpCRcpiuPKqobEkEEyVDQ3OlP9C/tqyS35T/DYU8y17w94cCuTt8ovaqoOj8NurA31mBJIUpAGmjuRgeWS5mzBYIxUYs3ZNlkmCw1u1G3qAnrBPRSut8WB6j90KGcKLsIS3NtCFyy+JW2qlGWXX59W6i4Hr4KK6s8E6jNmwLM5Dnj0N5kx4/XZjtxIUB5YdQTE9fez3sO41O3+pJ5rJQKNOYe5ipLYj0ZK+MlVaTAGkh+WVPmLCqJsdTg1gta3HZhMmxUvxsd5O2VvkIJd++b+hUavVuOtI8ffantTx/FodPkblwpMS82WXLaw="
+      }
+    ]
+  }
+}

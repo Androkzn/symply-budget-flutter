@@ -1,0 +1,35 @@
+{
+  "snapshot_date": "2026-12-03",
+  "product_authority": "PRODUCT_BASELINE.md",
+  "backend_authority": "openapi.yaml",
+  "sources": {
+    "PRODUCT_BASELINE.md": {
+      "source": "React Native docs/parity/PRODUCT_BASELINE.md",
+      "revision": "e112797",
+      "sha256": "3eb6f46b5a51f82ac786f5613c98f24b9496b9d24b36f078a0aaccca369c154c",
+      "role": "single product authority"
+    },
+    "SPRING_BRD.md": {
+      "source": "Ionic docs/BRD.md",
+      "revision": "a6a83fb with user-directed documentation correction 2026-12-03",
+      "sha256": "367b3f76b4f4c84e6556a2fa4fa3299ca6d75c4c87ee1cd2d8ceb8b40f26842b",
+      "original_snapshot_sha256": "5ba4c9df29042a7a3be26e98560d1823ec782cc6a7b579dff57ecf3f6de04a43",
+      "role": "implementation reference subordinate to shared product baseline"
+    },
+    "SPRING_TRD.md": {
+      "source": "Ionic docs/TRD.md",
+      "revision": "a6a83fb with user-directed documentation correction 2026-12-03",
+      "sha256": "0f90989d7254bcb458063084f4b3a97ad8941c1d9382e5b5201accf9587508aa",
+      "original_snapshot_sha256": "caf13a1329a4b0d3b5fd4afd332b78d0fbc8987617f9554a27662fd3059bbec2",
+      "role": "implementation reference subordinate to shared product baseline"
+    },
+    "openapi.yaml": {
+      "source": "Ionic contract/openapi.yaml",
+      "revision": "a6a83fb",
+      "sha256": "ab48e0fe02646bd1d6f74b9c0a5bd988bfc2ad03433933551633c9cf065ac809",
+      "role": "backend wire authority"
+    }
+  },
+  "authority_rule": "One shared product baseline governs functionality and acceptance. React Native supplies UI and behavior references. Backend OpenAPI governs wire formats. Backend implementation notes cannot introduce product requirements.",
+  "user_clarification": "2026-12-03: React Native and Ionic share the same product requirements. Native biometrics and system device authentication govern access."
+}

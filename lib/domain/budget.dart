@@ -1,41 +1,14 @@
-/// Money is represented as integer minor units to avoid floating point drift.
-class Money {
-  const Money(this.minorUnits, {this.currency = 'CAD'});
+import 'money.dart';
+import 'projections.dart';
 
-  final int minorUnits;
-  final String currency;
+export 'money.dart';
+export 'operations.dart';
+export 'projections.dart';
+export 'state.dart';
+export 'validation.dart';
 
-  Money operator +(Money other) {
-    _checkCurrency(other);
-    return Money(minorUnits + other.minorUnits, currency: currency);
-  }
-
-  Money operator -(Money other) {
-    _checkCurrency(other);
-    return Money(minorUnits - other.minorUnits, currency: currency);
-  }
-
-  Money get absolute => Money(minorUnits.abs(), currency: currency);
-
-  void _checkCurrency(Money other) {
-    if (currency != other.currency) {
-      throw ArgumentError('Cannot combine $currency and ${other.currency}.');
-    }
-  }
-
-  @override
-  bool operator ==(Object other) =>
-      other is Money &&
-      other.minorUnits == minorUnits &&
-      other.currency == currency;
-
-  @override
-  int get hashCode => Object.hash(minorUnits, currency);
-
-  @override
-  String toString() => '$currency $minorUnits';
-}
-
+// Compatibility adapter for existing callers. All balance/actual arithmetic is
+// delegated to the same projections as the operation-log domain.
 enum EntryKind { income, expense, transfer }
 
 class LedgerEntry {
@@ -46,19 +19,15 @@ class LedgerEntry {
     required this.kind,
     this.transferAccountId,
   });
-
-  final String id;
-  final String accountId;
+  final String id, accountId;
   final Money amount;
   final EntryKind kind;
   final String? transferAccountId;
-
   bool get isTransfer => kind == EntryKind.transfer;
 }
 
 class AccountBalance {
   const AccountBalance({required this.accountId, required this.balance});
-
   final String accountId;
   final Money balance;
 }
@@ -69,13 +38,10 @@ class BudgetSnapshot {
     required this.income,
     required this.spending,
   });
-
   final List<AccountBalance> accounts;
-  final Money income;
-  final Money spending;
-
+  final Money income, spending;
   AccountBalance account(String id) =>
-      accounts.firstWhere((item) => item.accountId == id);
+      accounts.firstWhere((a) => a.accountId == id);
 }
 
 BudgetSnapshot calculateBudget({
@@ -83,47 +49,54 @@ BudgetSnapshot calculateBudget({
   required List<LedgerEntry> entries,
   String currency = 'CAD',
 }) {
-  final balances = {
-    for (final id in accountIds) id: Money(0, currency: currency),
-  };
-  var income = Money(0, currency: currency);
-  var spending = Money(0, currency: currency);
-
+  final zero = Money(0, currency: currency)..validate();
+  final unique = <String, LedgerEntry>{};
   for (final entry in entries) {
-    if (entry.amount.currency != currency) {
-      throw ArgumentError(
-        'Entry ${entry.id} uses ${entry.amount.currency}, expected $currency.',
-      );
+    entry.amount.validate();
+    if (entry.amount.currency != currency ||
+        entry.amount.minor <= 0 ||
+        !accountIds.contains(entry.accountId)) {
+      throw ArgumentError('invalid entry ${entry.id}');
     }
-    if (!balances.containsKey(entry.accountId)) {
-      throw ArgumentError('Unknown account ${entry.accountId}.');
+    if (entry.isTransfer &&
+        (entry.transferAccountId == entry.accountId ||
+            !accountIds.contains(entry.transferAccountId))) {
+      throw ArgumentError('invalid transfer ${entry.id}');
     }
-
-    switch (entry.kind) {
-      case EntryKind.income:
-        balances[entry.accountId] = balances[entry.accountId]! + entry.amount;
-        income += entry.amount;
-      case EntryKind.expense:
-        balances[entry.accountId] = balances[entry.accountId]! - entry.amount;
-        spending += entry.amount.absolute;
-      case EntryKind.transfer:
-        final destination = entry.transferAccountId;
-        if (destination == null || !balances.containsKey(destination)) {
-          throw ArgumentError(
-            'Transfer ${entry.id} has an unknown destination.',
-          );
-        }
-        balances[entry.accountId] = balances[entry.accountId]! - entry.amount;
-        balances[destination] = balances[destination]! + entry.amount;
+    final previous = unique[entry.id];
+    if (previous != null &&
+        (previous.accountId != entry.accountId ||
+            previous.amount != entry.amount ||
+            previous.kind != entry.kind ||
+            previous.transferAccountId != entry.transferAccountId)) {
+      throw ArgumentError('conflicting entry id ${entry.id}');
     }
+    unique[entry.id] = entry;
   }
-
+  final actuals = projectActuals(
+    unique.values.map((e) => (kind: e.kind.name, amount: e.amount)),
+    currency,
+  );
   return BudgetSnapshot(
     accounts: [
       for (final id in accountIds)
-        AccountBalance(accountId: id, balance: balances[id]!),
+        AccountBalance(
+          accountId: id,
+          balance: projectAccountBalance(
+            accountId: id,
+            openingBalance: zero,
+            entries: unique.values.map(
+              (e) => (
+                kind: e.kind.name,
+                amount: e.amount,
+                accountId: e.accountId,
+                toAccountId: e.transferAccountId,
+              ),
+            ),
+          ),
+        ),
     ],
-    income: income,
-    spending: spending,
+    income: actuals.income,
+    spending: actuals.spent,
   );
 }

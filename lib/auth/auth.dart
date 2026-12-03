@@ -1,90 +1,293 @@
 import 'package:flutter/foundation.dart';
 
-enum AuthStatus { signedOut, submitting, signedIn, failure }
+import 'auth_transport.dart';
+import 'session_store.dart';
+import 'registration.dart';
 
-class AuthUser {
-  const AuthUser({
-    required this.id,
-    required this.email,
-    required this.displayName,
-  });
+export 'auth_transport.dart';
+export 'session_store.dart';
+export 'registration.dart';
 
-  final String id;
-  final String email;
-  final String displayName;
-}
-
-class AuthFailure implements Exception {
-  const AuthFailure(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
-
-abstract interface class AuthRepository {
-  Future<AuthUser> signIn({required String email, required String password});
-
-  Future<void> signOut();
+enum AuthStatus {
+  booting,
+  signedOut,
+  submitting,
+  signedIn,
+  recoveryRequired,
+  signingOut,
 }
 
 class AuthController extends ChangeNotifier {
-  AuthController(this._repository);
+  AuthController({
+    required this._sessionStore,
+    this._transport,
+    this._deviceRegistration,
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
 
-  final AuthRepository _repository;
-  AuthStatus status = AuthStatus.signedOut;
-  AuthUser? user;
-  String? errorMessage;
+  final SessionStore _sessionStore;
+  final AuthTransport? _transport;
+  final Future<DeviceRegistration> Function(String email)? _deviceRegistration;
+  final DateTime Function() _now;
+
+  AuthStatus _status = AuthStatus.booting;
+  Session? _session;
+  AuthFailureKind? _failure;
+  bool _restoring = false;
+  String? _registrationError;
+  String? _registrationNotice;
+  String? _registrationEmail;
+  String? get registrationError => _registrationError;
+  String? get registrationNotice => _registrationNotice;
+  String? get registrationEmail => _registrationEmail;
+  bool _registrationNeedsSignIn = false;
+
+  bool get canRegister =>
+      canSignIn &&
+      _transport is RegistrationTransport &&
+      !_registrationNeedsSignIn;
+
+  bool _clearBeforeRestore = false;
+
+  AuthStatus get status => _status;
+  AuthUser? get user => _session?.user;
+  String? get deviceId => _session?.deviceId;
+  AuthFailureKind? get failure => _failure;
+  bool get canSignIn => _transport != null && _deviceRegistration != null;
+
+  String? get errorMessage => switch (_failure) {
+    null => null,
+    AuthFailureKind.invalidCredentials => 'Invalid email or password.',
+    AuthFailureKind.invalidInput => 'Enter a valid email address and password.',
+    AuthFailureKind.expired => 'Your session expired. Please sign in again.',
+    AuthFailureKind.deviceRevoked => 'This device has been revoked.',
+    AuthFailureKind.deviceIdentity =>
+      'The device sign-in keys are unavailable.',
+    AuthFailureKind.throttled => 'Too many attempts. Try again later.',
+    AuthFailureKind.unavailable =>
+      'The sign-in service is unavailable. Try again.',
+    AuthFailureKind.invalidResponse =>
+      'The sign-in service returned an unexpected response.',
+    AuthFailureKind.notConfigured => 'Sign-in is unavailable in this build.',
+    AuthFailureKind.storage =>
+      'Secure session storage is unavailable. Try again.',
+  };
+
+  Future<void> restore() async {
+    if (_restoring ||
+        (_status != AuthStatus.booting &&
+            _status != AuthStatus.recoveryRequired)) {
+      return;
+    }
+    _restoring = true;
+    _set(AuthStatus.booting);
+    try {
+      if (_clearBeforeRestore) {
+        await _clearSession();
+        return;
+      }
+      final transport = _transport;
+      if (transport == null) {
+        _set(AuthStatus.signedOut);
+        return;
+      }
+      StoredSession? stored;
+      try {
+        stored = await _sessionStore.read();
+      } on FormatException {
+        await _clearSession();
+        return;
+      } on Exception {
+        _set(AuthStatus.recoveryRequired, AuthFailureKind.storage);
+        return;
+      }
+      if (stored == null) {
+        _set(AuthStatus.signedOut);
+        return;
+      }
+      final session = stored.session;
+      if (session.expiresAt.isAfter(_now().add(const Duration(seconds: 30)))) {
+        _activate(session);
+        return;
+      }
+      try {
+        final refreshed = await transport.refresh(session.refreshToken);
+        if (refreshed.user.id != session.user.id ||
+            refreshed.deviceId != session.deviceId ||
+            refreshed.refreshToken == session.refreshToken ||
+            !refreshed.expiresAt.isAfter(_now())) {
+          throw const AuthFailure(AuthFailureKind.invalidResponse);
+        }
+        await _save(refreshed);
+        _activate(refreshed);
+      } on AuthFailure catch (failure) {
+        if (failure.kind == AuthFailureKind.throttled) {
+          _set(AuthStatus.recoveryRequired, failure.kind);
+        } else {
+          // After dispatch, a missing or unusable reply can hide a rotation.
+          // Replaying the old token could revoke the entire session family.
+          await _clearSession(failure.kind);
+        }
+      } on Exception {
+        await _clearSession(AuthFailureKind.unavailable);
+      }
+    } finally {
+      _restoring = false;
+    }
+  }
+
+  Future<void> register({
+    required String displayName,
+    required String email,
+    required String password,
+    required String confirmation,
+  }) async {
+    if (_status != AuthStatus.signedOut || _registrationNeedsSignIn) return;
+    _registrationError = validateRegistration(
+      displayName: displayName,
+      email: email,
+      password: password,
+      confirmation: confirmation,
+    );
+    if (registrationError != null) {
+      notifyListeners();
+      return;
+    }
+    final transport = _transport;
+    if (!canRegister || transport is! RegistrationTransport) {
+      _registrationError = 'Registration is unavailable in this build.';
+      notifyListeners();
+      return;
+    }
+    _registrationNotice = null;
+    _registrationEmail = email.trim();
+    _set(AuthStatus.submitting);
+    try {
+      await (transport as RegistrationTransport).register(
+        displayName: displayName.trim(),
+        email: email.trim(),
+        password: password,
+      );
+    } on RegistrationFailure catch (failure) {
+      if (failure.kind == RegistrationFailureKind.unknown ||
+          failure.kind == RegistrationFailureKind.rejected) {
+        _registrationNeedsSignIn = true;
+        _registrationNotice = 'Registration could not be confirmed. Try signing in with your email and password.';
+      } else {
+        _registrationError = failure.kind == RegistrationFailureKind.throttled
+            ? 'Too many attempts. Try again later.'
+            : 'Check your registration details and try again.';
+      }
+      _set(AuthStatus.signedOut);
+      return;
+    } on Exception {
+      _registrationNeedsSignIn = true;
+      _registrationNotice = 'Registration could not be confirmed. Try signing in with your email and password.';
+      _set(AuthStatus.signedOut);
+      return;
+    }
+    // Account creation is complete. Never send register again during recovery.
+    _registrationNeedsSignIn = true;
+    _registrationNotice =
+        'Account created. Sign in to finish setting up your device.';
+    await _performSignIn(email.trim(), password);
+  }
 
   Future<void> signIn({required String email, required String password}) async {
-    status = AuthStatus.submitting;
-    errorMessage = null;
-    notifyListeners();
-    try {
-      user = await _repository.signIn(email: email.trim(), password: password);
-      status = AuthStatus.signedIn;
-    } on AuthFailure catch (error) {
-      status = AuthStatus.failure;
-      errorMessage = error.message;
-    } catch (_) {
-      status = AuthStatus.failure;
-      errorMessage = 'Unable to sign in. Please try again.';
+    if (_status != AuthStatus.signedOut) return;
+    final transport = _transport;
+    final deviceRegistration = _deviceRegistration;
+    if (transport == null || deviceRegistration == null) {
+      _set(AuthStatus.signedOut, AuthFailureKind.notConfigured);
+      return;
     }
-    notifyListeners();
+    final address = email.trim();
+    if (!RegExp(r'^[^\s@]+@[^\s@]+$').hasMatch(address) ||
+        address.length > 254 ||
+        password.isEmpty ||
+        password.runes.length > 128) {
+      _set(AuthStatus.signedOut, AuthFailureKind.invalidInput);
+      return;
+    }
+
+    await _performSignIn(address, password);
+  }
+
+  Future<void> _performSignIn(String address, String password) async {
+    final transport = _transport!;
+    final deviceRegistration = _deviceRegistration!;
+    _set(AuthStatus.submitting);
+    try {
+      final session = await transport.signIn(
+        email: address,
+        password: password,
+        device: await deviceRegistration(address),
+      );
+      if (!session.expiresAt.isAfter(_now())) {
+        throw const AuthFailure(AuthFailureKind.invalidResponse);
+      }
+      try {
+        await _save(session);
+      } on AuthFailure {
+        await _revoke(session);
+        rethrow;
+      }
+      _activate(session);
+    } on AuthFailure catch (failure) {
+      _set(AuthStatus.signedOut, failure.kind);
+    } on Exception {
+      _set(AuthStatus.signedOut, AuthFailureKind.unavailable);
+    }
   }
 
   Future<void> signOut() async {
-    await _repository.signOut();
-    user = null;
-    status = AuthStatus.signedOut;
-    errorMessage = null;
+    final session = _session;
+    if (session == null) return;
+    _session = null;
+    _set(AuthStatus.signingOut);
+    await _clearSession();
+    await _revoke(session);
+  }
+
+  Future<void> _save(Session session) async {
+    try {
+      await _sessionStore.write(StoredSession(session));
+    } on Exception {
+      throw const AuthFailure(AuthFailureKind.storage);
+    }
+  }
+
+  Future<void> _clearSession([AuthFailureKind? notice]) async {
+    try {
+      await _sessionStore.clear();
+      _clearBeforeRestore = false;
+      _set(AuthStatus.signedOut, notice);
+    } on Exception {
+      _clearBeforeRestore = true;
+      _set(AuthStatus.recoveryRequired, AuthFailureKind.storage);
+    }
+  }
+
+  Future<void> _revoke(Session session) async {
+    try {
+      await _transport?.signOut(session.accessToken);
+    } on Exception {
+      // The local sign-out result is already visible. Revocation is best effort.
+    }
+  }
+
+  void _activate(Session session) {
+    _session = session;
+    _registrationNotice = null;
+    _registrationError = null;
+    _registrationNeedsSignIn = false;
+    _registrationEmail = null;
+    _set(AuthStatus.signedIn);
+  }
+
+  void _set(AuthStatus status, [AuthFailureKind? failure]) {
+    _status = status;
+    _failure = failure;
     notifyListeners();
   }
-}
-
-/// Temporary local adapter for the vertical slice. It will be replaced by the
-/// typed HTTP adapter without changing the controller or screens.
-class DemoAuthRepository implements AuthRepository {
-  @override
-  Future<AuthUser> signIn({
-    required String email,
-    required String password,
-  }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 150));
-    if (email.isEmpty || password.isEmpty) {
-      throw const AuthFailure('Please enter your email and password.');
-    }
-    if (!email.contains('@') || password.length < 8) {
-      throw const AuthFailure('Invalid email or password.');
-    }
-    return AuthUser(
-      id: 'local-demo-user',
-      email: email,
-      displayName: 'Budget member',
-    );
-  }
-
-  @override
-  Future<void> signOut() async {}
 }

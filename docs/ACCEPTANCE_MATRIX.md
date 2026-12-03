@@ -1,18 +1,172 @@
 # Acceptance matrix
 
-The matrix is intentionally small at project start and expands to all 29 shared cases before feature completion. No row is considered passed without evidence from the named test layer.
+The full product scope is the 37 requirements and 29 acceptance cases in [the pinned product baseline](../specification/PRODUCT_BASELINE.md). Backend wire behavior follows [the Spring Boot contract](../specification/openapi.yaml). A passing slice establishes its recorded subset. Full cases stay open until all required evidence is available.
 
-| ID | Expected outcome | Evidence | Gate |
+| ID | Expected outcome | Required layer | Full-case status |
 |---|---|---|---|
-| AC-BUD-02 | Transfer $100 changes account balances in opposite directions; spending/income totals are unchanged | Domain test + journey | Unit |
-| AC-OFFLINE-01 | After offline restart, unlock and add an expense; totals update without network | Device journey | Offline |
-| AC-SYNC-01 | Concurrent offline edits on two devices converge to identical state after reconnect | Two-client integration test | Sync |
-| AC-AI-02 | Receipt/document extraction remains a draft until confirmation; cancel persists nothing | Integration test + journey | Integration |
-| AC-ZK-01 | Server database/log scan finds no readable amounts, payees, notes, categories, keys or recovery phrases | Security integration test | Security |
-| AC-WIDGET-01 | Widget and Apple Watch reflect budget changes; household/currency switch replaces stale snapshot | Signed physical-device test | Native |
+| AC-AUTH-01 | Register, sign in, rotate refresh, sign out; replaying a refresh token revokes its family. | API integration + journey | Open |
+| AC-AUTH-02 | Valid Google/Apple identity signs in; invalid issuer, audience, expiry, signature, or unverified identity fails. | unit + API integration | Open |
+| AC-OFFLINE-01 | Sign in, go offline, restart, unlock, add an expense, and observe updated totals. | native journey | Open |
+| AC-LOCK-01 | Lock policy covers biometric success/failure, passcode fallback, retry limits, and demo bypass. | unit + native | Open |
+| AC-HH-01 | Owner shares invite; second device joins after approval and receives full history. | two-device integration + journey | Open |
+| AC-HH-02 | Adult cannot perform owner actions; cross-household access fails for every protected endpoint. | authorization matrix | Open |
+| AC-HH-03 | Revoked device stops receiving changes and cannot decrypt the next key epoch. | crypto + API integration | Open |
+| AC-BUD-01 | Create/edit/delete expense and income offline; all projections update from the same operation log. | domain + journey | Open |
+| AC-BUD-02 | A 100.00 transfer changes both balances and leaves spending/income unchanged. | domain + journey | Open |
+| AC-BUD-03 | Randomized minor-unit arithmetic has no floating-point drift; division follows the specified rounding policy. | property test | Open |
+| AC-BUD-04 | Returns, tags, claims, tax, discounts, dates, bulk actions, and filters cover boundary and invalid inputs. | unit + component | Open |
+| AC-PLAN-01 | Year setup, timeline, caps, and sub-budgets produce consistent totals across dashboard and planning views. | domain + journey | Open |
+| AC-SAVE-01 | Savings entries, recurring payments, goals, history, imports, and forecasts agree across views. | domain + journey | Open |
+| AC-PENSION-01 | Pension contributions, accounts, goals, members, import, and backfill preserve totals and ownership. | domain + journey | Open |
+| AC-MORT-01 | Shared golden vectors cover zero-rate, Canadian fixed, variable, accelerated, renewal, and trigger-rate mortgages. | golden-vector unit | Open |
+| AC-WISH-01 | Wish lifecycle and collaboration converge across two devices. | domain + journey | Open |
+| AC-AI-01 | BYOK consent/key lifecycle and entitlement gates fail closed and never leak provider keys. | unit + API integration | Open |
+| AC-AI-02 | Receipt/document extraction remains a draft until confirmation; cancellation persists nothing. | integration + journey | Open |
+| AC-BACKUP-01 | Backup/restore round-trips supported data; wrong phrase, corrupt header, and unsupported version fail cleanly. | integration + native | Open |
+| AC-BACKUP-02 | Drive backup upload/list/restore and offline/error fallback preserve the local recovery path. | integration + native | Open |
+| AC-SYNC-01 | Two offline devices make concurrent changes and converge to byte-equivalent projected state after reconnect. | two-client integration | Open |
+| AC-ZK-01 | Automated database/log scan after sync finds no amount, payee, note, category, key, or recovery phrase. | security integration | Open |
+| AC-PUSH-01 | Token registration/rotation/deletion works and a notification tap opens the intended object. | API + native | Open |
+| AC-BG-01 | Background execution syncs/backs up once, respects network/session state, and is safe to retry. | unit + native | Open |
+| AC-WIDGET-01 | App update reaches widget and Watch; household/currency changes replace stale snapshots. | native integration | Open |
+| AC-SUB-01 | Purchase and restore change entitlement; cancellation/expiry/offline cache behave consistently. | unit + store sandbox | Open |
+| AC-OBS-01 | Runtime error and product event arrive with release context but without secrets or financial fields. | integration | Open |
+| AC-DATA-01 | Export opens successfully and local/account deletion removes every owned record and key. | integration + journey | Open |
+| AC-UI-01 | Critical flows pass phone/tablet responsive, keyboard, screen-reader labels, dark mode, and offline/error checks. | component + visual/native | Open |
+
+## Email sign-in and online session lifecycle
+
+The Spring Boot wire baseline is Ionic `a6a83fb` (`contract/openapi.yaml`, including `LoginRequest` and `TokenResponse`). Product acceptance is tracked against the React Native matrix at `e112797`. The backend baseline is a working choice for this slice. The two sources use different requirement numbering and auth wire formats.
+
+| Acceptance ID | Requirement and scope | Required check | Recorded result |
+|---|---|---|---|
+| AC-AUTH-01 / Flutter transport | Spring Boot BRD SB-AUTH-1, SB-AUTH-2 and SB-AUTH-4 | Capture contract-fixture requests for login with device metadata, rotating refresh, and bearer logout. Check malformed responses and safe error mapping. | Pass on mocked HTTP. 50 on the Dart VM and 50 in Chrome. |
+| AC-AUTH-01 / Flutter session | Spring Boot BRD SB-AUTH-1 and SB-AUTH-2 | Controller and widget checks for startup, successful login, blocked duplicate submission, failed credentials, valid session restore, refresh rotation, expired session, and sign-out. | Pass on Flutter VM with fixture transport and mocked secure storage. |
+| AC-AUTH-01 / target and backend | Spring Boot BRD SB-AUTH-1 through SB-AUTH-5 | Verify registration and real device enrollment, expired/replayed token behavior, secure native storage, and live revocation against an isolated backend. | Pending device-key provider and isolated integration. |
+| AC-OFFLINE-01 / AC-LOCK-01 | Shared product baseline SB-LOCK-1 and SB-LOCK-2 | Restart offline, access local data under the shared authentication policy, and save an expense; verify optional biometric authentication against the React Native reference. | Open; superseded custom-unlock evidence does not establish shared product acceptance. |
+
+The authenticated UI boundary in this slice is account setup. Terms, notification permission, and local vault access each need their own verified behavior.
+
+### Local verification · 2026-12-03
+
+Target fingerprint `ced0f69471bab4aedafab74a3277fbf669866aa7aea01879a04216dcc131b8fe` from:
+
+```sh
+shasum -a 256 lib/main.dart lib/auth/*.dart test/auth_test.dart test/widget_test.dart test/spring_auth_api_test.dart pubspec.lock | shasum -a 256
+```
+
+- `dart format --output=none --set-exit-if-changed .` passed. `flutter analyze` reported no issues.
+- `flutter test` passed 67 tests. `flutter test --platform chrome --reporter compact test/spring_auth_api_test.dart` passed all 50 transport cases.
+- `flutter build web --release` succeeded with sign-in disabled at the application entry point.
+
+The next slice added the Android provider and isolated backend verification below.
+
+## Android device-enrollment slice
+
+Baseline remains Ionic `a6a83fb`, including `DeviceRegistration` and BRD SB-AUTH-3. The first platform target is Android API 31+ using an isolated Android 36 emulator. The backend target is an isolated build of Spring Boot and PostgreSQL.
+
+| Acceptance ID | Required evidence | Recorded result |
+|---|---|---|
+| AC-AUTH-01 / SB-AUTH-3 Android keys | Distinct canonical agreement and signing public keys. Same backend and normalized email reuse the pair. A different local identity gets different keys. Private key handles stay in Android Keystore. | Pass on Android 36 emulator. Spring Boot accepted both public keys. Cross-account and cross-backend key separation passed. Private-handle boundary inspected in native code. Physical hardware attestation remains outside this result. |
+| AC-AUTH-01 / Android login | Start the app with an explicit local API base URL. Create a synthetic account, sign in, verify the device ID and secure session, sign out, and sign in using the same device ID. | Pass in two app processes on the same installation and isolated backend. The device directory retained one record, sign-out cleared the session record, and old access tokens returned 401. |
+| AC-AUTH-01 / unsupported or unconfigured | Fail closed without an endpoint or supported provider. Debug loopback is opt-in. Release requires HTTPS. | Pass for unit fixtures and debug loopback. APK manifest and release guard were inspected. A signed release-device run is pending. |
+| AC-AUTH-01 / iOS and Web | Native or browser key provider and target-specific persistence evidence. | Deferred from Android slice. |
+
+### Android verification · 2026-12-03
+
+Target fingerprint `23d2931d4ae471399c43d3b3f83dde560b0c283c0cea78dfdf59aa7f4c802795` from:
+
+```sh
+shasum -a 256 lib/main.dart lib/auth/*.dart android/app/src/{debug,main}/AndroidManifest.xml android/app/src/debug/res/xml/*.xml android/app/src/main/kotlin/com/andreitekhtelev/symply_budget_flutter/*.kt integration_test/android_device_auth_test.dart test/auth_bootstrap_test.dart pubspec.lock | shasum -a 256
+```
+
+- 71 tests passed with `flutter test --reporter expanded`. Maintained Dart sources passed formatting and `dart analyze`.
+- `flutter build apk --debug` and `flutter build web --release` succeeded locally.
+- [Android acceptance commands](AUTH_CONTRACT.md#isolated-android-acceptance) passed twice against a temporary Spring Boot build from `a6a83fb`, with a forced process stop between runs. Both runs preserved installation data via `--no-uninstall`. An earlier pair of runs used Flutter's default teardown, which uninstalled the app and invalidated the restart evidence.
+
+The iOS provider has its own physical acceptance gate below. Android refresh reuse, offline vault and unlock, and signed release evidence have separate acceptance gates.
+
+## iOS Secure Enclave slice
+
+Baseline remains Ionic `a6a83fb` OpenAPI `DeviceRegistration` and BRD SB-AUTH-3. The Flutter entry point uses HTTPS for iOS and enables sign-in only after the native capability check succeeds.
+
+| Acceptance ID | Required evidence | Recorded result |
+|---|---|---|
+| AC-AUTH-01 / SB-AUTH-3 iOS keys | Two distinct canonical P-256 public keys, no private key export, and reuse after a process restart of the same signed app. Different account or backend scopes produce different pairs. | Pass on a physical iPhone. Both Secure Enclave public keys matched after restart. Changing the account or server yielded distinct pairs. The channel returns public keys and the device name. |
+| AC-AUTH-01 / iOS auth UI | Sign-in through the ordinary Flutter screen and native identity provider. Session is written and cleared in the iOS Keychain. Record whether the API is a contract fixture or live Spring Boot. | Pass on the same iPhone in both processes using the in-process Spring Boot wire fixture. The tests verified the serialized login keys, Keychain session write and clear, and bearer-authenticated logout. |
+| AC-AUTH-01 / iOS capability | Absent hardware, missing endpoint, or cleartext endpoint leaves sign-in disabled. Android debug loopback stays supported. | Pass on Flutter VM with mocked channel capability. |
+| AC-AUTH-01 / iOS live API | Signed iOS app signs in and out against a live Spring Boot instance over trusted HTTPS. | Pass in two physical app processes. The second restored the real Keychain session, checked server device enrollment, signed out with server-side 401, re-entered using uppercase email and the same device ID, then verified revocation again. |
+
+### iOS verification · 2026-12-03
+
+Target fingerprint `7e6dff62ccd9cb6388256605d86366a489f4762878534d404a76898b408ce956` from:
+
+```sh
+shasum -a 256 lib/auth/*.dart lib/main.dart ios/Runner/AppDelegate.swift ios/Runner/DeviceIdentity.swift ios/Runner.xcodeproj/project.pbxproj integration_test/ios_device_auth_test.dart integration_test/ios_device_driver.dart test/auth_bootstrap_test.dart pubspec.lock | shasum -a 256
+```
+
+- `flutter analyze` reported no issues and `flutter test` passed 73 tests.
+- After Xcode account sign-in restored provisioning, both profile builds passed strict code-signature verification. CoreDevice installed and launched them on the same paired iPhone with the same bundle identifier and app data.
+- The device returned `PASS` for `enclave-profile-1203e` in the first process (PID 3434) and the restart process (PID 3438). Each PID matched CoreDevice's launch result. The restart test checked the public pair saved by the first process in Keychain.
+- The profile route bypassed Xcode's wireless debug-symbol preparation. The signed build and on-device evidence commands are in [physical iOS acceptance](AUTH_CONTRACT.md#physical-ios-acceptance).
+
+### Live iOS verification · 2026-12-03
+
+`integration_test/ios_live_auth_test.dart` passed on the physical iPhone against the isolated Spring Boot/PostgreSQL stack from Ionic `a6a83fb`. A temporary Cloudflare Tunnel provided HTTPS with default platform certificate validation. Both profile builds passed strict code-signature verification.
+
+- Fixture `live-ios-1203a` returned `PASS` and `assertions-complete` in processes 3442 and 3444. Both process IDs matched their CoreDevice launch records.
+- The first process created the synthetic account through the API, signed in through the application entry point, verified its sole server device record, and retained the Keychain session. The second process restored it, reused the native key pair, and completed the sign-out and re-login checks above.
+- `flutter analyze` passed and all 73 host tests passed. The live native test ran separately on the phone.
+- Sanitized phase reports and backend metadata are stored in the private project journal under `.sdd/evidence/flutter-ios-live-01/`. The [live iOS gate](AUTH_CONTRACT.md#live-ios-authentication-acceptance) documents reruns. Registration UI, refresh expiry/replay, and offline vault acceptance remain open.
+
+Target fingerprint `9a4ca0175c86b9c53661495778657948a8caa5a20e868a27506193e573e71a2a` from:
+
+```sh
+shasum -a 256 lib/auth/*.dart lib/main.dart ios/Runner/AppDelegate.swift ios/Runner/DeviceIdentity.swift ios/Runner.xcodeproj/project.pbxproj integration_test/ios_live_auth_test.dart test/auth_bootstrap_test.dart pubspec.lock | shasum -a 256
+```
 
 ## Rules
 
 - A green unit test cannot substitute for an offline, sync, security or native gate.
 - Reference UI screenshots and user journeys are evidence for parity, not implementation instructions.
 - Any contract drift fails CI before UI work is merged.
+
+## Local storage acceptance correction · 2026-12-03
+
+Shared SB-LOCK-1, SB-LOCK-2 and AC-LOCK-01 govern native authentication and offline access. Earlier implementation-specific storage runs are superseded as product acceptance evidence following the user's clarification. Their sanitized historical artifacts remain in the private failure journal. AC-OFFLINE-01 and AC-LOCK-01 remain Open pending verification against the shared policy and React Native behavior.
+
+The integrated host suite at the recorded earlier implementation passed 402 tests with 12 platform-dependent skips. Subsequent targeted UI/adapter checks passed 21. These diagnostic results retain their original implementation scope. Current product readiness requires new evidence after the access-flow correction.
+
+## Live encrypted relay and authorization subset · 2026-12-03
+
+`test/sync/live_relay_test.dart`, run `relay-1203b`, passed all **14** named
+checks against only the isolated Flutter Spring/PostgreSQL stack on localhost
+18080. No mocked HTTP or cryptographic primitives were used: Dart AES-GCM/HKDF
+and Node/OpenSSL P-256 callbacks operated on fresh synthetic accounts and keys.
+The earlier `relay-1203a` passed its original ten checks; the expanded run added
+revocation/rekey and persistence/log scans and is not an unchanged-gate cost
+comparison.
+
+Verified subsets of AC-AUTH-01, AC-HH-01/02/03, AC-SYNC-01 and AC-ZK-01:
+
+- Real device enrollment, household creation, and nine cross-household route
+  denials; five owner-only actions denied to an adult member.
+- Pending invite cannot pull history; approval atomically supplies the recipient
+  envelope, and the new member decrypts the full existing history.
+- Idempotent encrypted upload preserves server sequence acknowledgements. Two
+  independently edited states converge after encrypted upload/paged download;
+  their canonical states, exact spent total and account balance agree.
+- Removing the member stops delivery. Epoch rotation succeeds with an envelope
+  for remaining active devices; stale-epoch uploads fail and the removed member
+  cannot unwrap or decrypt the new epoch.
+- Refresh rotation and replay revoke the session family; old/new-family access
+  tokens receive 401. Sign-out also produces 401.
+- In-memory scans of an isolated `pg_dump` and that API container's logs found no
+  known synthetic financial plaintext, raw household keys, passwords, invite
+  secrets/codes or access/refresh tokens. Raw dumps/logs were not retained.
+
+The wire client has **31** targeted tests. Sanitized live report and source
+fingerprint are in the private journal under `.sdd/evidence/flutter-relay-1203b/`.
+These are API/crypto/projection gates. The test coordinates requests directly;
+production UI orchestration, durable HDK/outbox/cursor/quarantine integration,
+native two-device operation and actual network-disabled observation remain open.

@@ -1,0 +1,2261 @@
+{
+  "acceptance": "AC-MORT-01",
+  "provenance": "Results executed and compared against both checked reference source engines; not copied from the historical design table.",
+  "sources": [
+    {
+      "repository": "Ionic",
+      "file": "app/src/app/features/mortgage/logic/amortization.ts",
+      "sha256": "819c468b6b92b7aa150bd35d85bdd14e72ceeb049aa81653ebc3d8fea20df339"
+    },
+    {
+      "repository": "React Native",
+      "file": "src/features/mortgage/amortization.ts",
+      "sha256": "819c468b6b92b7aa150bd35d85bdd14e72ceeb049aa81653ebc3d8fea20df339"
+    },
+    {
+      "repository": "Ionic",
+      "file": "app/src/app/features/mortgage/logic/mortgageScenario.ts",
+      "sha256": "8158c26b67b01144d49176cdf59ea9a9c31e962f95805996b4a0f9b826740c1b"
+    },
+    {
+      "repository": "React Native",
+      "file": "src/screens/budget/mortgage/mortgageScenario.ts",
+      "sha256": "87fb41182ff19f1ecbc363de86ed5dd6aab7ad6dc1136e6d1c5acf3a813fd094"
+    },
+    {
+      "repository": "Ionic",
+      "file": "app/src/app/features/mortgage/logic/localMortgageReconciliation.ts",
+      "sha256": "92abfd8b0e9a649c71af7ed4de57c609402eab33bd9b5045dd251db67045f383"
+    },
+    {
+      "repository": "React Native",
+      "file": "src/features/budget/local/mortgage/localMortgageReconciliation.ts",
+      "sha256": "9c90751a2e8f3feb00056fa22dee279931b202cf2759b3e5822197e7046ff448"
+    }
+  ],
+  "gaps": [
+    "No shared mortgage-golden-vectors.ts exists in either supplied checkout; RN acceptance matrix marks shared evidence MISSING.",
+    "Historical GV-1/GV-2/GV-4/GV-10 prose numbers are not authoritative: some disagree with executable formulas.",
+    "Reference buildSchedule does not derive accelerated payments automatically; an explicit monthly/2 or monthly/4 override is required.",
+    "Actual/365 is a simple-interest primitive. No dated variable schedule or automatic rate-event segmentation is implemented by these clients.",
+    "Reference schedules force a final principal true-up even for non-amortizing overrides; remainingPeriods independently reports the trigger.",
+    "Reference aggregate forecasts count full payments beyond payoff; dated reconciliation subtracts lump sums after projection without interest adjustment."
+  ],
+  "vectors": [
+    {
+      "id": "semi_annual-0.05-monthly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0.05,
+        12,
+        "semi_annual"
+      ],
+      "expected": 0.0041239154651442345
+    },
+    {
+      "id": "semi_annual-0.05-monthly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0.0041239154651442345,
+        300
+      ],
+      "expected": 2908.0249251850773
+    },
+    {
+      "id": "semi_annual-0.05-monthly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0.0041239154651442345,
+        2908.02,
+        60
+      ],
+      "expected": 442537.87049294304
+    },
+    {
+      "id": "semi_annual-0.05-monthly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0.0041239154651442345,
+        2908.02
+      ],
+      "expected": 300.0010029636039
+    },
+    {
+      "id": "semi_annual-0.05-monthly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0.05,
+          "frequency": "monthly",
+          "compounding": "semi_annual",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 300,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 2061.96,
+            "principal": 846.06,
+            "balance": 499153.94
+          },
+          {
+            "index": 60,
+            "interest": 1829.44,
+            "principal": 1078.58,
+            "balance": 442537.87
+          },
+          {
+            "index": 300,
+            "interest": 11.96,
+            "principal": 2898.98,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "semi_annual-0.05-semi_monthly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0.05,
+        24,
+        "semi_annual"
+      ],
+      "expected": 0.002059836269842741
+    },
+    {
+      "id": "semi_annual-0.05-semi_monthly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0.002059836269842741,
+        600
+      ],
+      "expected": 1452.5164895186774
+    },
+    {
+      "id": "semi_annual-0.05-semi_monthly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0.002059836269842741,
+        1452.52,
+        60
+      ],
+      "expected": 473039.91745981626
+    },
+    {
+      "id": "semi_annual-0.05-semi_monthly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0.002059836269842741,
+        1452.52
+      ],
+      "expected": 599.9971375864859
+    },
+    {
+      "id": "semi_annual-0.05-semi_monthly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0.05,
+          "frequency": "semi_monthly",
+          "compounding": "semi_annual",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 600,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 1029.92,
+            "principal": 422.6,
+            "balance": 499577.4
+          },
+          {
+            "index": 60,
+            "interest": 975.37,
+            "principal": 477.15,
+            "balance": 473039.92
+          },
+          {
+            "index": 600,
+            "interest": 2.98,
+            "principal": 1445.39,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "semi_annual-0.05-biweekly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0.05,
+        26,
+        "semi_annual"
+      ],
+      "expected": 0.0019012368008677338
+    },
+    {
+      "id": "semi_annual-0.05-biweekly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0.0019012368008677338,
+        650
+      ],
+      "expected": 1340.6783073836023
+    },
+    {
+      "id": "semi_annual-0.05-biweekly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0.0019012368008677338,
+        1340.68,
+        60
+      ],
+      "expected": 475234.0887558217
+    },
+    {
+      "id": "semi_annual-0.05-biweekly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0.0019012368008677338,
+        1340.68
+      ],
+      "expected": 649.9983801158418
+    },
+    {
+      "id": "semi_annual-0.05-biweekly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0.05,
+          "frequency": "biweekly",
+          "compounding": "semi_annual",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 650,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 950.62,
+            "principal": 390.06,
+            "balance": 499609.94
+          },
+          {
+            "index": 60,
+            "interest": 904.36,
+            "principal": 436.32,
+            "balance": 475234.09
+          },
+          {
+            "index": 650,
+            "interest": 2.54,
+            "principal": 1335.97,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "semi_annual-0.05-weekly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0.05,
+        52,
+        "semi_annual"
+      ],
+      "expected": 0.0009501669917777456
+    },
+    {
+      "id": "semi_annual-0.05-weekly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0.0009501669917777456,
+        1300
+      ],
+      "expected": 670.0208378498409
+    },
+    {
+      "id": "semi_annual-0.05-weekly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0.0009501669917777456,
+        670.02,
+        60
+      ],
+      "expected": 487969.8615366432
+    },
+    {
+      "id": "semi_annual-0.05-weekly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0.0009501669917777456,
+        670.02
+      ],
+      "expected": 1300.0032089303852
+    },
+    {
+      "id": "semi_annual-0.05-weekly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0.05,
+          "frequency": "weekly",
+          "compounding": "semi_annual",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 1300,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 475.08,
+            "principal": 194.94,
+            "balance": 499805.06
+          },
+          {
+            "index": 60,
+            "interest": 463.85,
+            "principal": 206.17,
+            "balance": 487969.86
+          },
+          {
+            "index": 1300,
+            "interest": 0.64,
+            "principal": 671.53,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "semi_annual-0.05-accel_biweekly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0.05,
+        26,
+        "semi_annual"
+      ],
+      "expected": 0.0019012368008677338
+    },
+    {
+      "id": "semi_annual-0.05-accel_biweekly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0.0019012368008677338,
+        650
+      ],
+      "expected": 1340.6783073836023
+    },
+    {
+      "id": "semi_annual-0.05-accel_biweekly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0.0019012368008677338,
+        1340.68,
+        60
+      ],
+      "expected": 475234.0887558217
+    },
+    {
+      "id": "semi_annual-0.05-accel_biweekly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0.0019012368008677338,
+        1340.68
+      ],
+      "expected": 649.9983801158418
+    },
+    {
+      "id": "semi_annual-0.05-accel_biweekly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0.05,
+          "frequency": "accel_biweekly",
+          "compounding": "semi_annual",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 650,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 950.62,
+            "principal": 390.06,
+            "balance": 499609.94
+          },
+          {
+            "index": 60,
+            "interest": 904.36,
+            "principal": 436.32,
+            "balance": 475234.09
+          },
+          {
+            "index": 650,
+            "interest": 2.54,
+            "principal": 1335.97,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "semi_annual-0.05-accel_weekly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0.05,
+        52,
+        "semi_annual"
+      ],
+      "expected": 0.0009501669917777456
+    },
+    {
+      "id": "semi_annual-0.05-accel_weekly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0.0009501669917777456,
+        1300
+      ],
+      "expected": 670.0208378498409
+    },
+    {
+      "id": "semi_annual-0.05-accel_weekly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0.0009501669917777456,
+        670.02,
+        60
+      ],
+      "expected": 487969.8615366432
+    },
+    {
+      "id": "semi_annual-0.05-accel_weekly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0.0009501669917777456,
+        670.02
+      ],
+      "expected": 1300.0032089303852
+    },
+    {
+      "id": "semi_annual-0.05-accel_weekly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0.05,
+          "frequency": "accel_weekly",
+          "compounding": "semi_annual",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 1300,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 475.08,
+            "principal": 194.94,
+            "balance": 499805.06
+          },
+          {
+            "index": 60,
+            "interest": 463.85,
+            "principal": 206.17,
+            "balance": 487969.86
+          },
+          {
+            "index": 1300,
+            "interest": 0.64,
+            "principal": 671.53,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "monthly-0.0409-monthly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0.0409,
+        12,
+        "monthly"
+      ],
+      "expected": 0.003408333333333333
+    },
+    {
+      "id": "monthly-0.0409-monthly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0.003408333333333333,
+        300
+      ],
+      "expected": 2664.094435650268
+    },
+    {
+      "id": "monthly-0.0409-monthly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0.003408333333333333,
+        2664.09,
+        60
+      ],
+      "expected": 436212.7655751892
+    },
+    {
+      "id": "monthly-0.0409-monthly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0.003408333333333333,
+        2664.09
+      ],
+      "expected": 300.0008687194725
+    },
+    {
+      "id": "monthly-0.0409-monthly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0.0409,
+          "frequency": "monthly",
+          "compounding": "monthly",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 300,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 1704.17,
+            "principal": 959.92,
+            "balance": 499040.08
+          },
+          {
+            "index": 60,
+            "interest": 1490.76,
+            "principal": 1173.33,
+            "balance": 436212.77
+          },
+          {
+            "index": 300,
+            "interest": 9.06,
+            "principal": 2657.34,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "monthly-0.0409-semi_monthly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0.0409,
+        24,
+        "monthly"
+      ],
+      "expected": 0.0017041666666666665
+    },
+    {
+      "id": "monthly-0.0409-semi_monthly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0.0017041666666666665,
+        600
+      ],
+      "expected": 1331.3963206862595
+    },
+    {
+      "id": "monthly-0.0409-semi_monthly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0.0017041666666666665,
+        1331.4,
+        60
+      ],
+      "expected": 469746.3869186422
+    },
+    {
+      "id": "monthly-0.0409-semi_monthly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0.0017041666666666665,
+        1331.4
+      ],
+      "expected": 599.9971147875124
+    },
+    {
+      "id": "monthly-0.0409-semi_monthly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0.0409,
+          "frequency": "semi_monthly",
+          "compounding": "monthly",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 600,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 852.08,
+            "principal": 479.32,
+            "balance": 499520.68
+          },
+          {
+            "index": 60,
+            "interest": 801.43,
+            "principal": 529.97,
+            "balance": 469746.39
+          },
+          {
+            "index": 600,
+            "interest": 2.26,
+            "principal": 1325.3,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "monthly-0.0409-biweekly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0.0409,
+        26,
+        "monthly"
+      ],
+      "expected": 0.0015730769230769231
+    },
+    {
+      "id": "monthly-0.0409-biweekly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0.0015730769230769231,
+        650
+      ],
+      "expected": 1228.934991063231
+    },
+    {
+      "id": "monthly-0.0409-biweekly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0.0015730769230769231,
+        1228.93,
+        60
+      ],
+      "expected": 472186.4201138207
+    },
+    {
+      "id": "monthly-0.0409-biweekly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0.0015730769230769231,
+        1228.93
+      ],
+      "expected": 650.0045937478409
+    },
+    {
+      "id": "monthly-0.0409-biweekly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0.0409,
+          "frequency": "biweekly",
+          "compounding": "monthly",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 650,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 786.54,
+            "principal": 442.39,
+            "balance": 499557.61
+          },
+          {
+            "index": 60,
+            "interest": 743.55,
+            "principal": 485.38,
+            "balance": 472186.42
+          },
+          {
+            "index": 650,
+            "interest": 1.94,
+            "principal": 1232.63,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "monthly-0.0409-weekly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0.0409,
+        52,
+        "monthly"
+      ],
+      "expected": 0.0007865384615384616
+    },
+    {
+      "id": "monthly-0.0409-weekly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0.0007865384615384616,
+        1300
+      ],
+      "expected": 614.3287956947006
+    },
+    {
+      "id": "monthly-0.0409-weekly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0.0007865384615384616,
+        614.33,
+        60
+      ],
+      "expected": 486423.8662303924
+    },
+    {
+      "id": "monthly-0.0409-weekly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0.0007865384615384616,
+        614.33
+      ],
+      "expected": 1299.9955642654538
+    },
+    {
+      "id": "monthly-0.0409-weekly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0.0409,
+          "frequency": "weekly",
+          "compounding": "monthly",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 1300,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 393.27,
+            "principal": 221.06,
+            "balance": 499778.94
+          },
+          {
+            "index": 60,
+            "interest": 382.77,
+            "principal": 231.56,
+            "balance": 486423.87
+          },
+          {
+            "index": 1300,
+            "interest": 0.48,
+            "principal": 611.13,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "monthly-0.0409-accel_biweekly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0.0409,
+        26,
+        "monthly"
+      ],
+      "expected": 0.0015730769230769231
+    },
+    {
+      "id": "monthly-0.0409-accel_biweekly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0.0015730769230769231,
+        650
+      ],
+      "expected": 1228.934991063231
+    },
+    {
+      "id": "monthly-0.0409-accel_biweekly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0.0015730769230769231,
+        1228.93,
+        60
+      ],
+      "expected": 472186.4201138207
+    },
+    {
+      "id": "monthly-0.0409-accel_biweekly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0.0015730769230769231,
+        1228.93
+      ],
+      "expected": 650.0045937478409
+    },
+    {
+      "id": "monthly-0.0409-accel_biweekly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0.0409,
+          "frequency": "accel_biweekly",
+          "compounding": "monthly",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 650,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 786.54,
+            "principal": 442.39,
+            "balance": 499557.61
+          },
+          {
+            "index": 60,
+            "interest": 743.55,
+            "principal": 485.38,
+            "balance": 472186.42
+          },
+          {
+            "index": 650,
+            "interest": 1.94,
+            "principal": 1232.63,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "monthly-0.0409-accel_weekly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0.0409,
+        52,
+        "monthly"
+      ],
+      "expected": 0.0007865384615384616
+    },
+    {
+      "id": "monthly-0.0409-accel_weekly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0.0007865384615384616,
+        1300
+      ],
+      "expected": 614.3287956947006
+    },
+    {
+      "id": "monthly-0.0409-accel_weekly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0.0007865384615384616,
+        614.33,
+        60
+      ],
+      "expected": 486423.8662303924
+    },
+    {
+      "id": "monthly-0.0409-accel_weekly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0.0007865384615384616,
+        614.33
+      ],
+      "expected": 1299.9955642654538
+    },
+    {
+      "id": "monthly-0.0409-accel_weekly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0.0409,
+          "frequency": "accel_weekly",
+          "compounding": "monthly",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 1300,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 393.27,
+            "principal": 221.06,
+            "balance": 499778.94
+          },
+          {
+            "index": 60,
+            "interest": 382.77,
+            "principal": 231.56,
+            "balance": 486423.87
+          },
+          {
+            "index": 1300,
+            "interest": 0.48,
+            "principal": 611.13,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "semi_annual-0-monthly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0,
+        12,
+        "semi_annual"
+      ],
+      "expected": 0
+    },
+    {
+      "id": "semi_annual-0-monthly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0,
+        300
+      ],
+      "expected": 1666.6666666666667
+    },
+    {
+      "id": "semi_annual-0-monthly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0,
+        1666.67,
+        60
+      ],
+      "expected": 399999.8
+    },
+    {
+      "id": "semi_annual-0-monthly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0,
+        1666.67
+      ],
+      "expected": 299.9994000012
+    },
+    {
+      "id": "semi_annual-0-monthly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0,
+          "frequency": "monthly",
+          "compounding": "semi_annual",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 300,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 0,
+            "principal": 1666.67,
+            "balance": 498333.33
+          },
+          {
+            "index": 60,
+            "interest": 0,
+            "principal": 1666.67,
+            "balance": 399999.8
+          },
+          {
+            "index": 300,
+            "interest": 0,
+            "principal": 1665.67,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "semi_annual-0-semi_monthly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0,
+        24,
+        "semi_annual"
+      ],
+      "expected": 0
+    },
+    {
+      "id": "semi_annual-0-semi_monthly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0,
+        600
+      ],
+      "expected": 833.3333333333334
+    },
+    {
+      "id": "semi_annual-0-semi_monthly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0,
+        833.33,
+        60
+      ],
+      "expected": 450000.2
+    },
+    {
+      "id": "semi_annual-0-semi_monthly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0,
+        833.33
+      ],
+      "expected": 600.0024000096
+    },
+    {
+      "id": "semi_annual-0-semi_monthly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0,
+          "frequency": "semi_monthly",
+          "compounding": "semi_annual",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 600,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 0,
+            "principal": 833.33,
+            "balance": 499166.67
+          },
+          {
+            "index": 60,
+            "interest": 0,
+            "principal": 833.33,
+            "balance": 450000.2
+          },
+          {
+            "index": 600,
+            "interest": 0,
+            "principal": 835.33,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "semi_annual-0-biweekly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0,
+        26,
+        "semi_annual"
+      ],
+      "expected": 0
+    },
+    {
+      "id": "semi_annual-0-biweekly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0,
+        650
+      ],
+      "expected": 769.2307692307693
+    },
+    {
+      "id": "semi_annual-0-biweekly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0,
+        769.23,
+        60
+      ],
+      "expected": 453846.2
+    },
+    {
+      "id": "semi_annual-0-biweekly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0,
+        769.23
+      ],
+      "expected": 650.00065000065
+    },
+    {
+      "id": "semi_annual-0-biweekly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0,
+          "frequency": "biweekly",
+          "compounding": "semi_annual",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 650,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 0,
+            "principal": 769.23,
+            "balance": 499230.77
+          },
+          {
+            "index": 60,
+            "interest": 0,
+            "principal": 769.23,
+            "balance": 453846.2
+          },
+          {
+            "index": 650,
+            "interest": 0,
+            "principal": 769.73,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "semi_annual-0-weekly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0,
+        52,
+        "semi_annual"
+      ],
+      "expected": 0
+    },
+    {
+      "id": "semi_annual-0-weekly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0,
+        1300
+      ],
+      "expected": 384.61538461538464
+    },
+    {
+      "id": "semi_annual-0-weekly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0,
+        384.62,
+        60
+      ],
+      "expected": 476922.8
+    },
+    {
+      "id": "semi_annual-0-weekly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0,
+        384.62
+      ],
+      "expected": 1299.9844001871977
+    },
+    {
+      "id": "semi_annual-0-weekly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0,
+          "frequency": "weekly",
+          "compounding": "semi_annual",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 1300,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 0,
+            "principal": 384.62,
+            "balance": 499615.38
+          },
+          {
+            "index": 60,
+            "interest": 0,
+            "principal": 384.62,
+            "balance": 476922.8
+          },
+          {
+            "index": 1300,
+            "interest": 0,
+            "principal": 378.62,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "semi_annual-0-accel_biweekly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0,
+        26,
+        "semi_annual"
+      ],
+      "expected": 0
+    },
+    {
+      "id": "semi_annual-0-accel_biweekly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0,
+        650
+      ],
+      "expected": 769.2307692307693
+    },
+    {
+      "id": "semi_annual-0-accel_biweekly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0,
+        769.23,
+        60
+      ],
+      "expected": 453846.2
+    },
+    {
+      "id": "semi_annual-0-accel_biweekly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0,
+        769.23
+      ],
+      "expected": 650.00065000065
+    },
+    {
+      "id": "semi_annual-0-accel_biweekly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0,
+          "frequency": "accel_biweekly",
+          "compounding": "semi_annual",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 650,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 0,
+            "principal": 769.23,
+            "balance": 499230.77
+          },
+          {
+            "index": 60,
+            "interest": 0,
+            "principal": 769.23,
+            "balance": 453846.2
+          },
+          {
+            "index": 650,
+            "interest": 0,
+            "principal": 769.73,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "semi_annual-0-accel_weekly-rate",
+      "operation": "periodicRate",
+      "args": [
+        0,
+        52,
+        "semi_annual"
+      ],
+      "expected": 0
+    },
+    {
+      "id": "semi_annual-0-accel_weekly-payment",
+      "operation": "levelPayment",
+      "args": [
+        500000,
+        0,
+        1300
+      ],
+      "expected": 384.61538461538464
+    },
+    {
+      "id": "semi_annual-0-accel_weekly-balance60",
+      "operation": "balanceAfter",
+      "args": [
+        500000,
+        0,
+        384.62,
+        60
+      ],
+      "expected": 476922.8
+    },
+    {
+      "id": "semi_annual-0-accel_weekly-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0,
+        384.62
+      ],
+      "expected": 1299.9844001871977
+    },
+    {
+      "id": "semi_annual-0-accel_weekly-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0,
+          "frequency": "accel_weekly",
+          "compounding": "semi_annual",
+          "amortizationMonths": 300
+        }
+      ],
+      "expected": {
+        "length": 1300,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 0,
+            "principal": 384.62,
+            "balance": 499615.38
+          },
+          {
+            "index": 60,
+            "interest": 0,
+            "principal": 384.62,
+            "balance": 476922.8
+          },
+          {
+            "index": 1300,
+            "interest": 0,
+            "principal": 378.62,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "accel_biweekly-payment",
+      "operation": "roundCents",
+      "args": [
+        1454.01
+      ],
+      "expected": 1454.01
+    },
+    {
+      "id": "accel_biweekly-payoff",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0.0019012368008677338,
+        1454.01
+      ],
+      "expected": 558.436567851174
+    },
+    {
+      "id": "accel_biweekly-override-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0.05,
+          "frequency": "accel_biweekly",
+          "compounding": "semi_annual",
+          "amortizationMonths": 300,
+          "paymentOverride": 1454.01
+        }
+      ],
+      "expected": {
+        "length": 559,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 950.62,
+            "principal": 503.39,
+            "balance": 499496.61
+          },
+          {
+            "index": 60,
+            "interest": 890.92,
+            "principal": 563.09,
+            "balance": 468038.51
+          },
+          {
+            "index": 559,
+            "interest": 1.21,
+            "principal": 633.91,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "accel_weekly-payment",
+      "operation": "roundCents",
+      "args": [
+        727.005
+      ],
+      "expected": 727.01
+    },
+    {
+      "id": "accel_weekly-payoff",
+      "operation": "remainingPeriods",
+      "args": [
+        500000,
+        0.0009501669917777456,
+        727.01
+      ],
+      "expected": 1115.9156888136233
+    },
+    {
+      "id": "accel_weekly-override-schedule",
+      "operation": "scheduleSnapshot",
+      "args": [
+        {
+          "principal": 500000,
+          "nominalAnnual": 0.05,
+          "frequency": "accel_weekly",
+          "compounding": "semi_annual",
+          "amortizationMonths": 300,
+          "paymentOverride": 727.01
+        }
+      ],
+      "expected": {
+        "length": 1116,
+        "rows": [
+          {
+            "index": 1,
+            "interest": 475.08,
+            "principal": 251.93,
+            "balance": 499748.07
+          },
+          {
+            "index": 60,
+            "interest": 460.56,
+            "principal": 266.45,
+            "balance": 484452.83
+          },
+          {
+            "index": 1116,
+            "interest": 0.63,
+            "principal": 665.11,
+            "balance": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "actual365-976000-0.0409-14",
+      "operation": "dailySimpleInterest",
+      "args": [
+        976000,
+        0.0409,
+        14
+      ],
+      "expected": 1531.116712328767
+    },
+    {
+      "id": "actual365-100000-0.05-30",
+      "operation": "dailySimpleInterest",
+      "args": [
+        100000,
+        0.05,
+        30
+      ],
+      "expected": 410.958904109589
+    },
+    {
+      "id": "actual365-100000-0.05-366",
+      "operation": "dailySimpleInterest",
+      "args": [
+        100000,
+        0.05,
+        366
+      ],
+      "expected": 5013.698630136986
+    },
+    {
+      "id": "actual365-100000-0.05-0",
+      "operation": "dailySimpleInterest",
+      "args": [
+        100000,
+        0.05,
+        0
+      ],
+      "expected": 0
+    },
+    {
+      "id": "actual365-100000-0-14",
+      "operation": "dailySimpleInterest",
+      "args": [
+        100000,
+        0,
+        14
+      ],
+      "expected": 0
+    },
+    {
+      "id": "actual365-976000-0.0409-7",
+      "operation": "dailySimpleInterest",
+      "args": [
+        976000,
+        0.0409,
+        7
+      ],
+      "expected": 765.5583561643836
+    },
+    {
+      "id": "renewal-after-lump-remaining",
+      "operation": "remainingPeriods",
+      "args": [
+        392537.87049294304,
+        0.0041239154651442345,
+        2908.02
+      ],
+      "expected": 197.65335472075986
+    },
+    {
+      "id": "renewal-after-lump-payment",
+      "operation": "reAmortizePayment",
+      "args": [
+        392537.87049294304,
+        0.06,
+        197.65335472075986,
+        12,
+        "semi_annual"
+      ],
+      "expected": 3115.064718083983
+    },
+    {
+      "id": "renewal-frequency-change",
+      "operation": "reAmortizePayment",
+      "args": [
+        392537.87049294304,
+        0.06,
+        428.24893522831303,
+        26,
+        "semi_annual"
+      ],
+      "expected": 1435.8153668061775
+    },
+    {
+      "id": "renewal-zero",
+      "operation": "reAmortizePayment",
+      "args": [
+        392537.87049294304,
+        0,
+        197.65335472075986,
+        12,
+        "semi_annual"
+      ],
+      "expected": 1985.99143964701
+    },
+    {
+      "id": "trigger-999",
+      "operation": "remainingPeriods",
+      "args": [
+        100000,
+        0.01,
+        999
+      ],
+      "expected": null
+    },
+    {
+      "id": "trigger-1000",
+      "operation": "remainingPeriods",
+      "args": [
+        100000,
+        0.01,
+        1000
+      ],
+      "expected": null
+    },
+    {
+      "id": "trigger-1001",
+      "operation": "remainingPeriods",
+      "args": [
+        100000,
+        0.01,
+        1001
+      ],
+      "expected": 694.3241266309825
+    },
+    {
+      "id": "solve-semi_annual",
+      "operation": "solveNominalRate",
+      "args": [
+        400000,
+        2383.672073192211,
+        12,
+        300,
+        "semi_annual"
+      ],
+      "expected": 0.05250000000000177
+    },
+    {
+      "id": "effective-semi_annual",
+      "operation": "effectiveAnnualRate",
+      "args": [
+        0.05,
+        12,
+        "semi_annual"
+      ],
+      "expected": 0.050624999999999476
+    },
+    {
+      "id": "solve-monthly",
+      "operation": "solveNominalRate",
+      "args": [
+        400000,
+        2396.9908606850986,
+        12,
+        300,
+        "monthly"
+      ],
+      "expected": 0.052500000000000005
+    },
+    {
+      "id": "effective-monthly",
+      "operation": "effectiveAnnualRate",
+      "args": [
+        0.05,
+        12,
+        "monthly"
+      ],
+      "expected": 0.051161897881732976
+    },
+    {
+      "id": "solve-zero",
+      "operation": "solveNominalRate",
+      "args": [
+        120000,
+        1000,
+        12,
+        120,
+        "semi_annual"
+      ],
+      "expected": 0
+    },
+    {
+      "id": "round-1.0051",
+      "operation": "roundCents",
+      "args": [
+        1.0051
+      ],
+      "expected": 1.01
+    },
+    {
+      "id": "round-1.0049",
+      "operation": "roundCents",
+      "args": [
+        1.0049
+      ],
+      "expected": 1
+    },
+    {
+      "id": "round--1.125",
+      "operation": "roundCents",
+      "args": [
+        -1.125
+      ],
+      "expected": -1.12
+    },
+    {
+      "id": "round-1.125",
+      "operation": "roundCents",
+      "args": [
+        1.125
+      ],
+      "expected": 1.13
+    },
+    {
+      "id": "scenario-0",
+      "operation": "computeRateScenario",
+      "args": [
+        {
+          "currentBalance": 500000,
+          "currentEquity": 100000,
+          "currentPayment": 2908.02,
+          "currentNominal": 0.05,
+          "frequency": "monthly",
+          "compounding": "semi_annual",
+          "remainingAmortizationMonths": 300,
+          "paymentsToMaturity": 60
+        },
+        0
+      ],
+      "expected": {
+        "nominal": 0,
+        "paymentDollars": 1666.67,
+        "paymentDeltaDollars": -1241.35,
+        "interestToMaturityDollars": 0,
+        "balanceAtMaturityDollars": 399999.8,
+        "equityAtMaturityDollars": 200000.2,
+        "totalInterestToPayoffDollars": 1,
+        "keepPaymentPayoffMonths": 172
+      }
+    },
+    {
+      "id": "scenario-0.03",
+      "operation": "computeRateScenario",
+      "args": [
+        {
+          "currentBalance": 500000,
+          "currentEquity": 100000,
+          "currentPayment": 2908.02,
+          "currentNominal": 0.05,
+          "frequency": "monthly",
+          "compounding": "semi_annual",
+          "remainingAmortizationMonths": 300,
+          "paymentsToMaturity": 60
+        },
+        0.03
+      ],
+      "expected": {
+        "nominal": 0.03,
+        "paymentDollars": 2366.23,
+        "paymentDeltaDollars": -541.79,
+        "interestToMaturityDollars": 69346.66,
+        "balanceAtMaturityDollars": 427372.86,
+        "equityAtMaturityDollars": 172627.14,
+        "totalInterestToPayoffDollars": 209869,
+        "keepPaymentPayoffMonths": 225
+      }
+    },
+    {
+      "id": "scenario-0.05",
+      "operation": "computeRateScenario",
+      "args": [
+        {
+          "currentBalance": 500000,
+          "currentEquity": 100000,
+          "currentPayment": 2908.02,
+          "currentNominal": 0.05,
+          "frequency": "monthly",
+          "compounding": "semi_annual",
+          "remainingAmortizationMonths": 300,
+          "paymentsToMaturity": 60
+        },
+        0.05
+      ],
+      "expected": {
+        "nominal": 0.05,
+        "paymentDollars": 2908.02,
+        "paymentDeltaDollars": 0,
+        "interestToMaturityDollars": 117019.07,
+        "balanceAtMaturityDollars": 442537.87,
+        "equityAtMaturityDollars": 157462.13,
+        "totalInterestToPayoffDollars": 372408.91,
+        "keepPaymentPayoffMonths": 300
+      }
+    },
+    {
+      "id": "scenario-0.07",
+      "operation": "computeRateScenario",
+      "args": [
+        {
+          "currentBalance": 500000,
+          "currentEquity": 100000,
+          "currentPayment": 2908.02,
+          "currentNominal": 0.05,
+          "frequency": "monthly",
+          "compounding": "semi_annual",
+          "remainingAmortizationMonths": 300,
+          "paymentsToMaturity": 60
+        },
+        0.07
+      ],
+      "expected": {
+        "nominal": 0.07,
+        "paymentDollars": 3502.08,
+        "paymentDeltaDollars": 594.06,
+        "interestToMaturityDollars": 165347.69,
+        "balanceAtMaturityDollars": 455222.89,
+        "equityAtMaturityDollars": 144777.11,
+        "totalInterestToPayoffDollars": 550624,
+        "keepPaymentPayoffMonths": 781
+      }
+    },
+    {
+      "id": "scenario-0.3",
+      "operation": "computeRateScenario",
+      "args": [
+        {
+          "currentBalance": 500000,
+          "currentEquity": 100000,
+          "currentPayment": 2908.02,
+          "currentNominal": 0.05,
+          "frequency": "monthly",
+          "compounding": "semi_annual",
+          "remainingAmortizationMonths": 300,
+          "paymentsToMaturity": 60
+        },
+        0.3
+      ],
+      "expected": {
+        "nominal": 0.3,
+        "paymentDollars": 11794.42,
+        "paymentDeltaDollars": 8886.4,
+        "interestToMaturityDollars": 706258.74,
+        "balanceAtMaturityDollars": 498593.54,
+        "equityAtMaturityDollars": 101406.46,
+        "totalInterestToPayoffDollars": 3038347.14,
+        "keepPaymentPayoffMonths": null
+      }
+    },
+    {
+      "id": "ladder-0.005",
+      "operation": "buildRateLadder",
+      "args": [
+        0.005,
+        300,
+        25
+      ],
+      "expected": [
+        0.005,
+        0.0075,
+        0.01,
+        0.0125,
+        0.015,
+        0.0175,
+        0.02,
+        0.0225,
+        0.025,
+        0.0275,
+        0.03,
+        0.0325,
+        0.035
+      ]
+    },
+    {
+      "id": "ladder-0.05",
+      "operation": "buildRateLadder",
+      "args": [
+        0.05,
+        300,
+        25
+      ],
+      "expected": [
+        0.02,
+        0.0225,
+        0.025,
+        0.0275,
+        0.03,
+        0.0325,
+        0.035,
+        0.0375,
+        0.04,
+        0.0425,
+        0.045,
+        0.0475,
+        0.05,
+        0.0525,
+        0.055,
+        0.0575,
+        0.06,
+        0.0625,
+        0.065,
+        0.0675,
+        0.07,
+        0.0725,
+        0.075,
+        0.0775,
+        0.08
+      ]
+    },
+    {
+      "id": "ladder-0.25",
+      "operation": "buildRateLadder",
+      "args": [
+        0.25,
+        300,
+        25
+      ],
+      "expected": [
+        0.22,
+        0.2225,
+        0.225,
+        0.2275,
+        0.23,
+        0.2325,
+        0.235,
+        0.2375,
+        0.24,
+        0.2425,
+        0.245,
+        0.2475,
+        0.25
+      ]
+    },
+    {
+      "id": "event-variable-path",
+      "operation": "walkReconciled",
+      "args": [
+        200000,
+        [
+          {
+            "kind": "payments",
+            "i": 0.0015384615384615385,
+            "payment": 1200,
+            "count": 10
+          },
+          {
+            "kind": "payments",
+            "i": 0.0019230769230769232,
+            "payment": 1200,
+            "count": 8
+          },
+          {
+            "kind": "lump",
+            "amount": 10000
+          },
+          {
+            "kind": "payments",
+            "i": 0.0023076923076923075,
+            "payment": 1200,
+            "count": 4
+          },
+          {
+            "kind": "anchor",
+            "balance": 185000
+          },
+          {
+            "kind": "payments",
+            "i": 0.0017307692307692306,
+            "payment": 1200,
+            "count": 5
+          }
+        ]
+      ],
+      "expected": 180585.70771963158
+    },
+    {
+      "id": "statement-anchor-tail",
+      "operation": "reconcileCurrentBalance",
+      "args": [
+        {
+          "originalPrincipal": 500000,
+          "i": 0.0041239154651442345,
+          "payment": 2908.02,
+          "termStartDate": "2025-01-01",
+          "statements": [
+            {
+              "statementDate": "2025-02-01",
+              "closingBalance": 499000
+            },
+            {
+              "statementDate": "2025-03-01",
+              "closingBalance": 498000
+            },
+            {
+              "statementDate": "2026-01-01",
+              "closingBalance": 450000
+            }
+          ],
+          "lumpEvents": [
+            {
+              "eventDate": "2025-03-01",
+              "amount": 3000
+            },
+            {
+              "eventDate": "2025-03-15",
+              "amount": 10000
+            },
+            {
+              "eventDate": "2025-05-01",
+              "amount": 20000
+            }
+          ],
+          "paymentsPerYearN": 12,
+          "asOf": "2025-04-01"
+        }
+      ],
+      "expected": {
+        "currentBalance": 487145.6899016418,
+        "status": "estimated",
+        "balanceAsOf": "2025-03-01",
+        "hasAnchor": true,
+        "paymentsSinceAnchor": 1
+      }
+    },
+    {
+      "id": "statement-confirmed",
+      "operation": "reconcileCurrentBalance",
+      "args": [
+        {
+          "originalPrincipal": 500000,
+          "i": 0.0041239154651442345,
+          "payment": 2908.02,
+          "termStartDate": "2025-01-01",
+          "statements": [
+            {
+              "statementDate": "2025-02-01",
+              "closingBalance": 499000
+            },
+            {
+              "statementDate": "2025-03-01",
+              "closingBalance": 498000
+            },
+            {
+              "statementDate": "2026-01-01",
+              "closingBalance": 450000
+            }
+          ],
+          "lumpEvents": [
+            {
+              "eventDate": "2025-03-01",
+              "amount": 3000
+            },
+            {
+              "eventDate": "2025-03-15",
+              "amount": 10000
+            },
+            {
+              "eventDate": "2025-05-01",
+              "amount": 20000
+            }
+          ],
+          "paymentsPerYearN": 12,
+          "asOf": "2025-03-01"
+        }
+      ],
+      "expected": {
+        "currentBalance": 498000,
+        "status": "confirmed",
+        "balanceAsOf": "2025-03-01",
+        "hasAnchor": true,
+        "paymentsSinceAnchor": 0
+      }
+    },
+    {
+      "id": "no-anchor",
+      "operation": "reconcileCurrentBalance",
+      "args": [
+        {
+          "originalPrincipal": 500000,
+          "i": 0.0041239154651442345,
+          "payment": 2908.02,
+          "termStartDate": "2025-01-01",
+          "statements": [],
+          "lumpEvents": [
+            {
+              "eventDate": "2025-03-01",
+              "amount": 3000
+            },
+            {
+              "eventDate": "2025-03-15",
+              "amount": 10000
+            },
+            {
+              "eventDate": "2025-05-01",
+              "amount": 20000
+            }
+          ],
+          "paymentsPerYearN": 12,
+          "asOf": "2025-04-01"
+        }
+      ],
+      "expected": {
+        "currentBalance": 485304.3863758751,
+        "status": "estimated",
+        "balanceAsOf": "2025-01-01",
+        "hasAnchor": false,
+        "paymentsSinceAnchor": 2
+      }
+    },
+    {
+      "id": "same-date-last-wins",
+      "operation": "reconcileCurrentBalance",
+      "args": [
+        {
+          "originalPrincipal": 500000,
+          "i": 0.0041239154651442345,
+          "payment": 2908.02,
+          "termStartDate": "2025-01-01",
+          "statements": [
+            {
+              "statementDate": "2025-03-01",
+              "closingBalance": 498000
+            },
+            {
+              "statementDate": "2025-03-01",
+              "closingBalance": 497000
+            }
+          ],
+          "lumpEvents": [
+            {
+              "eventDate": "2025-03-01",
+              "amount": 3000
+            },
+            {
+              "eventDate": "2025-03-15",
+              "amount": 10000
+            },
+            {
+              "eventDate": "2025-05-01",
+              "amount": 20000
+            }
+          ],
+          "paymentsPerYearN": 12,
+          "asOf": "2025-03-01"
+        }
+      ],
+      "expected": {
+        "currentBalance": 497000,
+        "status": "confirmed",
+        "balanceAsOf": "2025-03-01",
+        "hasAnchor": true,
+        "paymentsSinceAnchor": 0
+      }
+    },
+    {
+      "id": "equity-131",
+      "operation": "equityBreakdown",
+      "args": [
+        {
+          "price": 500000,
+          "downPayment": 25000,
+          "originalPrincipal": 494000,
+          "currentValue": 550000,
+          "balance": 490000
+        }
+      ],
+      "expected": {
+        "downPayment": 25000,
+        "paydownEquity": -15000,
+        "appreciationEquity": 50000,
+        "totalEquity": 60000,
+        "hasAppreciation": true
+      }
+    },
+    {
+      "id": "equity-132",
+      "operation": "equityBreakdown",
+      "args": [
+        {
+          "originalPrincipal": 500000,
+          "balance": 490000
+        }
+      ],
+      "expected": {
+        "downPayment": 0,
+        "paydownEquity": 10000,
+        "appreciationEquity": 0,
+        "totalEquity": 10000,
+        "hasAppreciation": false
+      }
+    },
+    {
+      "id": "equity-133",
+      "operation": "equityBreakdown",
+      "args": [
+        {
+          "originalPrincipal": 500000,
+          "currentValue": 450000,
+          "balance": 490000
+        }
+      ],
+      "expected": {
+        "downPayment": 0,
+        "paydownEquity": 10000,
+        "appreciationEquity": 0,
+        "totalEquity": -40000,
+        "hasAppreciation": false
+      }
+    }
+  ]
+}
