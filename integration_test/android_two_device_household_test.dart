@@ -1,4 +1,6 @@
 // AC-HH-01 / AC-SYNC-01 (SB-HH-2/3, SB-SYNC-1/3): Android Budget-A/B journey.
+// AC-WISH-01 (SB-WISH-1): the `wish-*` phases, run after the join phases by
+// scripts/e2e/wish_two_device_journey.py.
 //
 // One phase of a two-device journey, run on one emulator per invocation by
 // scripts/e2e/two_device_household.py. Every phase starts the production
@@ -43,6 +45,8 @@ import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/sync/crypto.dart' show exportHdkRaw;
 import 'package:symply_budget_flutter/sync/durable_inbox.dart';
 import 'package:symply_budget_flutter/sync/durable_outbox.dart';
+import 'package:symply_budget_flutter/wishes/wish_actions.dart';
+import 'package:symply_budget_flutter/wishes/wishes_page.dart';
 
 const _runId = String.fromEnvironment('SYMPLY_E2E_RUN_ID');
 const _phase = String.fromEnvironment('SYMPLY_E2E_PHASE');
@@ -129,6 +133,24 @@ void main() {
           await _syncTwo(tester);
         case 'owner-signout' || 'invitee-signout':
           await _signOut(tester);
+        case 'wish-owner-online':
+          await _wishOwnerOnline(tester);
+        case 'wish-invitee-online':
+          await _wishInviteeOnline(tester);
+        case 'wish-owner-receive':
+          await _wishOwnerReceive(tester);
+        case 'wish-invitee-receive':
+          await _wishInviteeReceive(tester);
+        case 'wish-owner-offline' || 'wish-invitee-offline':
+          await _wishOffline(tester);
+        case 'wish-owner-offline-restart' || 'wish-invitee-offline-restart':
+          await _wishOfflineRestart(tester);
+        case 'wish-owner-sync-1' ||
+            'wish-invitee-sync-1' ||
+            'wish-owner-sync-2' ||
+            'wish-owner-final' ||
+            'wish-invitee-final':
+          await _wishSync(tester);
         default:
           _require('knownPhase', false);
       }
@@ -500,6 +522,793 @@ Future<void> _signOut(WidgetTester tester) async {
     await Future<void>.delayed(const Duration(milliseconds: 250));
   }
   _require('serverRevoked', false);
+}
+
+// ------------------------------------------------------------ wish phases --
+//
+// AC-WISH-01. Collaboration rules asserted, RN e112797:
+// - list order: sort_order ascending, then newest first
+//   (src/features/budget/local/wishes/localWishesApi.ts:158-161); a new wish
+//   gets sort_order 0 and status active (localWishesApi.ts:196-197);
+// - feed oldest first (localWishesApi.ts:170-174);
+// - deleting a wish removes its whole feed (localWishesApi.ts:250-252);
+// - concurrent field edits merge per field by HLC, and a delta carries only
+//   the fields its author changed, so edits of different fields both survive
+//   (packages/local-first/src/projection/projection.ts:24-27).
+
+const _bike = 'Bike', _roadBike = 'Road bike', _tent = 'Tent';
+const _kayak = 'Kayak', _camera = 'Camera';
+const _rbOwner = 'Road bike (A)', _rbInvitee = 'Road bike (B)';
+const _ownerOfflineWish = 'Owner offline wish';
+const _inviteeOfflineWish = 'Invitee offline wish';
+const _rbNotesInvitee = 'Commuter, invitee notes';
+
+Map<String, String> get _wishIdsIn =>
+    Map<String, String>.from((_input['ids'] as Map?) ?? const {});
+String _idOf(String key) {
+  final id = _wishIdsIn[key];
+  _require('inputId-$key', id != null);
+  return id!;
+}
+
+final _newIds = <String, String>{};
+
+Future<void> _wishOwnerOnline(WidgetTester tester) async {
+  await _coldStart(tester);
+  final householdId = await _householdId();
+  _reach('wish-create');
+  await _openWishes(tester, WishStatus.active);
+  final bike = await _createWish(
+    tester,
+    _bike,
+    notes: 'Commuter',
+    estimate: '450.00',
+    date: '2027-06-01',
+  );
+  final tent = await _createWish(tester, _tent, estimate: '120.00');
+  final kayak = await _createWish(tester, _kayak);
+  _newIds.addAll({'bike': bike, 'tent': tent, 'kayak': kayak});
+  await _expectUi(tester, 'newestFirst', WishStatus.active, [
+    kayak,
+    tent,
+    bike,
+  ]);
+  final created = _board(tester).wish(bike)!;
+  _require(
+    'createdFields',
+    created.status == WishStatus.active &&
+        created.order == 0 &&
+        created.notes == 'Commuter' &&
+        created.estimate?.minor == 45000 &&
+        created.targetDate == '2027-06-01',
+  );
+
+  _reach('wish-edit-estimate');
+  await _editWish(tester, _bike, title: _roadBike, estimate: '500.00');
+  final edited = _board(tester).wish(bike)!;
+  _require(
+    'editedFields',
+    edited.title == _roadBike &&
+        edited.estimate?.minor == 50000 &&
+        edited.notes == 'Commuter' &&
+        edited.targetDate == '2027-06-01',
+  );
+  _require(
+    'editOpCarriesChangedFieldsOnly',
+    _setEq(_latestOwnOp(tester, bike).fields!.keys, {'title', 'estimate'}),
+  );
+
+  _reach('wish-order');
+  await _move(tester, _roadBike, up: true);
+  await _expectUi(tester, 'movedUpOnce', WishStatus.active, [
+    kayak,
+    bike,
+    tent,
+  ]);
+  await _move(tester, _roadBike, up: true);
+  await _expectUi(tester, 'movedUpTwice', WishStatus.active, [
+    bike,
+    kayak,
+    tent,
+  ]);
+  final board = _board(tester);
+  _require(
+    'ordersRewritten',
+    board.wish(bike)!.order == 0 &&
+        board.wish(kayak)!.order == 1 &&
+        board.wish(tent)!.order == 2,
+  );
+
+  _reach('wish-feed');
+  await _openWish(tester, bike, _roadBike);
+  final link = await _addLink(
+    tester,
+    bike,
+    url: 'https://example.com/road-bike',
+    title: 'Shop listing',
+    price: '499.99',
+  );
+  final note = await _addNote(tester, bike, 'Owner note');
+  _newIds.addAll({'ownerLink': link, 'ownerNote': note});
+  _require(
+    'feedOldestFirst',
+    _listEq(_uiEntryIds(), [link, note]) &&
+        _listEq(_entryIds(tester, bike), [link, note]),
+  );
+  final linkEntry = _board(tester).entry(link)!;
+  _require(
+    'linkStored',
+    linkEntry.isLink &&
+        linkEntry.url == 'https://example.com/road-bike' &&
+        linkEntry.linkTitle == 'Shop listing' &&
+        linkEntry.price?.minor == 49999,
+  );
+  await _back(tester);
+
+  _reach('wish-complete');
+  await _setStatus(tester, _tent, tent, WishStatus.achieved);
+  await _expectUi(tester, 'activeAfterComplete', WishStatus.active, [
+    bike,
+    kayak,
+  ]);
+  await _expectUi(tester, 'achievedAfterComplete', WishStatus.achieved, [tent]);
+
+  _reach('wish-drain');
+  await _drained(tester, householdId);
+  await _recordWishes(tester);
+}
+
+Future<void> _wishInviteeOnline(WidgetTester tester) async {
+  await _coldStart(tester);
+  final householdId = await _householdId();
+  _reach('wish-receive-owner');
+  await _waitForOps(tester, List<String>.from(_input['peerOpIds'] as List));
+  await _drained(tester, householdId);
+  final bike = _idOf('bike'), tent = _idOf('tent'), kayak = _idOf('kayak');
+  final ownerLink = _idOf('ownerLink'), ownerNote = _idOf('ownerNote');
+  await _openWishes(tester, WishStatus.active);
+  await _expectUi(tester, 'ownerOrderVisible', WishStatus.active, [
+    bike,
+    kayak,
+  ]);
+  await _expectUi(tester, 'ownerCompletionVisible', WishStatus.achieved, [
+    tent,
+  ]);
+  final rb = _board(tester).wish(bike)!;
+  _require(
+    'ownerEditVisible',
+    rb.title == _roadBike && rb.estimate?.minor == 50000,
+  );
+  await _segment(tester, WishStatus.active);
+  await _openWish(tester, bike, _roadBike);
+  _require(
+    'ownerFeedVisible',
+    _listEq(_uiEntryIds(), [ownerLink, ownerNote]) &&
+        find.text('Shop listing').evaluate().isNotEmpty &&
+        find.text('Owner note').evaluate().isNotEmpty,
+  );
+  await _back(tester);
+
+  _reach('wish-invitee-create');
+  final camera = await _createWish(tester, _camera, estimate: '300.00');
+  _newIds['camera'] = camera;
+  await _expectUi(tester, 'inviteeNewOnTop', WishStatus.active, [
+    camera,
+    bike,
+    kayak,
+  ]);
+
+  _reach('wish-invitee-edit-estimate');
+  await _editWish(tester, _kayak, estimate: '800.00');
+  final k = _board(tester).wish(kayak)!;
+  _require('inviteeEstimate', k.title == _kayak && k.estimate?.minor == 80000);
+  _require(
+    'inviteeEditCarriesEstimateOnly',
+    _setEq(_latestOwnOp(tester, kayak).fields!.keys, {'estimate'}),
+  );
+
+  _reach('wish-invitee-feed');
+  await _openWish(tester, kayak, _kayak);
+  _newIds['inviteeNote'] = await _addNote(tester, kayak, 'Invitee note');
+  await _back(tester);
+  await _openWish(tester, camera, _camera);
+  _newIds['cameraLink'] = await _addLink(
+    tester,
+    camera,
+    url: 'https://example.com/camera',
+    title: 'Camera deal',
+  );
+  await _back(tester);
+
+  _reach('wish-invitee-order');
+  await _move(tester, _kayak, up: true);
+  await _expectUi(tester, 'inviteeMovedUp', WishStatus.active, [
+    camera,
+    kayak,
+    bike,
+  ]);
+
+  _reach('wish-invitee-delete');
+  await _openWish(tester, bike, _roadBike);
+  await _deleteEntry(tester, ownerNote);
+  _require('ownerNoteDeleted', _listEq(_uiEntryIds(), [ownerLink]));
+  await _back(tester);
+  await _segment(tester, WishStatus.achieved);
+  await _deleteWish(tester, _tent, tent);
+  await _expectUi(tester, 'tentDeleted', WishStatus.achieved, []);
+
+  await _drained(tester, householdId);
+  await _recordWishes(tester);
+}
+
+Future<void> _wishOwnerReceive(WidgetTester tester) async {
+  await _coldStart(tester);
+  final householdId = await _householdId();
+  _reach('wish-receive-invitee');
+  await _waitForOps(tester, List<String>.from(_input['peerOpIds'] as List));
+  await _drained(tester, householdId);
+  final bike = _idOf('bike'), kayak = _idOf('kayak'), camera = _idOf('camera');
+  final cameraLink = _idOf('cameraLink');
+  await _openWishes(tester, WishStatus.active);
+  await _expectUi(tester, 'inviteeOrderVisible', WishStatus.active, [
+    camera,
+    kayak,
+    bike,
+  ]);
+  await _expectUi(tester, 'inviteeDeleteVisible', WishStatus.achieved, []);
+  final board = _board(tester);
+  _require(
+    'inviteeChangesVisible',
+    board.wish(_idOf('tent')) == null &&
+        board.wish(kayak)!.estimate?.minor == 80000 &&
+        _listEq(_entryIds(tester, bike), [_idOf('ownerLink')]) &&
+        _listEq(_entryIds(tester, kayak), [_idOf('inviteeNote')]) &&
+        _listEq(_entryIds(tester, camera), [cameraLink]),
+  );
+  await _segment(tester, WishStatus.active);
+  await _openWish(tester, kayak, _kayak);
+  _require('inviteeNoteShown', find.text('Invitee note').evaluate().isNotEmpty);
+  await _back(tester);
+
+  _reach('wish-owner-delete-cascade');
+  await _deleteWish(tester, _camera, camera);
+  final after = BudgetState.fold(_budget(tester).operations)
+      .materialize(includeDeleted: true);
+  _require(
+    'cascadeDeletesPeerEntry',
+    _board(tester).entry(cameraLink) == null &&
+        after
+            .of(EntityKind.wishEntry)
+            .any((e) => e.id == cameraLink && e.deleted),
+  );
+
+  _reach('wish-owner-complete');
+  await _setStatus(tester, _kayak, kayak, WishStatus.achieved);
+  await _expectUi(tester, 'ownerActive', WishStatus.active, [bike]);
+  await _expectUi(tester, 'ownerAchieved', WishStatus.achieved, [kayak]);
+  await _drained(tester, householdId);
+  await _recordWishes(tester);
+}
+
+Future<void> _wishInviteeReceive(WidgetTester tester) async {
+  await _coldStart(tester);
+  final householdId = await _householdId();
+  _reach('wish-receive-owner-2');
+  await _waitForOps(tester, List<String>.from(_input['peerOpIds'] as List));
+  await _drained(tester, householdId);
+  await _openWishes(tester, WishStatus.active);
+  await _expectUi(tester, 'peerActive', WishStatus.active, [_idOf('bike')]);
+  await _expectUi(tester, 'peerAchieved', WishStatus.achieved, [
+    _idOf('kayak'),
+  ]);
+  _require('cameraGone', _board(tester).wish(_idOf('camera')) == null);
+  final ledger = await _recordWishes(tester);
+  _require('onlineLedgerConverged', ledger == _input['peerLedgerSha256']);
+  _require(
+    'onlineWishProjectionConverged',
+    _out['wishProjectionSha256'] == _input['peerWishProjectionSha256'],
+  );
+}
+
+Future<void> _wishOffline(WidgetTester tester) async {
+  await _requireUnreachable();
+  await _coldStart(tester);
+  final before = _ids(_budget(tester));
+  final bike = _idOf('bike'), kayak = _idOf('kayak');
+  await _openWishes(tester, WishStatus.active);
+  if (_owner) {
+    _reach('wish-offline-owner');
+    final own = await _createWish(tester, _ownerOfflineWish, estimate: '25.00');
+    _newIds['ownerOfflineWish'] = own;
+    await _editWish(tester, _roadBike, title: _rbOwner, estimate: '550.00');
+    _require(
+      'offlineEditFields',
+      _setEq(_latestOwnOp(tester, bike).fields!.keys, {'title', 'estimate'}),
+    );
+    await _openWish(tester, bike, _rbOwner);
+    _newIds['ownerOfflineNote'] = await _addNote(
+      tester,
+      bike,
+      'Owner offline note',
+    );
+    await _back(tester);
+    await _segment(tester, WishStatus.achieved);
+    await _setStatus(tester, _kayak, kayak, WishStatus.active);
+    await _segment(tester, WishStatus.active);
+    await _move(tester, _ownerOfflineWish, up: false);
+    await _expectUi(tester, 'ownerOfflineOrder', WishStatus.active, [
+      kayak,
+      own,
+      bike,
+    ]);
+  } else {
+    _reach('wish-offline-invitee');
+    final own = await _createWish(tester, _inviteeOfflineWish);
+    _newIds['inviteeOfflineWish'] = own;
+    await _editWish(
+      tester,
+      _roadBike,
+      title: _rbInvitee,
+      notes: _rbNotesInvitee,
+    );
+    _require(
+      'offlineEditFields',
+      _setEq(_latestOwnOp(tester, bike).fields!.keys, {'title', 'notes'}),
+    );
+    await _segment(tester, WishStatus.achieved);
+    await _openWish(tester, kayak, _kayak);
+    _newIds['inviteeOfflineLink'] = await _addLink(
+      tester,
+      kayak,
+      url: 'https://example.com/kayak',
+      title: 'Kayak shop',
+      price: '780.00',
+    );
+    await _back(tester);
+    await _segment(tester, WishStatus.active);
+    await _move(tester, _inviteeOfflineWish, up: false);
+    await _expectUi(tester, 'inviteeOfflineOrder', WishStatus.active, [
+      bike,
+      own,
+    ]);
+  }
+  final budget = _budget(tester);
+  final added = _ids(budget).difference(before);
+  _require('ownOfflineOps', added.length >= 5);
+  _require(
+    'opsAuthoredHere',
+    budget.operations
+        .where((op) => added.contains(op.opId))
+        .every((op) => op.deviceId == budget.deviceId),
+  );
+  _out['newOpIds'] = added.toList()..sort();
+  await _settle(tester, const Duration(seconds: 3));
+  final householdId = (await _service!.localState()).activeHouseholdId!;
+  _require(
+    'notSentWhileOffline',
+    (await _acknowledged(householdId)).intersection(added).isEmpty,
+  );
+  await _recordWishes(tester);
+}
+
+Future<void> _wishOfflineRestart(WidgetTester tester) async {
+  await _requireUnreachable();
+  await _coldStart(tester);
+  _reach('wish-offline-persistence');
+  final expected = Set<String>.from(_input['expectOpIds'] as List);
+  _require('offlineOpsPersisted', _ids(_budget(tester)).containsAll(expected));
+  final ledger = await _recordWishes(tester);
+  _require(
+    'ledgerUnchangedAcrossRestart',
+    ledger == _input['expectLedgerSha256'],
+  );
+  _require(
+    'wishesUnchangedAcrossRestart',
+    _out['wishProjectionSha256'] == _input['expectWishProjectionSha256'],
+  );
+  await _openWishes(tester, WishStatus.active);
+  final title = _owner ? _ownerOfflineWish : _inviteeOfflineWish;
+  _require('offlineWishVisible', find.text(title).evaluate().isNotEmpty);
+  await _expectUi(
+    tester,
+    'offlineOrderAfterRestart',
+    WishStatus.active,
+    List<String>.from(_input['expectActive'] as List),
+  );
+}
+
+/// Sync rounds and the final cold restarts: drain, then (once the inventory
+/// is complete) assert the merged wish state and the peer's digests.
+Future<void> _wishSync(WidgetTester tester) async {
+  await _coldStart(tester);
+  final householdId = await _householdId();
+  _reach('wish-sync-startup');
+  await _drained(tester, householdId);
+  if (_input['ownNewOpIds'] case final List<dynamic> own) {
+    _require(
+      'ownOfflineOpsAcknowledged',
+      (await _acknowledged(householdId)).containsAll(own.cast<String>()),
+    );
+  }
+  final all = _input['allOpIds'] as List<dynamic>?;
+  if (all != null) await _waitForOps(tester, all.cast<String>());
+  _reach('wish-sync-resume');
+  await _resume(tester);
+  await _drained(tester, householdId);
+  final ledger = await _recordWishes(tester);
+  if (all == null) return;
+  _reach('wish-converged');
+  _require('exactOpInventory', _setEq(_ids(_budget(tester)), all));
+  await _requireMergedWishes(tester);
+  if (_input['peerLedgerSha256'] case final String peer) {
+    _require('convergedLedger', ledger == peer);
+    _require(
+      'convergedWishProjection',
+      _out['wishProjectionSha256'] == _input['peerWishProjectionSha256'],
+    );
+  }
+  if (_input['expectLedgerSha256'] case final String expected) {
+    _require('ledgerStableAcrossRestart', ledger == expected);
+    _require(
+      'wishesStableAcrossRestart',
+      _out['wishProjectionSha256'] == _input['expectWishProjectionSha256'],
+    );
+  }
+}
+
+Future<void> _requireMergedWishes(WidgetTester tester) async {
+  final budget = _budget(tester);
+  _require('noInvalidRecords', budget.view.invalid.isEmpty);
+  final board = _board(tester);
+  final bike = _idOf('bike'), kayak = _idOf('kayak');
+  final oow = _idOf('ownerOfflineWish'), iow = _idOf('inviteeOfflineWish');
+  // Same field (title) edited on both devices offline: per-field LWW by HLC.
+  final titleWrites =
+      budget.operations
+          .where(
+            (op) =>
+                op.entityId == bike &&
+                op.action == OpAction.upsert &&
+                op.fields!.containsKey('title'),
+          )
+          .toList()
+        ..sort((a, b) {
+          final hlc = a.hlc.compareTo(b.hlc);
+          return hlc != 0 ? hlc : a.opId.compareTo(b.opId);
+        });
+  final rb = board.wish(bike)!;
+  final winner = titleWrites.last.fields!['title'];
+  _require(
+    'titleLastWriterWins',
+    {_rbOwner, _rbInvitee}.contains(winner) &&
+        {
+          titleWrites[titleWrites.length - 2].fields!['title'],
+          winner,
+        }.containsAll({_rbOwner, _rbInvitee}) &&
+        rb.title == winner,
+  );
+  _out['contestedTitleWinner'] = winner;
+  // Different fields edited on each device: both survive.
+  _require(
+    'differentFieldsBothKept',
+    rb.estimate?.minor == 55000 &&
+        rb.notes == _rbNotesInvitee &&
+        rb.targetDate == '2027-06-01',
+  );
+  _require(
+    'mergedFeeds',
+    _setEq(_entryIds(tester, bike), {
+          _idOf('ownerLink'),
+          _idOf('ownerOfflineNote'),
+        }) &&
+        _setEq(_entryIds(tester, kayak), {
+          _idOf('inviteeNote'),
+          _idOf('inviteeOfflineLink'),
+        }),
+  );
+  final k = board.wish(kayak)!;
+  _require(
+    'mergedKayak',
+    k.status == WishStatus.active && k.estimate?.minor == 80000,
+  );
+  _require(
+    'deletedStayDeleted',
+    board.wish(_idOf('tent')) == null &&
+        board.wish(_idOf('camera')) == null &&
+        board.entry(_idOf('ownerNote')) == null &&
+        board.entry(_idOf('cameraLink')) == null,
+  );
+  // Orders: Kayak 0 (owner), Road bike 0 (invitee), both offline wishes 1;
+  // ties newest first (RN localWishesApi.ts:158-161).
+  final expected = [kayak, bike, iow, oow];
+  _require('mergedOrder', _listEq(board.active.map((w) => w.id), expected));
+  _require('noOtherLists', board.achieved.isEmpty && board.archived.isEmpty);
+  await _openWishes(tester, WishStatus.active);
+  await _expectUi(tester, 'mergedActiveUi', WishStatus.active, expected);
+  await _expectUi(tester, 'mergedAchievedUi', WishStatus.achieved, []);
+  await _segment(tester, WishStatus.active);
+  await _openWish(tester, bike, rb.title);
+  _require(
+    'mergedFeedUi',
+    _listEq(_uiEntryIds(), _entryIds(tester, bike)) &&
+        find.text('Owner offline note').evaluate().isNotEmpty,
+  );
+  await _back(tester);
+}
+
+// ------------------------------------------------------- wish UI driving --
+
+WishBoard _board(WidgetTester tester) => _budget(tester).wishes;
+
+List<String> _entryIds(WidgetTester tester, String wishId) => [
+  for (final e in _board(tester).entries(wishId)) e.id,
+];
+
+BudgetOp _latestOwnOp(WidgetTester tester, String entityId) {
+  final budget = _budget(tester);
+  return budget.operations
+      .where((op) => op.deviceId == budget.deviceId && op.entityId == entityId)
+      .reduce((a, b) => a.hlc.compareTo(b.hlc) >= 0 ? a : b);
+}
+
+bool _listEq(Iterable<Object?> a, Iterable<Object?> b) =>
+    canonicalJson(a.toList()) == canonicalJson(b.toList());
+bool _setEq(Iterable<Object?> a, Iterable<Object?> b) =>
+    a.toSet().length == b.toSet().length && a.toSet().containsAll(b.toSet());
+
+const _segmentLabels = {
+  WishStatus.active: 'Active',
+  WishStatus.achieved: 'Achieved',
+  WishStatus.archived: 'Archived',
+};
+
+Future<void> _openWishes(WidgetTester tester, WishStatus status) async {
+  await _tab(tester, 'Wishes');
+  await _waitFor(tester, find.byType(WishesPage));
+  await _segment(tester, status);
+}
+
+Future<void> _segment(WidgetTester tester, WishStatus status) async {
+  await _tap(
+    tester,
+    find.descendant(
+      of: find.byType(SegmentedButton<WishStatus>),
+      matching: find.text(_segmentLabels[status]!),
+    ),
+  );
+  await _waitUntil(
+    tester,
+    () =>
+        tester
+            .widget<SegmentedButton<WishStatus>>(
+              find.byType(SegmentedButton<WishStatus>),
+            )
+            .selected
+            .single ==
+        status,
+  );
+}
+
+List<String> _uiKeys(String prefix) => [
+  for (final element
+      in find
+          .byWidgetPredicate(
+            (w) =>
+                w is ListTile &&
+                w.key is ValueKey<String> &&
+                (w.key! as ValueKey<String>).value.startsWith(prefix),
+          )
+          .evaluate())
+    (element.widget.key! as ValueKey<String>).value.substring(prefix.length),
+];
+
+List<String> _uiWishIds() => _uiKeys('wish-');
+List<String> _uiEntryIds() => _uiKeys('entry-');
+
+/// The list shown for [status] equals [ids] and the domain board order.
+Future<void> _expectUi(
+  WidgetTester tester,
+  String check,
+  WishStatus status,
+  List<String> ids,
+) async {
+  await _segment(tester, status);
+  final deadline = DateTime.now().add(const Duration(seconds: 15));
+  while (!_listEq(_uiWishIds(), ids) && DateTime.now().isBefore(deadline)) {
+    await _settle(tester, const Duration(milliseconds: 200));
+  }
+  _notes['ui-$check'] = _uiWishIds();
+  _require(
+    check,
+    _listEq(_uiWishIds(), ids) &&
+        _listEq(_board(tester).byStatus(status).map((w) => w.id), ids),
+  );
+}
+
+Future<void> _saveWishForm(WidgetTester tester) async {
+  await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
+  await _waitUntil(
+    tester,
+    () => find.byType(WishForm).evaluate().isEmpty && !_budget(tester).saving,
+  );
+}
+
+Future<String> _createWish(
+  WidgetTester tester,
+  String title, {
+  String? notes,
+  String? estimate,
+  String? date,
+}) async {
+  final before = {
+    for (final s in WishStatus.values) ..._board(tester).byStatus(s),
+  }.map((w) => w.id).toSet();
+  await _tap(tester, find.widgetWithText(FloatingActionButton, 'New wish'));
+  await _enterKey(tester, 'title', title);
+  if (notes != null) await _enterKey(tester, 'notes', notes);
+  if (estimate != null) await _enterKey(tester, 'estimate', estimate);
+  if (date != null) await _enterKey(tester, 'targetDate', date);
+  await _saveWishForm(tester);
+  final added = _board(tester).active.where((w) => !before.contains(w.id));
+  _require('created-$title', added.length == 1 && added.single.title == title);
+  return added.single.id;
+}
+
+Future<void> _editWish(
+  WidgetTester tester,
+  String current, {
+  String? title,
+  String? notes,
+  String? estimate,
+}) async {
+  await _tap(tester, find.byTooltip('Edit $current'));
+  await _waitFor(tester, find.byType(WishForm));
+  if (title != null) await _enterKey(tester, 'title', title);
+  if (notes != null) await _enterKey(tester, 'notes', notes);
+  if (estimate != null) await _enterKey(tester, 'estimate', estimate);
+  await _saveWishForm(tester);
+}
+
+Future<void> _move(
+  WidgetTester tester,
+  String title, {
+  required bool up,
+}) async {
+  final before = _uiWishIds();
+  await _tap(tester, find.byTooltip('Move $title ${up ? 'up' : 'down'}'));
+  await _waitUntil(
+    tester,
+    () => !_budget(tester).saving && !_listEq(_uiWishIds(), before),
+  );
+}
+
+Future<void> _setStatus(
+  WidgetTester tester,
+  String title,
+  String id,
+  WishStatus status,
+) async {
+  await _tap(
+    tester,
+    find.byTooltip(
+      status == WishStatus.achieved ? 'Mark $title achieved' : 'Reopen $title',
+    ),
+  );
+  await _waitUntil(
+    tester,
+    () => !_budget(tester).saving && _board(tester).wish(id)?.status == status,
+  );
+}
+
+Future<void> _deleteWish(WidgetTester tester, String title, String id) async {
+  await _tap(tester, find.byTooltip('Delete $title'));
+  await _tapIn(tester, find.byType(AlertDialog), 'Delete');
+  await _waitUntil(
+    tester,
+    () => !_budget(tester).saving && _board(tester).wish(id) == null,
+  );
+}
+
+Future<void> _openWish(WidgetTester tester, String id, String title) async {
+  await _tap(
+    tester,
+    find.descendant(
+      of: find.byKey(ValueKey('wish-$id')),
+      matching: find.text(title),
+    ),
+  );
+  await _waitFor(tester, find.byType(WishDetailPage));
+}
+
+Future<String> _addEntry(
+  WidgetTester tester,
+  String wishId,
+  Future<void> Function() submit,
+) async {
+  final before = _entryIds(tester, wishId).toSet();
+  await submit();
+  await _waitUntil(
+    tester,
+    () =>
+        !_budget(tester).saving &&
+        _entryIds(tester, wishId).length == before.length + 1,
+  );
+  final id = _entryIds(tester, wishId).firstWhere((e) => !before.contains(e));
+  await _waitFor(tester, find.byKey(ValueKey('entry-$id')));
+  return id;
+}
+
+Future<String> _addNote(WidgetTester tester, String wishId, String body) =>
+    _addEntry(tester, wishId, () async {
+      await _enterKey(tester, 'note', body);
+      await _tap(tester, find.byTooltip('Send note'));
+    });
+
+Future<String> _addLink(
+  WidgetTester tester,
+  String wishId, {
+  required String url,
+  String? title,
+  String? price,
+}) => _addEntry(tester, wishId, () async {
+  await _tap(tester, find.byTooltip('Add link'));
+  await _waitFor(tester, find.byType(AlertDialog));
+  await _enterKey(tester, 'url', url);
+  if (title != null) await _enterKey(tester, 'linkTitle', title);
+  if (price != null) await _enterKey(tester, 'price', price);
+  await _tapIn(tester, find.byType(AlertDialog), 'Add');
+});
+
+Future<void> _deleteEntry(WidgetTester tester, String entryId) async {
+  await _tap(
+    tester,
+    find.descendant(
+      of: find.byKey(ValueKey('entry-$entryId')),
+      matching: find.byTooltip('Delete entry'),
+    ),
+  );
+  await _waitUntil(
+    tester,
+    () =>
+        !_budget(tester).saving &&
+        _board(tester).entry(entryId) == null &&
+        find.byKey(ValueKey('entry-$entryId')).evaluate().isEmpty,
+  );
+}
+
+/// Ledger digests plus a canonical wish projection: every wish and entry
+/// record (deleted ones included) and the board as the UI orders it.
+Future<String> _recordWishes(WidgetTester tester) async {
+  final ledger = await _recordLedger(tester);
+  final state = BudgetState.fold(_budget(tester).operations);
+  final board = WishBoard.from(state.view);
+  final projection = canonicalJson({
+    'records': [
+      for (final e in state.materialize(includeDeleted: true).entities)
+        if (e.entity == EntityKind.wish || e.entity == EntityKind.wishEntry)
+          e.toJson(),
+    ],
+    'board': {
+      for (final s in WishStatus.values)
+        s.name: [
+          for (final w in board.byStatus(s))
+            {
+              'id': w.id,
+              'title': w.title,
+              'entries': [for (final e in board.entries(w.id)) e.id],
+            },
+        ],
+    },
+  });
+  _out['wishProjectionJson'] = projection;
+  _out['wishProjectionSha256'] = await _sha256(projection);
+  _out['wishes'] = {
+    for (final s in WishStatus.values)
+      s.name: [for (final w in board.byStatus(s)) w.title],
+  };
+  _out['activeIds'] = [for (final w in board.active) w.id];
+  _out['ids'] = Map<String, String>.from(_newIds);
+  return ledger;
 }
 
 // ------------------------------------------------------------ app driving --

@@ -49,7 +49,12 @@ extension WishActions on BudgetController {
     return id;
   }
 
-  /// Replaces title/notes/estimate/targetDate; null clears an optional field.
+  /// Sets title/notes/estimate/targetDate; null clears an optional field.
+  ///
+  /// The op carries only the fields that actually change (SPRING_TRD §3.3
+  /// "changed fields only"; RN e112797 packages/local-first/src/projection/
+  /// projection.ts:25-27), so two members editing different fields of the
+  /// same wish both keep their edit. An edit that changes nothing writes no op.
   Future<void> editWish(
     String id, {
     required String title,
@@ -57,17 +62,18 @@ extension WishActions on BudgetController {
     Money? estimate,
     String? targetDate,
   }) async {
-    _requireWish(id);
-    await edit(
-      entity: EntityKind.wish,
-      id: id,
-      fields: {
-        'title': title.trim(),
-        'notes': _clean(notes),
-        'estimate': _checkMoney(estimate, 'estimate')?.toJson(),
-        'targetDate': targetDate,
-      },
+    final current = _requireWish(id).entity.fields;
+    final next = <String, Object?>{
+      'title': title.trim(),
+      'notes': _clean(notes),
+      'estimate': _checkMoney(estimate, 'estimate')?.toJson(),
+      'targetDate': targetDate,
+    };
+    next.removeWhere(
+      (key, value) => canonicalJson(value) == canonicalJson(current[key]),
     );
+    if (next.isEmpty) return;
+    await edit(entity: EntityKind.wish, id: id, fields: next);
   }
 
   Future<void> setWishStatus(String id, WishStatus status) async {

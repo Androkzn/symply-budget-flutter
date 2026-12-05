@@ -257,6 +257,11 @@ void main() {
     BudgetState fingerprintOf(BudgetController c) =>
         BudgetState.fold(c.operations);
 
+    // Ledger order is canonical, not chronological: newest own op by HLC.
+    BudgetOp latestOwn(BudgetController c) => c.operations
+        .where((op) => op.deviceId == c.deviceId)
+        .reduce((x, y) => x.hlc.compareTo(y.hlc) >= 0 ? x : y);
+
     Future<void> exchange(
       BudgetController a,
       BudgetController b, {
@@ -350,6 +355,50 @@ void main() {
         },
       );
     }
+
+    // RN e112797 packages/local-first/src/projection/projection.ts:25-27:
+    // deltas carry only changed fields, so concurrent edits of different
+    // fields of one wish both survive. The form always passes every field.
+    for (final aFirst in [true, false]) {
+      test(
+        'form edits of different fields both survive (aFirst=$aFirst)',
+        () async {
+          final (a, b, id) = await seeded();
+          final cad = a.view.currency;
+          await a.editWish(
+            id,
+            title: 'Bike',
+            notes: 'base',
+            estimate: Money.parse('450.00', cad),
+          );
+          await b.editWish(id, title: 'Road bike', notes: 'base');
+          final upserts = [
+            for (final c in [a, b]) latestOwn(c).fields,
+          ];
+          expect(upserts[0]!.keys, ['estimate']);
+          expect(upserts[1]!.keys, ['title']);
+          await exchange(a, b, aFirst: aFirst);
+          for (final c in [a, b]) {
+            final wish = c.wishes.wish(id)!;
+            expect(wish.title, 'Road bike');
+            expect(wish.estimate, Money.parse('450.00', cad));
+            expect(wish.notes, 'base');
+          }
+          expect(fingerprintOf(a).fingerprint, fingerprintOf(b).fingerprint);
+        },
+      );
+    }
+
+    test('an edit that changes nothing writes no op', () async {
+      final (a, _, id) = await seeded();
+      final before = a.operations.length;
+      await a.editWish(id, title: ' Bike ', notes: 'base');
+      expect(a.operations.length, before);
+      await a.editWish(id, title: 'Bike', notes: null);
+      expect(a.operations.length, before + 1);
+      expect(latestOwn(a).fields, {'notes': null});
+      expect(a.wishes.wish(id)!.notes, isNull);
+    });
 
     test('merge result is the same for both exchange orders', () async {
       Future<String> run(bool aFirst) async {
