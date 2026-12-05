@@ -39,6 +39,7 @@ import hashlib
 import json
 import os
 import secrets
+import shlex
 import subprocess
 import sys
 import time
@@ -137,7 +138,14 @@ class BackupJourney(obj.BudgetJourney):
 
     def push_file(self, name: str, data: bytes) -> None:
         argv = td.adb(
-            self.serial, "exec-in", "run-as", td.PACKAGE, "sh", "-c", f"cat > {BACKUP_DIR}/{name}"
+            self.serial,
+            "exec-in",
+            "run-as",
+            td.PACKAGE,
+            "sh",
+            "-c",
+            # adb joins argv with spaces for the device shell: quote the script.
+            shlex.quote(f"cat > {BACKUP_DIR}/{name}"),
         )
         proc = subprocess.run(argv, input=data, capture_output=True)
         self.log(f"push-{name}", argv, proc.returncode, proc.stdout.decode(errors="replace") + proc.stderr.decode(errors="replace"))
@@ -206,7 +214,7 @@ class BackupJourney(obj.BudgetJourney):
         for name, data in files.items():
             self.push_file(name, data)
         sums = self.rec.run(
-            td.adb(self.serial, "shell", "run-as", td.PACKAGE, "sh", "-c", f"sha256sum {BACKUP_DIR}/*"),
+            td.adb(self.serial, "shell", "run-as", td.PACKAGE, "sh", "-c", shlex.quote(f"sha256sum {BACKUP_DIR}/*")),
             label="pushed-sha256",
         ).stdout
         for name, data in files.items():
