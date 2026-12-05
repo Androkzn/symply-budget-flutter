@@ -17,7 +17,8 @@ import '../domain/budget.dart';
 Money? monthCap(BudgetView view, String month) {
   for (final goal in view.of(EntityKind.monthGoal)) {
     if (!goal.deleted && goal.id == month) {
-      return Money.fromJson(goal.fields['plannedBudget']);
+      final planned = goal.fields['plannedBudget'];
+      return planned == null ? null : Money.fromJson(planned);
     }
   }
   return null;
@@ -119,7 +120,10 @@ class SubBudgetRow {
 
 List<SubBudgetRow> subBudgetRows(BudgetView view, int year) => [
   for (final e in view.of(EntityKind.subBudget))
-    if (!e.deleted && SubBudgetRow._(e).year == year) SubBudgetRow._(e),
+    if (!e.deleted &&
+        e.fields['limitType'] != null &&
+        SubBudgetRow._(e).year == year)
+      SubBudgetRow._(e),
 ];
 
 /// A resolved cap joined with its category and this month's spend

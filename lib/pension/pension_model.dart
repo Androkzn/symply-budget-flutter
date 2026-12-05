@@ -1,5 +1,6 @@
 import '../domain/budget.dart';
-import '../savings/savings_model.dart' show monthKey, roundDiv, seededUuid;
+import '../savings/savings_model.dart'
+    show freshSeededUuid, monthKey, roundDiv, seededUuid;
 import 'pension_limits.dart';
 
 /// Read models and projections for pension / registered accounts
@@ -90,13 +91,32 @@ class PensionTransaction {
 /// `reg_tx_<account>_<contributor>:<period>` (localRegisteredProjector.ts:239);
 /// backfill and "apply regular" use the same key here so every device writes
 /// the same entity for one account, contributor and month.
-String regularLegId(String accountId, String contributor, String period) =>
-    seededUuid('pension-regular|$accountId|$contributor|$period');
+///
+/// With [view], a tombstoned id is skipped ([freshSeededUuid]): tombstones are
+/// absorbing, and RN writes backfilled/applied legs under fresh ids
+/// (localRegisteredApi.ts:673, :842).
+String regularLegId(
+  String accountId,
+  String contributor,
+  String period, {
+  BudgetView? view,
+}) {
+  final seed = 'pension-regular|$accountId|$contributor|$period';
+  return view == null
+      ? seededUuid(seed)
+      : freshSeededUuid(view, EntityKind.pensionTransaction, seed);
+}
 
 /// Deterministic id for a member's room-only line (RN uses a random id,
 /// localRegisteredApi.ts:459; seeded here so two devices converge on one).
-String memberLineId(String? memberId, String accountType) =>
-    seededUuid('pension-line|${memberId ?? ''}|$accountType');
+/// A cleared line's tombstone is absorbing, so a re-created line skips
+/// tombstoned ids ([freshSeededUuid]), as RN's random id does.
+String memberLineId(BudgetView view, String? memberId, String accountType) =>
+    freshSeededUuid(
+      view,
+      EntityKind.pensionAccount,
+      'pension-line|${memberId ?? ''}|$accountType',
+    );
 
 class PensionLedger {
   PensionLedger._(
@@ -198,7 +218,11 @@ class PensionLedger {
         final period = monthKey(y, m);
         for (final (who, amount) in [('self', regular), ('employer', match)]) {
           if (amount <= 0 || !seen.add('$who:$period')) continue;
-          out[regularLegId(a.id, who, period)] = {
+          final id = regularLegId(a.id, who, period);
+          // A deleted auto leg stays deleted: its tombstone absorbs the
+          // deterministic id (RN reg_tx_<account>_<key>, projector.ts:239).
+          if (view.isTombstoned(EntityKind.pensionTransaction, id)) continue;
+          out[id] = {
             'accountId': a.id,
             'type': 'contribution',
             'kind': 'regular',
