@@ -608,6 +608,12 @@ Future<void> _waitUntil(WidgetTester tester, bool Function() ready) async {
     for (final element in find.byType(Text).evaluate())
       if ((element.widget as Text).data case final String text) _clip(text),
   ].take(40).toList();
+  _notes['fieldText'] = {
+    for (final element in find.byType(TextField).evaluate())
+      if (element.widget.key case ValueKey<String>(:final value))
+        value: (element.widget as TextField).controller?.text,
+  };
+  _notes['focus'] = _clip('${FocusManager.instance.primaryFocus}');
   _require('timeout-$_stage', false);
 }
 
