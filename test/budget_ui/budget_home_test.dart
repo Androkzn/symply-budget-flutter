@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
+import 'package:symply_budget_flutter/pension/pension_page.dart';
 import 'package:symply_budget_flutter/planning/planning_page.dart';
 import 'package:symply_budget_flutter/savings/savings_page.dart';
 import 'package:symply_budget_flutter/budget_ui/spending_list_page.dart';
@@ -385,5 +386,14 @@ void main() {
     await tester.pumpAndSettle();
     await tapText(tester, 'Filter & select');
     expect(find.byType(SpendingListPage), findsOneWidget);
+  });
+
+  testWidgets('Pension tab opens the pension page', (tester) async {
+    final h = Harness();
+    await mount(tester, h);
+    await tester.tap(find.text('Pension').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(PensionPage), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
   });
 }
