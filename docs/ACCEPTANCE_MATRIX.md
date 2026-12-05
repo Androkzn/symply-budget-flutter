@@ -9,7 +9,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-OFFLINE-01 | Sign in, go offline, restart, unlock, add an expense, and observe updated totals. | native journey | **Pass (Flutter, Android)** 2026-12-05 `lo12051212-0c57`, `lo12051225-16fa` (branch), `lo12051243-904a` (integrated main `f9691d1`), see below |
 | AC-LOCK-01 | Lock policy covers biometric success/failure, passcode fallback, retry limits, and demo bypass. | unit + native | Android subset Pass 2026-12-05 (same runs, plus `lo12051243-904a` on integrated main `f9691d1`); demo bypass N/A (no demo session in Flutter); **iOS Face ID/Touch ID not run** (blocked: physical biometric needs a person at the device, and the simulator has no Secure Enclave) |
 | AC-HH-01 | Owner shares invite; second device joins after approval and receives full history. | two-device integration + journey | **Pass (Flutter)** 2026-12-05 `td12051107-aa1a`, see below |
-| AC-HH-02 | Adult cannot perform owner actions; cross-household access fails for every protected endpoint. | authorization matrix | Open |
+| AC-HH-02 | Adult cannot perform owner actions; cross-household access fails for every protected endpoint. | authorization matrix | **Pass (Flutter)** 2026-12-05 `hz12051308-e571`, `hz12051309-f0f9` (`787234a`); 2 contract gaps, see below |
 | AC-HH-03 | Revoked device stops receiving changes and cannot decrypt the next key epoch. | crypto + API integration | Open |
 | AC-BUD-01 | Create/edit/delete expense and income offline; all projections update from the same operation log. | domain + journey | **Pass (Flutter)** 2026-12-05, see below |
 | AC-BUD-02 | A 100.00 transfer changes both balances and leaves spending/income unchanged. | domain + journey | **Pass (Flutter)** 2026-12-05, see below |
@@ -429,3 +429,42 @@ Limits:
 
 Drive (AC-BACKUP-02) is separate.
 
+## AC-HH-02 authorization matrix · 2026-12-05
+
+Governing: SB-HH-1 (role rules) and SB-HH-4 (owner/adult enforced by client and server). The role rules come only from `specification/openapi.yaml`. `test/integration/household_authz_matrix_test.dart` reads the contract and fails, even without a stand, if an operation has no matrix row or if a row's rule differs from the contract text. The contract has 25 operations: 14 household-scoped, 8 other protected, and 3 public. With `SYMPLY_GATE_API_BASE` set, the test runs against the isolated Spring stand (loopback only, port 8090 refused). It uses fresh synthetic accounts, Node/OpenSSL P-256 device keys, real HDK wraps and sealed ops. It writes `summary.json`.
+
+| Run | Code | Cells | Verdict |
+|---|---|---|---|
+| `hz12051308-e571` | `787234a`, clean | 93: 91 pass, 2 observed | PASS |
+| `hz12051309-f0f9` | `787234a`, clean | 93: 91 pass, 2 observed | PASS |
+
+A pre-commit dry run failed at registration because the test hit the stand's 3-per-minute register limit (429). The setup now waits out 429s, and the matrix cells never retry. The stand also limits invite accepts to 10 per hour per client IP, so each run uses only 3.
+
+Observed status for each role (all runs identical):
+
+| Operation | Owner | Adult | Owner of H2 on H1 | No token / forged token |
+|---|---|---|---|---|
+| getHousehold, listMembers, listMyKeyEnvelopes, pullOps, pushOps | 2xx | 2xx | 404 | 401 |
+| listInvites, listJoinRequests, createInvite, approveJoinRequest, advanceKeyEpoch ("OWNER only") | 2xx | **403** | 404 | 401 |
+| removeMember ("OWNER only (or self, to leave)") | 204 (removes an adult) | **403** removing the owner or another adult; 204 to leave | 404, also for its own id | 401 |
+| uploadKeyEnvelopes ("Only OWNER may address other members' devices") | 204 (to an adult's device) | 204 to its own other device; **403** `keys.forbidden_recipient` to the owner's device | 404 | 401 |
+| rejectJoinRequest, revokeInvite (**role not stated**) | 204 | 403 (observed only) | 404 | 401 |
+| logout, me, deleteAccount, listDevices, revokeDevice, listHouseholds, createHousehold, acceptInvite | n/a | n/a | revokeDevice on another user's device: 404 | 401 |
+
+Problem codes: `household.forbidden` (403), `household.not_found` (404), `auth.unauthenticated` (401), and `device.not_found` for revokeDevice. After leaving, the former adult gets 404 on the household. The server matched the contract in every asserted cell. No server defect was found.
+
+Contract gaps, recorded but not decided:
+1. `rejectJoinRequest` and `revokeInvite` list 403 but state no role. The server returns 403 to an adult. The Flutter service refuses both for non-owners before any request (`household_service.dart:453-457`, `:955`). SPRING_BRD SB-HH-4 says "Only Owners invite, approve, and remove". That covers neither operation explicitly.
+2. Household operations declare no per-operation 401. It is inherited from the global `security: bearer`.
+3. `revokeDevice` states no ownership rule. Its only documented denial, 404, is what the server returns for another user's device.
+
+Client gates (Flutter at `787234a`, RN e112797 cited for each):
+
+| Owner action | Flutter gate | RN e112797 |
+|---|---|---|
+| Approve/decline join | `households_page.dart:93` (requests loaded only for owner), `:459` (panel); service `_requireOwner` `:901`, `:916`, `:957` | Not hidden: `useBudgetJoinRequests.ts:72-79` lists for any member; coordinator `household-coordinator.ts:896` (`handleApproveInvite`) 403s |
+| Invite (create/revoke) | `households_page.dart:479`; service `:442`, `:455` | Not hidden: `BudgetHouseholdEditScreen.tsx:582-600` row for any active member; `BudgetInviteCreateScreen.tsx:139-146` shows the server's 403; coordinator `:783`, `:975` |
+| Remove member | `household_directory_page.dart:253` (owner, never self); service `:703` | `BudgetHouseholdMembersCard.tsx:139` (`isSelfOwner`), `:299` (`canManage = isSelfOwner && !isSelf`), `:363` |
+| Rotation (finish securing) | `households_page.dart:496`; service `:739` | No rotation control in the RN client; owner-only checkpoint publish `checkpoints.ts:60-62`, `:156`; device revoke owner-only `BudgetSyncScreen.tsx:507-512`, `:859`, `:871` |
+
+Flutter is stricter than RN for invite and approve: it hides them where RN relies on the server's 403. No `lib/households` change was needed. New tests: "adult is offered no owner action" (the hub with requests waiting and a rotation pending shows no Approve, Decline, Invite or Finish securing, and makes no requests call). A mutation that removes the requests-panel gate fails it. The adult service test now also refuses `revokeInvite`. Existing tests already covered adult removal and rotation (`household_leave_widgets_test.dart:232`, `:333`). Full host suite: 811 pass, 16 skipped (the stand matrix). Evidence is in the private journal under `.sdd/evidence/flutter-hh-authz-<runId>/`.
