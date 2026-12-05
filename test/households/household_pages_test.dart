@@ -514,6 +514,46 @@ void main() {
       expect(find.text('No one is waiting to join.'), findsOneWidget);
     });
 
+    // AC-HH-02 / SB-HH-4: even with requests waiting on the server and an
+    // unfinished rotation recorded, an adult is offered no owner action
+    // (approve, decline, invite, finish securing). RN e112797 hides member
+    // management from non-owners (BudgetHouseholdMembersCard.tsx:139,299,363)
+    // and leaves invite/approve to the server's 403
+    // (BudgetInviteCreateScreen.tsx:139-146); Flutter hides both.
+    testWidgets('adult is offered no owner action', (tester) async {
+      final service = FakeService()
+        ..local = LocalHouseholdState(
+          activeHouseholdId: hid,
+          households: {hid: HouseholdRole.adult},
+          setupPending: false,
+          pendingJoin: null,
+          hasPersonalBudget: true,
+          rotationsPending: {hid},
+        )
+        ..requests = [request(41, 'Synthetic invitee')];
+      await Hub(service).pump(tester);
+      expect(find.text('Adult · Current'), findsOneWidget);
+      expect(find.byKey(const Key('households-requests')), findsNothing);
+      expect(find.text('Synthetic invitee'), findsNothing);
+      expect(find.text('Approve'), findsNothing);
+      expect(find.text('Decline'), findsNothing);
+      expect(find.byKey(const Key('households-invite')), findsNothing);
+      expect(find.byKey(const Key('households-finish-rotation')), findsNothing);
+      // Member actions stay available.
+      expect(find.byKey(const Key('households-leave')), findsOneWidget);
+      expect(find.byKey(const Key('households-join')), findsOneWidget);
+      expect(
+        service.calls.where(
+          (c) =>
+              c.startsWith('requests') ||
+              c.startsWith('approve') ||
+              c.startsWith('reject') ||
+              c.startsWith('createInvite'),
+        ),
+        isEmpty,
+      );
+    });
+
     testWidgets('adult member sees no invite or requests', (tester) async {
       final service = FakeService()
         ..local = state(active: hid, households: {hid: HouseholdRole.adult});
