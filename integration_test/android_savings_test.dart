@@ -102,11 +102,14 @@ void main() {
       _require('allChecks', _checks.values.every((value) => value));
       _stage = 'assertions-complete';
       await _report('PASS');
-    } catch (error) {
+    } catch (error, stack) {
       _notes['error'] = error is _GateFailure
           ? error.check
           : error.runtimeType.toString();
-      if (error is! _GateFailure) _notes['errorText'] = _clip('$error');
+      if (error is! _GateFailure) {
+        _notes['errorText'] = _clip('$error');
+        _notes['errorStack'] = _clip('$stack');
+      }
       await _report('FAIL');
       fail('Savings phase $_phase failed at $_stage: ${_notes['error']}');
     }
@@ -385,6 +388,8 @@ Future<Map<String, Object?>> _collect(
     projection.months[month - 1].targetCents == 100000 &&
         projection.months[month - 1].goalHit == (o.netSavings >= 100000),
   );
+  await _scrollTo(tester, 'savings-projection-year-end');
+  await _scrollTo(tester, 'savings-projection-to-date');
   ui['savings-projection-year-end'] = _textOf(
     tester,
     'savings-projection-year-end',
@@ -476,16 +481,22 @@ Future<void> _scrollTo(
 }) async {
   final target = find.byKey(ValueKey(key), skipOffstage: false);
   if (target.evaluate().isNotEmpty) return;
+  final list =
+      (scrollable ??
+              find.descendant(
+                of: find.byKey(const ValueKey('savings-list')),
+                matching: find.byType(Scrollable),
+              ))
+          .first;
+  // The list keeps its offset across Savings tabs: rows above it are not
+  // built, so scan from the top.
+  tester.state<ScrollableState>(list).position.jumpTo(0);
+  await tester.pump();
+  if (target.evaluate().isNotEmpty) return;
   await tester.scrollUntilVisible(
     find.byKey(ValueKey(key)),
     200,
-    scrollable:
-        (scrollable ??
-                find.descendant(
-                  of: find.byKey(const ValueKey('savings-list')),
-                  matching: find.byType(Scrollable),
-                ))
-            .first,
+    scrollable: list,
   );
 }
 
