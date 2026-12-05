@@ -772,7 +772,8 @@ Future<void> _wishOwnerReceive(WidgetTester tester) async {
 
   _reach('wish-owner-delete-cascade');
   await _deleteWish(tester, _camera, camera);
-  final after = _budget(tester).view;
+  final after = BudgetState.fold(_budget(tester).operations)
+      .materialize(includeDeleted: true);
   _require(
     'cascadeDeletesPeerEntry',
     _board(tester).entry(cameraLink) == null &&
@@ -1283,7 +1284,7 @@ Future<String> _recordWishes(WidgetTester tester) async {
   final board = WishBoard.from(state.view);
   final projection = canonicalJson({
     'records': [
-      for (final e in state.view.entities)
+      for (final e in state.materialize(includeDeleted: true).entities)
         if (e.entity == EntityKind.wish || e.entity == EntityKind.wishEntry)
           e.toJson(),
     ],
