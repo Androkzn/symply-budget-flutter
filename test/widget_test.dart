@@ -26,10 +26,7 @@ void main() {
       expect(find.text('Sign in'), findsNothing);
       store.ready.complete(StoredSession(session()));
       await tester.pumpAndSettle();
-      expect(
-      find.text('Welcome to Symply Budget'),
-        findsOneWidget,
-      );
+      expect(find.text('Welcome to Symply Budget'), findsOneWidget);
       expect(find.text('Sign in'), findsNothing);
     },
   );
