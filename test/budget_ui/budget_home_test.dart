@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
+import 'package:symply_budget_flutter/planning/planning_page.dart';
 import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
 
@@ -353,5 +354,13 @@ void main() {
     await tester.tap(find.byTooltip('Backup & restore'));
     await tester.pumpAndSettle();
     expect(opened, 1);
+  });
+
+  testWidgets('Planning tools opens the planning page', (tester) async {
+    final h = Harness();
+    await mount(tester, h);
+    await tester.tap(find.byTooltip('Planning tools'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlanningPage), findsOneWidget);
   });
 }

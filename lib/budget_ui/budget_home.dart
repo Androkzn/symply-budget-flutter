@@ -10,6 +10,7 @@ import '../domain/state.dart';
 import '../domain/validation.dart';
 import 'mortgage_page.dart';
 import '../export/export_page.dart';
+import '../planning/planning_page.dart';
 import '../wishes/wishes_page.dart';
 
 part 'budget_forms.dart';
@@ -175,6 +176,20 @@ class _BudgetHomeState extends State<BudgetHome> {
                           ),
                         ),
                   icon: const Icon(Icons.home_work_outlined),
+                ),
+                IconButton(
+                  tooltip: 'Planning tools',
+                  onPressed: busy
+                      ? null
+                      : () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => PlanningPage(
+                              controller: widget.controller,
+                              initialMonth: _month,
+                            ),
+                          ),
+                        ),
+                  icon: const Icon(Icons.event_note_outlined),
                 ),
                 if (widget.onBackup case final backup?)
                   IconButton(
