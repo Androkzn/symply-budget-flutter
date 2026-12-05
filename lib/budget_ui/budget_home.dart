@@ -21,12 +21,16 @@ class BudgetHome extends StatefulWidget {
     required this.onLock,
     this.exportScope,
     this.householdsBuilder,
+    this.securityBuilder,
   });
 
   final BudgetController controller;
   final VoidCallback onLock;
   final String? exportScope;
   final WidgetBuilder? householdsBuilder;
+
+  /// Biometric quick sign-in settings; absent when the app has no lock.
+  final WidgetBuilder? securityBuilder;
 
   @override
   State<BudgetHome> createState() => _BudgetHomeState();
@@ -166,6 +170,15 @@ class _BudgetHomeState extends State<BudgetHome> {
                         ),
                   icon: const Icon(Icons.home_work_outlined),
                 ),
+                if (widget.securityBuilder case final security?)
+                  IconButton(
+                    tooltip: 'Security',
+                    onPressed: busy
+                        ? null
+                        : () => Navigator.of(context)
+                              .push<void>(MaterialPageRoute(builder: security)),
+                    icon: const Icon(Icons.fingerprint),
+                  ),
                 IconButton(
                   tooltip: 'Sign out',
                   onPressed: widget.onLock,

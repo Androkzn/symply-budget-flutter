@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../domain/budget.dart';
 import '../domain/budget_controller.dart';
+import '../lock/biometric_lock.dart';
 import 'encrypted_vault.dart';
 import 'local_account.dart';
 
@@ -13,6 +14,11 @@ enum VaultAccessPhase {
   unlocked,
   destroyed,
   failed,
+
+  /// Signed out with biometric quick sign-in enabled: the local budget stays
+  /// on this device behind the OS biometric/passcode prompt (RN
+  /// authStore.ts:229-261, LoginScreen.tsx:80-99).
+  quickSignIn,
 }
 
 class VaultAccessController extends ChangeNotifier {
@@ -20,6 +26,7 @@ class VaultAccessController extends ChangeNotifier {
     ActiveVaultAccountStore? accounts,
     Future<EncryptedVault> Function(LocalVaultAccount)? open,
     this.onReauthenticate,
+    this.biometric,
   }) : _accounts = accounts ?? ActiveVaultAccountStore(),
        _open =
            open ??
@@ -30,6 +37,9 @@ class VaultAccessController extends ChangeNotifier {
 
   final ActiveVaultAccountStore _accounts;
   final Future<void> Function()? onReauthenticate;
+
+  /// Biometric quick sign-in; null keeps sign-out fully online.
+  final BiometricLockController? biometric;
   final Future<EncryptedVault> Function(LocalVaultAccount) _open;
   VaultAccessPhase phase = VaultAccessPhase.loading;
   LocalVaultAccount? account;
@@ -61,6 +71,23 @@ class VaultAccessController extends ChangeNotifier {
       VaultStatus.missing => VaultAccessPhase.failed,
       _ => VaultAccessPhase.locked,
     };
+    final quick = biometric;
+    if (phase == VaultAccessPhase.locked &&
+        quick != null &&
+        await quick.isSignedOut(saved.scope)) {
+      if (await quick.isEnrolled(saved.scope)) {
+        // Signed out with quick sign-in on: the sign-in screen, never an
+        // automatic open (RN app/_layout.tsx:462-471, LoginScreen.tsx:84-89).
+        phase = VaultAccessPhase.quickSignIn;
+        return;
+      }
+      await quick.clearSignedOut();
+      await _accounts.clear();
+      account = null;
+      _vault = null;
+      phase = VaultAccessPhase.online;
+      return;
+    }
     if (phase == VaultAccessPhase.locked) {
       if (!await _vault!.usesDeviceStorage) throw const VaultLegacyFormat();
       await _activate(await _vault!.openDevice());
@@ -167,6 +194,11 @@ class VaultAccessController extends ChangeNotifier {
       },
     );
     phase = VaultAccessPhase.unlocked;
+    try {
+      await biometric?.clearSignedOut();
+    } catch (_) {
+      // A stale marker only shows the sign-in screen again next launch.
+    }
   }
 
   /// The open vault while unlocked, for composing household/sync services.
@@ -198,7 +230,18 @@ class VaultAccessController extends ChangeNotifier {
     await _vault!.lock();
   }
 
+  /// Sign out. The online session is always revoked (AUTH_CONTRACT.md:18,
+  /// 29). With quick sign-in enabled for this account and a healthy budget,
+  /// the budget stays on the device behind the biometric prompt (RN
+  /// authStore.ts:229-261); a budget that needs recovery drops the
+  /// enrollment (RN useBiometricLogin.ts:127-133).
   Future<void> signInForRecovery() => _perform(() async {
+    final healthy =
+        phase == VaultAccessPhase.unlocked ||
+        phase == VaultAccessPhase.locked ||
+        phase == VaultAccessPhase.quickSignIn;
+    final current = account;
+    final lock = biometric;
     budget?.lock();
     budget?.dispose();
     budget = null;
@@ -206,9 +249,70 @@ class VaultAccessController extends ChangeNotifier {
     _notify();
     await _vault?.lock();
     await onReauthenticate?.call();
+    if (lock != null && current != null) {
+      if (healthy && await lock.isEnrolled(current.scope)) {
+        await lock.markSignedOut(current.scope);
+        phase = VaultAccessPhase.quickSignIn;
+        return;
+      }
+      if (!healthy && await lock.isEnrolled(current.scope)) {
+        await lock.forget();
+      }
+    }
     await _accounts.clear();
     phase = VaultAccessPhase.online;
   });
+
+  /// Quick sign-in: one OS biometric prompt with passcode fallback, then the
+  /// local budget opens with no network (SB-LOCK-1). Failure or cancel keeps
+  /// the enrollment and shows RN's message (useBiometricLogin.ts:108-113);
+  /// a budget that cannot be authenticated drops the enrollment (127-133).
+  Future<void> unlockWithBiometrics() => _perform(() async {
+    final lock = biometric;
+    final current = account;
+    if (phase != VaultAccessPhase.quickSignIn ||
+        lock == null ||
+        current == null) {
+      return;
+    }
+    final outcome = await lock.verify(current.scope);
+    if (outcome != BiometricOutcome.success) {
+      error = biometricFailureMessage;
+      return;
+    }
+    _lockOnReady = false;
+    try {
+      final vault = _vault!;
+      switch (await vault.status()) {
+        case VaultStatus.destroyed:
+          throw const VaultDestroyed();
+        case VaultStatus.missing:
+          throw const VaultCorrupted();
+        case VaultStatus.locked || VaultStatus.unlocked:
+          break;
+      }
+      if (!await vault.usesDeviceStorage) throw const VaultLegacyFormat();
+      await _activate(await vault.openDevice());
+    } on VaultCorrupted {
+      await lock.forget();
+      rethrow;
+    } on VaultDestroyed {
+      await lock.forget();
+      rethrow;
+    } on VaultLegacyFormat {
+      await lock.forget();
+      rethrow;
+    }
+  });
+
+  /// From quick sign-in to the password form; the local budget and the
+  /// enrollment stay until a different account signs in.
+  void usePassword() {
+    if (phase != VaultAccessPhase.quickSignIn || busy) return;
+    error = null;
+    phase = VaultAccessPhase.online;
+    _notify();
+  }
 
   Future<void> _perform(Future<void> Function() action) async {
     if (busy) return;
