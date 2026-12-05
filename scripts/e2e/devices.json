@@ -1,0 +1,10 @@
+{
+  "_comment": "Single brand -> device registry for multi-user E2E runners. Override per run with E2E_DEVICE_A / E2E_DEVICE_B (or E2E_ANDROID_AVD for device A). One pair per app; suites for one app never run concurrently.",
+  "budget": {
+    "device_a": "Budget-A",
+    "device_b": "Budget-B",
+    "android_system_image": "system-images;android-36;google_apis;arm64-v8a",
+    "android_device_profile": "pixel_7",
+    "avd_size_cap_mb": 800
+  }
+}
