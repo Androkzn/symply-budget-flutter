@@ -8,7 +8,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-AUTH-02 | Valid Google/Apple identity signs in; invalid issuer, audience, expiry, signature, or unverified identity fails. | unit + API integration | Open |
 | AC-OFFLINE-01 | Sign in, go offline, restart, unlock, add an expense, and observe updated totals. | native journey | Open |
 | AC-LOCK-01 | Lock policy covers biometric success/failure, passcode fallback, retry limits, and demo bypass. | unit + native | Open |
-| AC-HH-01 | Owner shares invite; second device joins after approval and receives full history. | two-device integration + journey | Open |
+| AC-HH-01 | Owner shares invite; second device joins after approval and receives full history. | two-device integration + journey | **Pass (Flutter)** 2026-12-05 `td12051107-aa1a`, see below |
 | AC-HH-02 | Adult cannot perform owner actions; cross-household access fails for every protected endpoint. | authorization matrix | Open |
 | AC-HH-03 | Revoked device stops receiving changes and cannot decrypt the next key epoch. | crypto + API integration | Open |
 | AC-BUD-01 | Create/edit/delete expense and income offline; all projections update from the same operation log. | domain + journey | Open |
@@ -24,7 +24,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-AI-02 | Receipt/document extraction remains a draft until confirmation; cancellation persists nothing. | integration + journey | Open |
 | AC-BACKUP-01 | Backup/restore round-trips supported data; wrong phrase, corrupt header, and unsupported version fail cleanly. | integration + native | Open |
 | AC-BACKUP-02 | Drive backup upload/list/restore and offline/error fallback preserve the local recovery path. | integration + native | Open |
-| AC-SYNC-01 | Two offline devices make concurrent changes and converge to byte-equivalent projected state after reconnect. | two-client integration | Open |
+| AC-SYNC-01 | Two offline devices make concurrent changes and converge to byte-equivalent projected state after reconnect. | two-client integration | **Pass (Flutter)** 2026-12-05 `td12051107-aa1a`, see below |
 | AC-ZK-01 | Automated database/log scan after sync finds no amount, payee, note, category, key, or recovery phrase. | security integration | Open |
 | AC-PUSH-01 | Token registration/rotation/deletion works and a notification tap opens the intended object. | API + native | Open |
 | AC-BG-01 | Background execution syncs/backs up once, respects network/session state, and is safe to retry. | unit + native | Open |
@@ -299,3 +299,23 @@ What is built:
 Removed-device decryption failure for the new epoch is proven with real HKDF and AES-GCM; P-256 runs through test stand-ins. AC-HH-03 stays Open until a native two-device revocation run.
 
 Contract gaps, not invented: there is no API operation to edit or delete a household (required by SB-HH-1) and none to change a member's role.
+
+## AC-HH-01 and AC-SYNC-01 two-device journey · 2026-12-05
+
+The run uses the dedicated Android emulator pair `Budget-A` (owner) and `Budget-B` (invitee), API 36, from the registry `scripts/e2e/devices.json`. The orchestrator `scripts/e2e/two_device_household.py` drives the **normal app UI**, one phase per fresh app process. The backend is the isolated Spring stand, reached through `adb reverse` to `127.0.0.1:18080`.
+
+| Run | Revision | Result |
+|---|---|---|
+| `td12050955-a5a0`, `td12051019-740c`, `td12051020-ad3a` | W5 worktree before fixes | FAIL, all retained: a test timing race, stale device data, and a resume hang in the test |
+| `td12051041-7f82`, `td12051051-ce08` | W5 tree (`a225ba0` plus tests, without W6) | PASS 14/14 each; stale for the integrated revision |
+| **`td12051107-aa1a`** | **main `112b560`, clean tree** | **PASS 14/14** |
+
+What the passing run shows:
+
+- **Invite, approval and full history (AC-HH-01):** A creates history (account 500.00, expense 12.34), shares the budget and creates an invite. B joins by code through the confirm dialog and waits. A approves in the join-requests panel. B's history digest equals A's pre-invite digest.
+- **Offline convergence (AC-SYNC-01):** both devices go offline (airplane mode, Wi-Fi and data off, `adb reverse` removed). Each adds an expense and edits the same expense, then cold-restarts while still offline with persistence verified. After reconnect, two sync rounds on each device lead to a byte-identical ledger digest and projection (`ledgerSha256Equal`, `projectionBytesEqual`). All 9 ops are present on both devices, and nothing is pending or quarantined in either inbox.
+- **Sign-out:** both synthetic sessions return 200 before sign-out and 401 after.
+
+Main `112b560` also includes a fix found while reviewing this run: a join approval that lands after the hub closed now still rebuilds the budget. Its regression test fails without the fix.
+
+Full host suite on main: 755 pass, 15 skipped. Limits: emulators rather than physical phones, and the invite code passes through the host rather than share/QR. Evidence is in the private journal under `.sdd/evidence/flutter-two-device-td12051107-aa1a/`.
