@@ -10,6 +10,10 @@ enum EntityKind {
   // Appended after existing members: persisted ledgers name kinds by string.
   wish,
   wishEntry,
+  // Planning (SB-PLAN-1). Appended; persisted by name.
+  monthGoal,
+  subBudget,
+  plannedItem,
 }
 
 class ValidationError {
@@ -52,14 +56,58 @@ String monthBudgetId(String categoryId, String month) {
   return '$categoryId:$month';
 }
 
+/// Planning month cap ("goal") key: one record per calendar month, `YYYY-MM`.
+String monthGoalId(String month) {
+  if (!isMonth(month)) throw ArgumentError('invalid month goal id');
+  return month;
+}
+
+/// Sub-budget key: `<categoryId>:YYYY` is the recurring yearly default and
+/// `<categoryId>:YYYY-MM` a single-month override, one record per scope like
+/// the RN unique index (household, year, month|default, category).
+String subBudgetId(String categoryId, int year, {int? month}) {
+  if (!isUuid(categoryId) ||
+      year < 1 ||
+      year > 9999 ||
+      (month != null && (month < 1 || month > 12))) {
+    throw ArgumentError('invalid sub-budget id');
+  }
+  final y = year.toString().padLeft(4, '0');
+  return month == null
+      ? '$categoryId:$y'
+      : '$categoryId:$y-${month.toString().padLeft(2, '0')}';
+}
+
+bool isSubBudgetId(String id) {
+  final parts = id.split(':');
+  return parts.length == 2 &&
+      isUuid(parts[0]) &&
+      (RegExp(r'^\d{4}$').hasMatch(parts[1]) || isMonth(parts[1])) &&
+      !parts[1].startsWith('0000');
+}
+
 bool isEntityId(EntityKind kind, String id) {
   if (kind == EntityKind.settings) return id == 'settings';
+  if (kind == EntityKind.monthGoal) return isMonth(id);
+  if (kind == EntityKind.subBudget) return isSubBudgetId(id);
   if (kind != EntityKind.monthBudget) return isUuid(id);
   final parts = id.split(':');
   return parts.length == 2 && isUuid(parts[0]) && isMonth(parts[1]);
 }
 
 // Values describe field rules; optional fields alone may be cleared with null.
+/// RN timeline horizons, in display order (budget-service getTimeline).
+const plannedTimeframes = [
+  'immediate',
+  '1_month',
+  '3_months',
+  '6_months',
+  '1_year',
+  '2_years',
+  '5_years',
+  '10_years',
+];
+
 const _schemas = <EntityKind, Map<String, String>>{
   EntityKind.account: {
     'name': 'name',
@@ -107,11 +155,38 @@ const _schemas = <EntityKind, Map<String, String>>{
     'currency': 'currency',
     'monthStartDay': 'startDay',
   },
+  EntityKind.monthGoal: {'plannedBudget': 'nonNegative'},
+  EntityKind.subBudget: {
+    'limitType': 'limitType',
+    'amount': 'nonNegative',
+    'percentBps': 'bps',
+  },
+  EntityKind.plannedItem: {
+    'title': 'itemTitle',
+    'description': 'wishNotes',
+    'categoryId': 'uuid',
+    'timeframe': 'timeframe',
+    'priority': 'priority',
+    'status': 'itemStatus',
+    'estimatedMin': 'nonNegative',
+    'estimatedMax': 'nonNegative',
+    'actualCost': 'nonNegative',
+    'targetDate': 'date',
+  },
 };
 const _optional = <EntityKind, Set<String>>{
   EntityKind.transaction: {'toAccountId', 'categoryId', 'payee', 'note'},
   EntityKind.wish: {'notes', 'estimate', 'targetDate'},
   EntityKind.wishEntry: {'body', 'url', 'linkTitle', 'price', 'parentId'},
+  EntityKind.subBudget: {'amount', 'percentBps'},
+  EntityKind.plannedItem: {
+    'description',
+    'categoryId',
+    'estimatedMin',
+    'estimatedMax',
+    'actualCost',
+    'targetDate',
+  },
 };
 
 /// Complete entities enforce cross-field rules; patches validate only supplied fields.
@@ -178,6 +253,19 @@ List<ValidationError> validateEntityData(
       'transactionKind' => ['expense', 'income', 'transfer'].contains(value),
       'currency' => Money.exponents.containsKey(value),
       'startDay' => value == 1,
+      'itemTitle' =>
+        value is String && value.trim().isNotEmpty && value.length <= 200,
+      'limitType' => ['amount', 'percent'].contains(value),
+      'bps' => value is int && value >= 0 && value <= 10000,
+      'timeframe' => plannedTimeframes.contains(value),
+      'priority' => ['critical', 'high', 'medium', 'low'].contains(value),
+      'itemStatus' => [
+        'planned',
+        'in_progress',
+        'completed',
+        'deferred',
+        'cancelled',
+      ].contains(value),
       _ => false,
     };
     if (!valid) error('invalid_value', field);
@@ -210,6 +298,16 @@ List<ValidationError> validateEntityData(
         }
       } else if (isLink && data['url'] == null) {
         error('required', 'url');
+      }
+    }
+    if (kind == EntityKind.subBudget) {
+      // Exactly one limit matching limitType (RN budget-service upsertSubBudget).
+      final isAmount = data['limitType'] == 'amount';
+      if (data['limitType'] == 'percent' || isAmount) {
+        final used = isAmount ? 'amount' : 'percentBps';
+        final other = isAmount ? 'percentBps' : 'amount';
+        if (data[used] == null) error('required', used);
+        if (data[other] != null) error('not_allowed', other);
       }
     }
   }

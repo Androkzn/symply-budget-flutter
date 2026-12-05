@@ -84,6 +84,47 @@ class BudgetController extends ChangeNotifier {
     await _commit(candidate, clock);
   }
 
+  /// Applies several upserts/deletes as one validated, durably saved write, so
+  /// a multi-record change (e.g. "apply to the rest of the year") is all or
+  /// nothing. Each record still gets its own operation and HLC stamp.
+  Future<void> editMany(
+    Iterable<
+      ({
+        EntityKind entity,
+        String id,
+        Map<String, Object?>? fields,
+        bool delete,
+      })
+    >
+    edits,
+  ) async {
+    if (_saving) throw StateError('An edit is already being saved');
+    final previous = _requireState();
+    var clock = _clock;
+    final ops = <BudgetOp>[];
+    for (final e in edits) {
+      clock = clock.send(_now().millisecondsSinceEpoch);
+      ops.add(
+        BudgetOp(
+          opId: _nextId(),
+          hlc: clock.stamp,
+          deviceId: deviceId,
+          memberId: memberId,
+          entity: e.entity,
+          entityId: e.id,
+          action: e.delete ? OpAction.delete : OpAction.upsert,
+          fields: e.delete ? null : e.fields,
+        ),
+      );
+    }
+    if (ops.isEmpty) return;
+    final candidate = BudgetState.fold(ops, base: previous);
+    if (candidate.view.invalid.isNotEmpty) {
+      throw DomainException(candidate.view.invalid.expand((e) => e.errors));
+    }
+    await _commit(candidate, clock);
+  }
+
   /// Merges authenticated operations supplied by the sync boundary. This method
   /// does not establish their author or signature authenticity.
   ///
