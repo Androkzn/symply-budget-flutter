@@ -263,3 +263,13 @@ Governing requirements: SB-HH-1 (create, switch), SB-HH-2 (invite by code with e
 Not built, as proposals: verification digits or fingerprint, QR display (no package yet), invite deep link, active-invite list, leave/remove member (open decision), household names (not in the contract), sync status UI. AC-HH-01 stays Open until a two-device native journey runs.
 
 Native gate attempt `relay-sync-1205a` (outbox-relay, ngrok HTTPS): build and codesign passed, then the wireless install failed with connection reset because the phone was locked. The attempt is void and its run ID retired.
+
+### Native outbox-relay gate rerun · 2026-12-05
+
+Run `relay-sync-1205b` on the physical iPhone 13 over Wi-Fi: signed profile build from main `5e831d3` against the isolated Spring stand through an ngrok HTTPS tunnel.
+
+**PASS: PID 7015, 8/8 checks, `assertions-complete`, first attempt after unlocking the phone.** The eight checks: normal scope retained, two real native sessions, approved envelope delivery, initial ledger delivered by the engine, concurrent edits converged, reopened queue and ledger retained, synthetic sessions revoked, normal pointer and budget unchanged.
+
+The earlier attempt `relay-sync-1205a` was void: the wireless install was reset while the phone was locked. Afterwards the normal app built from `5e831d3` was installed and launched (PID 7041) with data preserved.
+
+Limits: this is still two logical clients on one phone with the network on. It is not a two-device, airplane-mode or normal-UI journey. Evidence is in the private journal under `.sdd/evidence/flutter-native-relay-sync-1205b/`.
