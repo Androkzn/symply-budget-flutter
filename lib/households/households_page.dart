@@ -235,6 +235,13 @@ class _HouseholdsPageState extends State<HouseholdsPage> {
     });
     try {
       final status = await _service.joinStatus();
+      if (status == JoinStatus.approved && !mounted) {
+        // The vault already switched to the household ledger. Rebuild the
+        // in-memory budget even though this page is gone, or its stale
+        // controller could overwrite the household ledger on the next save.
+        await widget.onLedgerChanged();
+        return;
+      }
       if (!mounted) return;
       switch (status) {
         case JoinStatus.approved:

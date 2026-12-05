@@ -76,9 +76,12 @@ class FakeService extends Fake implements HouseholdService {
         : null;
   }
 
+  Completer<JoinStatus>? joinGate;
+
   @override
   Future<JoinStatus> joinStatus() async {
     calls.add('joinStatus');
+    if (joinGate != null) return joinGate!.future;
     return joinResult;
   }
 
@@ -409,6 +412,51 @@ void main() {
       expect(hub.reloads, 1);
       expect(find.text('You joined the household'), findsOneWidget);
     });
+
+    testWidgets(
+      'approval landing after the hub closed still rebuilds the budget',
+      (tester) async {
+        final gate = Completer<JoinStatus>();
+        final service = FakeService()
+          ..local = state(join: PendingJoin(hid, uuid(40)))
+          ..joinGate = gate;
+        final hub = Hub(service);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => HouseholdsPage(
+                        service: service,
+                        onLedgerChanged: () async => hub.reloads++,
+                        share: (text, _) async {},
+                        membersBuilder: (_) => const SizedBox(),
+                      ),
+                    ),
+                  ),
+                  child: const Text('Open households'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open households'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(service.calls, contains('joinStatus'));
+        Navigator.of(tester.element(find.byType(HouseholdsPage))).pop();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(HouseholdsPage), findsNothing);
+        gate.complete(JoinStatus.approved);
+        await tester.pump();
+        await tester.pump();
+        expect(hub.reloads, 1);
+      },
+    );
 
     testWidgets('owner sees join requests and approves one', (tester) async {
       final service = FakeService()
