@@ -29,7 +29,10 @@ import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:symply_budget_flutter/auth/auth_transport.dart' show AuthUser;
+import 'package:symply_budget_flutter/auth/registration.dart';
 import 'package:symply_budget_flutter/auth/session_store.dart';
+import 'package:symply_budget_flutter/backup/recovery_phrase.dart';
 import 'package:symply_budget_flutter/auth/spring_auth_api.dart';
 import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
 import 'package:symply_budget_flutter/domain/budget.dart';
@@ -37,6 +40,7 @@ import 'package:symply_budget_flutter/domain/budget_controller.dart';
 import 'package:symply_budget_flutter/households/household_service.dart';
 import 'package:symply_budget_flutter/households/households_page.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
+import 'package:symply_budget_flutter/sync/crypto.dart' show exportHdkRaw;
 import 'package:symply_budget_flutter/sync/durable_inbox.dart';
 import 'package:symply_budget_flutter/sync/durable_outbox.dart';
 
@@ -53,12 +57,30 @@ final _email = 'two-device-$_role-$_runId@example.test';
 final _password = 'Gate-Only88!$_runId-7nLpQ'; // Synthetic only.
 final _displayName = _owner ? 'Budget-A owner $_runId' : 'Budget-B $_runId';
 
-const _accountName = 'Shared cash';
-const _categoryName = 'Groceries';
-const _preInvitePayee = 'Pre-invite market';
-String get _offlinePayee => _owner ? 'Owner offline cafe' : 'Invitee bakery';
+// AC-ZK-01: scripts/e2e/zk_scan.py passes synthetic canary values under the
+// input key "canary" (every phase); without it the AC-HH-01/AC-SYNC-01 values
+// below are used unchanged.
+Map<String, dynamic> get _canary =>
+    (_input['canary'] as Map<String, dynamic>?) ?? const {};
+bool get _zk => _canary.isNotEmpty;
+String _c(String key, String fallback) => (_canary[key] as String?) ?? fallback;
+String get _accountName => _c('accountName', 'Shared cash');
+String get _categoryName => _c('categoryName', 'Groceries');
+String get _preInvitePayee => _c('payee', 'Pre-invite market');
+String get _openingAmount => _c('openingAmount', '500.00');
+String get _expenseAmount => _c('expenseAmount', '12.34');
+int get _openingMinor => Money.parse(_openingAmount, 'CAD').minor;
+int get _expenseMinor => Money.parse(_expenseAmount, 'CAD').minor;
+String get _ownerBudgetName => _c('budgetName', 'Household budget $_runId');
+String get _inviteeBudgetName =>
+    _c('inviteeBudgetName', 'Invitee personal $_runId');
+String get _offlinePayee => _owner
+    ? _c('offlinePayeeOwner', 'Owner offline cafe')
+    : _c('offlinePayeeInvitee', 'Invitee bakery');
 String get _offlineAmount => _owner ? '7.25' : '4.50';
-String get _editPayee => _owner ? 'Edited on Budget-A' : 'Edited on Budget-B';
+String get _editPayee => _owner
+    ? _c('editPayeeOwner', 'Edited on Budget-A')
+    : _c('editPayeeInvitee', 'Edited on Budget-B');
 
 String _stage = 'configuration';
 final _checks = <String, bool>{};
@@ -130,27 +152,35 @@ void main() {
 
 Future<void> _ownerSetup(WidgetTester tester) async {
   await _registerAndSignIn(tester);
-  await _createBudget(tester, 'Household budget $_runId');
+  await _createBudget(tester, _ownerBudgetName);
   _reach('pre-invite-history');
   await _tapLabel(tester, 'Add account');
   await _enterKey(tester, 'name', _accountName);
-  await _enterKey(tester, 'amount', '500.00');
+  await _enterKey(tester, 'amount', _openingAmount);
   await _save(tester);
   await _tapLabel(tester, 'Add category');
   await _enterKey(tester, 'name', _categoryName);
   await _save(tester);
   await _tab(tester, 'Spending');
   await _tapLabel(tester, 'Add transaction');
-  await _enterKey(tester, 'amount', '12.34');
+  await _enterKey(tester, 'amount', _expenseAmount);
   await _enterKey(tester, 'payee', _preInvitePayee);
+  if (_canary['note'] case final String note) {
+    await _enterKey(tester, 'note', note);
+  }
   await _save(tester);
+  if (_zk) await _addWish(tester);
   final view = _budget(tester).view;
   _require(
     'preInviteHistory',
     view.accounts.length == 1 &&
         view.categories.length == 1 &&
-        view.transactions.length == 1,
+        view.transactions.length == 1 &&
+        view.of(EntityKind.wish).length == (_zk ? 1 : 0),
   );
+  if (_canary['note'] case final String note) {
+    _require('noteStored', view.transactions.single.fields['note'] == note);
+  }
   _out['contestedId'] = view.transactions.single.id;
   _out['contestedPayee'] = _preInvitePayee;
 
@@ -174,6 +204,10 @@ Future<void> _ownerSetup(WidgetTester tester) async {
 
   _reach('history-uploaded');
   await _drained(tester, local.activeHouseholdId!);
+  if (_zk) {
+    await _backUpWithPhrase(tester);
+    await _recordKeyMaterial(local.activeHouseholdId!);
+  }
 
   _reach('create-invite');
   await _openHouseholds(tester);
@@ -193,7 +227,7 @@ Future<void> _ownerSetup(WidgetTester tester) async {
 
 Future<void> _inviteeJoin(WidgetTester tester) async {
   await _registerAndSignIn(tester);
-  await _createBudget(tester, 'Invitee personal $_runId');
+  await _createBudget(tester, _inviteeBudgetName);
   _out['displayName'] = _displayName;
   _reach('join-with-code');
   await _openHouseholds(tester);
@@ -293,7 +327,11 @@ Future<void> _inviteeComplete(WidgetTester tester) async {
     find.textContaining(_preInvitePayee).evaluate().isNotEmpty,
   );
   await _tab(tester, 'Dashboard');
-  _require('spentTotalShown', _text(tester, 'total-Spent') == 'CAD 12.34');
+  _require(
+    'spentTotalShown',
+    _text(tester, 'total-Spent') ==
+        Money(_expenseMinor, currency: 'CAD').toString(),
+  );
 }
 
 Future<void> _offlineEdit(WidgetTester tester) async {
@@ -418,7 +456,7 @@ Future<void> _syncTwo(WidgetTester tester) async {
   final spent = winnerAmount + 725 + 450;
   final totals = _out['totals'] as Map<String, Object?>;
   _require('exactSpent', totals['spentMinor'] == spent);
-  _require('exactBalance', totals['balanceMinor'] == 50000 - spent);
+  _require('exactBalance', totals['balanceMinor'] == _openingMinor - spent);
   _require('threeTransactions', budget.view.transactions.length == 3);
   await _tab(tester, 'Dashboard');
   _require(
@@ -432,6 +470,7 @@ Future<void> _syncTwo(WidgetTester tester) async {
       _out['projectionSha256'] == _input['peerProjectionSha256'],
     );
   }
+  if (_zk) await _recordKeyMaterial(householdId);
 }
 
 Future<void> _signOut(WidgetTester tester) async {
@@ -470,11 +509,24 @@ Future<void> _registerAndSignIn(WidgetTester tester) async {
   final api = SpringAuthApi(baseUri: Uri.parse(_endpoint), client: _http);
   final store = SecureSessionStore(apiBaseUri: api.baseUri);
   _require('freshDevice', await store.read() == null);
-  final user = await api.register(
-    email: _email,
-    password: _password,
-    displayName: _displayName,
-  );
+  // The shared isolated stand throttles registration per address (429) when
+  // other host-side gates register at the same time; back off and retry.
+  AuthUser? user;
+  for (var attempt = 1; user == null; attempt++) {
+    try {
+      user = await api.register(
+        email: _email,
+        password: _password,
+        displayName: _displayName,
+      );
+    } on RegistrationFailure catch (failure) {
+      if (failure.kind != RegistrationFailureKind.throttled || attempt >= 12) {
+        rethrow;
+      }
+      _notes['registerThrottled'] = attempt;
+      await Future<void>.delayed(const Duration(seconds: 10));
+    }
+  }
   _out['userId'] = user.id;
   _checks['registered'] = true;
   _reach('sign-in');
@@ -496,6 +548,66 @@ Future<void> _createBudget(WidgetTester tester, String name) async {
   await _waitFor(tester, find.byType(BudgetHome));
   _out['deviceId'] = _budget(tester).deviceId;
   _checks['budgetCreated'] = true;
+}
+
+/// AC-ZK-01: one wish with a canary title, notes and estimate, through the
+/// normal Wishes tab and form.
+Future<void> _addWish(WidgetTester tester) async {
+  _reach('zk-add-wish');
+  await _tab(tester, 'Wishes');
+  await _tap(tester, find.widgetWithText(FloatingActionButton, 'New wish'));
+  await _enterKey(tester, 'title', _canary['wishTitle'] as String);
+  await _enterKey(tester, 'notes', _canary['wishNotes'] as String);
+  await _enterKey(tester, 'estimate', _canary['wishEstimate'] as String);
+  await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
+  await _waitUntil(
+    tester,
+    () =>
+        find.byKey(const ValueKey('field-title')).evaluate().isEmpty &&
+        !_budget(tester).saving,
+  );
+  await _tab(tester, 'Dashboard');
+}
+
+/// AC-ZK-01: a real local backup from the app bar, recording the recovery
+/// phrase the sheet shows (synthetic account) so the scan can look for it.
+Future<void> _backUpWithPhrase(WidgetTester tester) async {
+  _reach('zk-backup');
+  await _tap(tester, find.byTooltip('Backup & restore'));
+  await _waitFor(tester, find.byKey(const ValueKey('backup-page')));
+  await _waitUntil(
+    tester,
+    () => find.byType(CircularProgressIndicator).evaluate().isEmpty,
+  );
+  await _tapKey(tester, 'backup-now');
+  await _waitFor(tester, find.text('Your recovery phrase'));
+  final words = <String>[];
+  for (var i = 1; i <= 12; i++) {
+    final chip = tester.widget<Chip>(
+      find.byKey(ValueKey('recovery-phrase-word-$i')),
+    );
+    final label = (chip.label as Text).data!;
+    _require('phraseWord-$i', label.startsWith('$i. '));
+    words.add(label.substring('$i. '.length));
+  }
+  final phrase = words.join(' ');
+  _require('phraseValid', await RecoveryPhrase.isValid(phrase));
+  await _tapKey(tester, 'recovery-phrase-confirm');
+  await _tapKey(tester, 'recovery-phrase-done');
+  await _waitFor(tester, find.textContaining('Backed up '));
+  _out['recoveryPhrase'] = phrase; // Synthetic; searched for by the scan.
+  await _back(tester);
+}
+
+/// AC-ZK-01: raw household data keys from this device's keyring (synthetic
+/// household on the isolated stand) so the host can search for their bytes.
+Future<void> _recordKeyMaterial(String householdId) async {
+  final ring = await _outbox(householdId).keyring();
+  _require('keyringPresent', ring.isNotEmpty);
+  _out['householdKeys'] = {
+    for (final entry in ring.entries)
+      '${entry.key}': base64Encode(await exportHdkRaw(entry.value)),
+  };
 }
 
 Future<void> _coldStart(WidgetTester tester, {bool capture = true}) async {
