@@ -137,18 +137,14 @@ class BackupJourney(obj.BudgetJourney):
         return proc.stdout
 
     def push_file(self, name: str, data: bytes) -> None:
-        argv = td.adb(
-            self.serial,
-            "exec-in",
-            "run-as",
-            td.PACKAGE,
-            "sh",
-            "-c",
-            # adb joins argv with spaces for the device shell: quote the script.
-            shlex.quote(f"cat > {BACKUP_DIR}/{name}"),
-        )
-        proc = subprocess.run(argv, input=data, capture_output=True)
-        self.log(f"push-{name}", argv, proc.returncode, proc.stdout.decode(errors="replace") + proc.stderr.decode(errors="replace"))
+        # `adb exec-in` does not pass a quoted script through run-as reliably;
+        # send the bytes as base64 inside one device-shell command instead.
+        encoded = base64.b64encode(data).decode()
+        script = shlex.quote(f"echo {encoded} | base64 -d > {BACKUP_DIR}/{name}")
+        argv = td.adb(self.serial, "shell", f"run-as {td.PACKAGE} sh -c {script}")
+        proc = subprocess.run(argv, capture_output=True)
+        shown = [part.replace(encoded, f"<base64 of {name}>") for part in argv]
+        self.log(f"push-{name}", shown, proc.returncode, proc.stdout.decode(errors="replace") + proc.stderr.decode(errors="replace"))
         if proc.returncode != 0:
             raise td.JourneyError(f"Could not push {name}.")
 
