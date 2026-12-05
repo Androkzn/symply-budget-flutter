@@ -540,14 +540,30 @@ Future<void> _enterLabel(WidgetTester tester, String label, String value) =>
 Future<void> _enterKey(WidgetTester tester, String key, String value) =>
     _enter(tester, find.byKey(ValueKey('field-$key')), value);
 
-/// Lazily built list rows: scroll the visible vertical list until [finder]
-/// exists, then bring it on screen.
+/// Lazily built list rows: scroll the vertical list the user sees until
+/// [finder] exists, then bring it on screen.
+///
+/// The list must be on the top route: a route pushed over BudgetHome (e.g.
+/// Planning tools) leaves the home list in the tree underneath, and dragging
+/// that obscured list never builds the target row. Of the hit-testable
+/// vertical scrollables, the tallest is the page list (not a multi-line field).
 Future<void> _reveal(WidgetTester tester, Finder finder) async {
-  final list = find.byWidgetPredicate(
-    (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-  );
-  if (finder.evaluate().isEmpty && list.evaluate().isNotEmpty) {
-    await tester.scrollUntilVisible(finder, 120, scrollable: list.first);
+  if (finder.evaluate().isEmpty) {
+    await _settle(tester, const Duration(milliseconds: 400));
+  }
+  if (finder.evaluate().isEmpty) {
+    final lists = find
+        .byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        )
+        .hitTestable()
+        .evaluate()
+        .toList();
+    if (lists.isNotEmpty) {
+      lists.sort((a, b) => b.size!.height.compareTo(a.size!.height));
+      final list = find.byElementPredicate((e) => e == lists.first);
+      await tester.scrollUntilVisible(finder, 120, scrollable: list);
+    }
   }
   await _waitFor(tester, finder);
   await tester.ensureVisible(finder);

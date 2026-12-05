@@ -16,9 +16,8 @@
 //   restart  offline cold start: the same screens show the same figures and
 //            the ledger fingerprint digest is unchanged.
 //
-// The SavingsPage is pushed over BudgetHome by the test; placing it in the
-// app's navigation is the integrator's step (the page takes only the
-// controller).
+// The SavingsPage is reached through BudgetHome's "Savings" navigation
+// destination, the app's real entry point.
 //
 // The result is written to files/symply-e2e/<run>-<phase>.json in the app
 // sandbox (RUNNING while in flight, then PASS or FAIL) for the host to pull.
@@ -401,9 +400,16 @@ Future<Map<String, Object?>> _collect(
   );
 
   await _tap(tester, find.byTooltip('History'));
-  await _waitFor(
+  await _waitFor(tester, find.byType(SavingsHistoryPage));
+  // The history ListView builds lazily: the totals sit below twelve month
+  // rows, off screen on a phone, so scroll them into the tree first.
+  await _scrollTo(
     tester,
-    find.byKey(const ValueKey('savings-history-total-net')),
+    'savings-history-total-net',
+    scrollable: find.descendant(
+      of: find.byType(SavingsHistoryPage),
+      matching: find.byType(Scrollable),
+    ),
   );
   ui['savings-history-total-net'] = _textOf(
     tester,
@@ -445,10 +451,18 @@ List<String> _ids(BudgetController budget) =>
 
 Future<void> _openSavings(WidgetTester tester, BudgetController budget) async {
   _reach('open-savings');
-  unawaited(
-    Navigator.of(tester.element(find.byType(BudgetHome))).push(
-      MaterialPageRoute<void>(builder: (_) => SavingsPage(controller: budget)),
+  // The real entry point: BudgetHome's "Savings" navigation destination.
+  await _tap(
+    tester,
+    find.descendant(
+      of: find.byType(NavigationBar),
+      matching: find.text('Savings'),
     ),
+  );
+  _require(
+    'savingsPageOnController',
+    tester.widget<SavingsPage>(find.byType(SavingsPage)).controller ==
+        budget,
   );
   await _waitFor(tester, find.byKey(const ValueKey('savings-period-label')));
 }
@@ -456,16 +470,22 @@ Future<void> _openSavings(WidgetTester tester, BudgetController budget) async {
 String _textOf(WidgetTester tester, String key) =>
     tester.widget<Text>(find.byKey(ValueKey(key))).data ?? '';
 
-Future<void> _scrollTo(WidgetTester tester, String key) async {
+Future<void> _scrollTo(
+  WidgetTester tester,
+  String key, {
+  Finder? scrollable,
+}) async {
   final target = find.byKey(ValueKey(key), skipOffstage: false);
   if (target.evaluate().isNotEmpty) return;
   await tester.scrollUntilVisible(
     find.byKey(ValueKey(key)),
     200,
-    scrollable: find.descendant(
-      of: find.byKey(const ValueKey('savings-list')),
-      matching: find.byType(Scrollable),
-    ),
+    scrollable: (scrollable ??
+            find.descendant(
+              of: find.byKey(const ValueKey('savings-list')),
+              matching: find.byType(Scrollable),
+            ))
+        .first,
   );
 }
 
