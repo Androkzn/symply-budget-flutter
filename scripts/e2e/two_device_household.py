@@ -70,6 +70,8 @@ EVIDENCE_ROOT = (
 )
 BACKEND_PORT = int(os.environ.get("E2E_BACKEND_PORT", "18080"))
 ENDPOINT = f"http://127.0.0.1:{BACKEND_PORT}/v1"
+# Host side of `adb reverse`; zk_scan.py points it at a recording relay.
+HOST_PORT = BACKEND_PORT
 
 
 class JourneyError(RuntimeError):
@@ -381,7 +383,7 @@ def set_online(rec: Recorder, serial: str, online: bool) -> dict:
         rec.run(adb(serial, "shell", "cmd", "connectivity", "airplane-mode", "disable"), label=f"{serial}-airplane-off")
         rec.run(adb(serial, "shell", "svc", "wifi", "enable"), label=f"{serial}-wifi-on")
         rec.run(adb(serial, "shell", "svc", "data", "enable"), label=f"{serial}-data-on")
-        rec.run(adb(serial, "reverse", f"tcp:{BACKEND_PORT}", f"tcp:{BACKEND_PORT}"), label=f"{serial}-reverse-add")
+        rec.run(adb(serial, "reverse", f"tcp:{BACKEND_PORT}", f"tcp:{HOST_PORT}"), label=f"{serial}-reverse-add")
     else:
         rec.run(adb(serial, "reverse", "--remove", f"tcp:{BACKEND_PORT}"), label=f"{serial}-reverse-remove", check=False)
         rec.run(adb(serial, "shell", "svc", "wifi", "disable"), label=f"{serial}-wifi-off")
@@ -422,6 +424,8 @@ class Journey:
         self.rec = rec
         self.serial: dict[str, str] = {}
         self.results: dict[str, dict] = {}
+        # Merged into every phase input (zk_scan.py: {"canary": {...}}).
+        self.extra_inputs: dict = {}
         self.summary: dict = {
             "runId": run_id,
             "acceptance": ["AC-HH-01", "AC-SYNC-01"],
@@ -439,7 +443,7 @@ class Journey:
 
     def phase(self, step: int, role: str, phase: str, inputs: dict | None = None) -> dict:
         serial = self.serial[role]
-        inputs = inputs or {}
+        inputs = {**self.extra_inputs, **(inputs or {})}
         encoded = base64.urlsafe_b64encode(
             json.dumps(inputs, sort_keys=True).encode()
         ).decode()
