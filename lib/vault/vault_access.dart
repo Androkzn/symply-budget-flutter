@@ -169,6 +169,23 @@ class VaultAccessController extends ChangeNotifier {
     phase = VaultAccessPhase.unlocked;
   }
 
+  /// The open vault while unlocked, for composing household/sync services.
+  EncryptedVault? get vault =>
+      phase == VaultAccessPhase.unlocked ? _vault : null;
+
+  /// Rebuild the budget from the durable vault after the active ledger was
+  /// replaced (household switch, completed join, provisioning). The previous
+  /// controller is locked first so it can never persist its stale ledger
+  /// over the new one, then disposed by [_activate].
+  Future<void> reloadBudget() async {
+    if (phase != VaultAccessPhase.unlocked) return;
+    budget?.lock();
+    await _perform(() async {
+      if (phase != VaultAccessPhase.unlocked) return;
+      await _activate(await _vault!.readDevice());
+    });
+  }
+
   Future<void> lock() async {
     _lockOnReady = true;
     if (phase != VaultAccessPhase.unlocked) return;

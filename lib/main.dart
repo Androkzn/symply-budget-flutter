@@ -8,6 +8,8 @@ import 'auth/auth_page.dart';
 import 'auth/onboarding_page.dart';
 import 'budget_ui/budget_home.dart';
 import 'households/household_directory_page.dart';
+import 'households/household_runtime.dart';
+import 'households/households_page.dart';
 import 'vault/vault_access.dart';
 import 'vault/vault_page.dart';
 
@@ -32,16 +34,29 @@ class _RunApp extends StatefulWidget {
 }
 
 class _RunAppState extends State<_RunApp> {
+  /// Household services and relay sync scheduling; absent without a backend.
+  late final HouseholdRuntime? _households =
+      widget.runtime.backend == null || widget.runtime.relay == null
+      ? null
+      : HouseholdRuntime(
+          auth: widget.runtime.controller,
+          access: widget.localAccess,
+          backend: widget.runtime.backend!,
+          relay: widget.runtime.relay!,
+        );
+
   @override
   Widget build(BuildContext context) => SymplyBudgetApp(
     controller: widget.runtime.controller,
     localAccess: widget.localAccess,
     backend: widget.runtime.backend,
     relay: widget.runtime.relay,
+    households: _households,
   );
 
   @override
   void dispose() {
+    _households?.dispose();
     widget.localAccess.dispose();
     widget.runtime.dispose();
     super.dispose();
@@ -54,6 +69,7 @@ class SymplyBudgetApp extends StatelessWidget {
     this.localAccess,
     this.backend,
     this.relay,
+    this.households,
     super.key,
   });
 
@@ -61,6 +77,7 @@ class SymplyBudgetApp extends StatelessWidget {
   final VaultAccessController? localAccess;
   final Uri? backend;
   final AuthenticatedRelay? relay;
+  final HouseholdRuntime? households;
 
   @override
   Widget build(BuildContext context) {
@@ -93,16 +110,7 @@ class SymplyBudgetApp extends StatelessWidget {
         controller: localAccess!.budget!,
         exportScope: localAccess!.account!.scope,
         onLock: () => unawaited(localAccess!.signInForRecovery()),
-        householdsBuilder: relay == null
-            ? null
-            : (_) => HouseholdDirectoryPage(
-                controller: localAccess!.budget!,
-                relay: relay!.forIdentity(
-                  userId: localAccess!.account!.userId,
-                  deviceId: localAccess!.budget!.deviceId,
-                ),
-                onSignOut: () => unawaited(localAccess!.signInForRecovery()),
-              ),
+        householdsBuilder: relay == null ? null : _householdsPage,
       ),
       VaultAccessPhase.setup ||
       VaultAccessPhase.locked ||
@@ -116,6 +124,25 @@ class SymplyBudgetApp extends StatelessWidget {
       ),
     },
   );
+
+  Widget _householdsPage(BuildContext context) {
+    Widget directory(BuildContext _) => HouseholdDirectoryPage(
+      controller: localAccess!.budget!,
+      relay: relay!.forIdentity(
+        userId: localAccess!.account!.userId,
+        deviceId: localAccess!.budget!.deviceId,
+      ),
+      onSignOut: () => unawaited(localAccess!.signInForRecovery()),
+    );
+    final service = households?.service();
+    if (service == null) return directory(context);
+    return HouseholdsPage(
+      service: service,
+      onLedgerChanged: households!.ledgerChanged,
+      membersBuilder: directory,
+      onSignOut: () => unawaited(localAccess!.signInForRecovery()),
+    );
+  }
 
   void _openVault() {
     final userId = controller.user?.id;
