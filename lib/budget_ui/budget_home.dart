@@ -11,6 +11,7 @@ import '../domain/validation.dart';
 import 'mortgage_page.dart';
 import '../export/export_page.dart';
 import '../planning/planning_page.dart';
+import '../savings/savings_page.dart';
 import '../wishes/wishes_page.dart';
 
 part 'budget_forms.dart';
@@ -118,6 +119,12 @@ class _BudgetHomeState extends State<BudgetHome> {
           if (_tab == 3) {
             return Scaffold(
               body: WishesPage(controller: widget.controller),
+              bottomNavigationBar: _navigation(),
+            );
+          }
+          if (_tab == 4) {
+            return Scaffold(
+              body: SavingsPage(controller: widget.controller),
               bottomNavigationBar: _navigation(),
             );
           }
@@ -301,6 +308,10 @@ class _BudgetHomeState extends State<BudgetHome> {
       NavigationDestination(
         icon: Icon(Icons.auto_awesome_outlined),
         label: 'Wishes',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.savings_outlined),
+        label: 'Savings',
       ),
     ],
   );

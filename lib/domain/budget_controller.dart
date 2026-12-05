@@ -46,6 +46,9 @@ class BudgetController extends ChangeNotifier {
       _state ?? (throw StateError('Budget is locked'));
 
   String get currentMonth => _now().toIso8601String().substring(0, 7);
+
+  /// `YYYY-MM-DD` from the injected clock, for feature extensions.
+  String get today => _now().toIso8601String().substring(0, 10);
   MonthSummary summary(String month) => monthSummary(view, month);
 
   Map<String, Object?> _snapshot(BudgetState state) => {

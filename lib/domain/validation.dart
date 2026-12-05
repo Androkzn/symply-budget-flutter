@@ -14,6 +14,53 @@ enum EntityKind {
   monthGoal,
   subBudget,
   plannedItem,
+  // Savings (SB-SAVE-1), appended for the same reason.
+  savingsIncome,
+  savingsSpending,
+  savingsGoal,
+  savingsRecurring,
+  savingsIncomeTemplate,
+  savingsTarget,
+}
+
+/// Savings income source types: RN e112797 `src/api/savings.ts:30-51` and
+/// `src/screens/budget/savings/incomeSourceMeta.ts:21-45`. Regular first.
+const savingsRegularIncomeSources = [
+  'payroll',
+  'rental',
+  'rrsp_matching',
+  'insurance',
+  'other',
+];
+const savingsIrregularIncomeSources = [
+  'marketplace_sale',
+  'gift',
+  'refund',
+  'bonus',
+  'freelance',
+  'tax_refund',
+];
+
+/// Built-in source, or `custom:<Name>` with a 1..40 character trimmed name
+/// (incomeSourceMeta.ts:119-137).
+bool isSavingsIncomeSource(Object? value) {
+  if (value is! String) return false;
+  if (savingsRegularIncomeSources.contains(value) ||
+      savingsIrregularIncomeSources.contains(value)) {
+    return true;
+  }
+  if (!value.startsWith('custom:')) return false;
+  final name = value.substring(7);
+  return name.isNotEmpty && name.length <= 40 && name == name.trim();
+}
+
+bool _isMonthList(Object? value) {
+  if (value is! List) return false;
+  final seen = <int>{};
+  for (final m in value) {
+    if (m is! int || m < 1 || m > 12 || !seen.add(m)) return false;
+  }
+  return true;
 }
 
 class ValidationError {
@@ -150,6 +197,60 @@ const _schemas = <EntityKind, Map<String, String>>{
     'price': 'nonNegative',
     'parentId': 'uuid',
   },
+  EntityKind.savingsIncome: {
+    'sourceType': 'incomeSource',
+    'label': 'title',
+    'amount': 'positive',
+    'date': 'date',
+    'memberId': 'uuid',
+    'notes': 'note',
+    'templateId': 'uuid',
+    'excludeFromCashflow': 'bool',
+  },
+  EntityKind.savingsSpending: {
+    'label': 'title',
+    'amount': 'positive',
+    'date': 'date',
+    'categoryId': 'uuid',
+    'notes': 'note',
+    'recurringId': 'uuid',
+    'period': 'month',
+  },
+  EntityKind.savingsGoal: {
+    'type': 'goalType',
+    'name': 'title',
+    'target': 'positive',
+    'current': 'nonNegative',
+    'targetDate': 'date',
+    'monthsOfExpenses': 'monthsOfExpenses',
+    'monthlyAllocation': 'nonNegative',
+    'status': 'wishStatus',
+  },
+  EntityKind.savingsRecurring: {
+    'label': 'title',
+    'amount': 'positive',
+    'dayOfMonth': 'dayOfMonth',
+    'groupLabel': 'name',
+    'categoryId': 'uuid',
+    'isEssential': 'bool',
+    'active': 'bool',
+    'isAutomated': 'bool',
+    'scopeType': 'scopeType',
+    'scopeYear': 'year',
+    'activeMonths': 'monthList',
+    'nextYearMonths': 'monthList',
+    'source': 'recurringSource',
+  },
+  EntityKind.savingsIncomeTemplate: {
+    'sourceType': 'incomeSource',
+    'label': 'title',
+    'amount': 'positive',
+    'dayOfMonth': 'dayOfMonth',
+    'active': 'bool',
+    'excludeFromCashflow': 'bool',
+    'memberId': 'uuid',
+  },
+  EntityKind.savingsTarget: {'period': 'month', 'target': 'money'},
   EntityKind.settings: {
     'name': 'name',
     'currency': 'currency',
@@ -186,6 +287,31 @@ const _optional = <EntityKind, Set<String>>{
     'estimatedMax',
     'actualCost',
     'targetDate',
+  },
+  EntityKind.savingsIncome: {
+    'memberId',
+    'notes',
+    'templateId',
+    'excludeFromCashflow',
+  },
+  EntityKind.savingsSpending: {'categoryId', 'notes', 'recurringId', 'period'},
+  EntityKind.savingsGoal: {
+    'targetDate',
+    'monthsOfExpenses',
+    'monthlyAllocation',
+  },
+  EntityKind.savingsRecurring: {
+    'dayOfMonth',
+    'groupLabel',
+    'categoryId',
+    'scopeYear',
+    'activeMonths',
+    'nextYearMonths',
+  },
+  EntityKind.savingsIncomeTemplate: {
+    'dayOfMonth',
+    'excludeFromCashflow',
+    'memberId',
   },
 };
 
@@ -266,6 +392,15 @@ List<ValidationError> validateEntityData(
         'deferred',
         'cancelled',
       ].contains(value),
+      'incomeSource' => isSavingsIncomeSource(value),
+      'month' => isMonth(value),
+      'goalType' => ['emergency_fund', 'custom'].contains(value),
+      'monthsOfExpenses' => value is int && value >= 1 && value <= 60,
+      'dayOfMonth' => value is int && value >= 1 && value <= 31,
+      'scopeType' => ['all_year', 'custom_months'].contains(value),
+      'year' => value is int && value >= 1900 && value <= 9999,
+      'monthList' => _isMonthList(value),
+      'recurringSource' => ['manual', 'ai_import'].contains(value),
       _ => false,
     };
     if (!valid) error('invalid_value', field);
@@ -309,6 +444,29 @@ List<ValidationError> validateEntityData(
         if (data[used] == null) error('required', used);
         if (data[other] != null) error('not_allowed', other);
       }
+    }
+    // An applied recurring row names the month it was applied to (RN
+    // localSavingsApi.ts:869-879); a plain entry has neither.
+    if (kind == EntityKind.savingsSpending &&
+        (data['recurringId'] == null) != (data['period'] == null)) {
+      error('required', data['period'] == null ? 'period' : 'recurringId');
+    }
+    if (kind == EntityKind.savingsRecurring) {
+      // Autopay never carries a due day (localSavingsApi.ts:692, 743).
+      if (data['isAutomated'] == true && data['dayOfMonth'] != null) {
+        error('not_allowed', 'dayOfMonth');
+      }
+      // All-year scope has no year or month lists (localSavingsApi.ts:697-700).
+      if (data['scopeType'] == 'all_year') {
+        for (final f in ['scopeYear', 'activeMonths', 'nextYearMonths']) {
+          if (data[f] != null) error('not_allowed', f);
+        }
+      }
+    }
+    // Templates back predictable income only (incomeSourceMeta.ts:18-20).
+    if (kind == EntityKind.savingsIncomeTemplate &&
+        savingsIrregularIncomeSources.contains(data['sourceType'])) {
+      error('invalid_value', 'sourceType');
     }
   }
   return List.unmodifiable(errors);
