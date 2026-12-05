@@ -11,8 +11,8 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-HH-01 | Owner shares invite; second device joins after approval and receives full history. | two-device integration + journey | **Pass (Flutter)** 2026-12-05 `td12051107-aa1a`, see below |
 | AC-HH-02 | Adult cannot perform owner actions; cross-household access fails for every protected endpoint. | authorization matrix | Open |
 | AC-HH-03 | Revoked device stops receiving changes and cannot decrypt the next key epoch. | crypto + API integration | Open |
-| AC-BUD-01 | Create/edit/delete expense and income offline; all projections update from the same operation log. | domain + journey | Open |
-| AC-BUD-02 | A 100.00 transfer changes both balances and leaves spending/income unchanged. | domain + journey | Open |
+| AC-BUD-01 | Create/edit/delete expense and income offline; all projections update from the same operation log. | domain + journey | **Pass (Flutter)** 2026-12-05, see below |
+| AC-BUD-02 | A 100.00 transfer changes both balances and leaves spending/income unchanged. | domain + journey | **Pass (Flutter)** 2026-12-05, see below |
 | AC-BUD-03 | Randomized minor-unit arithmetic has no floating-point drift; division follows the specified rounding policy. | property test | **Pass (Flutter)** 2026-12-05, see below |
 | AC-BUD-04 | Returns, tags, claims, tax, discounts, dates, bulk actions, and filters cover boundary and invalid inputs. | unit + component | Open |
 | AC-PLAN-01 | Year setup, timeline, caps, and sub-budgets produce consistent totals across dashboard and planning views. | domain + journey | Open |
@@ -334,3 +334,30 @@ Governing requirement: SB-MORTGAGE-1. `test/mortgage/fixtures/reference_vectors.
 | trigger rate | `trigger-999`, `trigger-1000`, `trigger-1001` |
 
 Result at main `df9d48e`: `flutter test --no-pub test/mortgage/reference_vectors_test.dart` gave **134 pass**; `test/mortgage` as a whole gave 143 pass. The reference-engine limits recorded in the fixture's `gaps` (no automatic accelerated derivation, no dated variable schedule, final true-up behavior) are reproduced rather than "fixed", so the port matches the references.
+
+## AC-BUD-01 and AC-BUD-02 offline budget journey · 2026-12-05
+
+Governing requirements: SB-BUD-1/2/3 and SB-DASH-1.
+
+**Domain layer.** `test/domain/core_test.dart` covers the 100.00 transfer, edits and deletes from one log, and a seeded conservation check. `test/domain/money_property_test.dart` covers the arithmetic properties. Two new tests in `test/domain/budget_crud_journey_test.dart` replay the journey through `BudgetController`: after every step, dashboard totals, category progress, balances and the month summary equal a fresh fold of the persisted log; an income edit never changes spending.
+
+**Journey layer.** `integration_test/android_offline_budget_test.dart`, run by `scripts/e2e/offline_budget_journey.py` on emulator `Budget-B` (API 36), drives the normal UI. Sign-in and budget creation happen online, which SB-LOCK-1 requires ("after initial authentication"). Everything after that runs offline: airplane mode is on, the backend link is removed, and the app's own backend probe reports `connection-failed`.
+
+| Step | Spent | Income | Chequing | Savings |
+|---|---|---|---|---|
+| expense 25 + income 200 | 25.00 | 200.00 | 1175.00 | 0.00 |
+| edit expense → 40, income → 150 | 40.00 | 150.00 | 1110.00 | 0.00 |
+| delete income (confirmed) | 40.00 | 0.00 | 960.00 | 0.00 |
+| **100.00 transfer Chequing → Savings** | 40.00 (unchanged) | 0.00 (unchanged) | 860.00 (−100.00) | 100.00 (+100.00) |
+| force-stop + offline cold restart | 40.00 | 0.00 | 860.00 | 100.00 |
+
+- The UI and the fold of the persisted ledger agree at every step.
+- The op log holds 11 ops: 10 upserts and 1 delete, covering expense create/edit, income create/edit/delete and the transfer.
+- The ledger digest is identical across the restart.
+
+| Run | Revision | Result |
+|---|---|---|
+| `bj12051136-2d7a` | `c00b551`, clean tree | PASS |
+| `bj12051140-fe72` | `c00b551`, clean tree | PASS |
+
+The full host suite at `c00b551` gave 757 pass, 15 skipped. `c00b551` fast-forwarded main, so the evidence is from the integrated revision. Limits: the transfer was checked with income at 0.00 on the device (non-zero income is covered in the domain tests), and the runs used an emulator, not a physical device. Evidence is in the private journal under `.sdd/evidence/flutter-budget-journey-*/`.
