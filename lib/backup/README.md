@@ -209,3 +209,44 @@ Sanitized notes for the parent's delivery journal:
 Verified implementation fingerprint: `129ae88fd0bd72c8711c0c0e10b231a8c2ddd383873f3fdc2608ff749b4656a4` (SHA-256 over sorted
 relative path, NUL, bytes, NUL for the backup Dart, CJS and JSON files; report and
 license excluded).
+
+## Device backup/restore service, page and native journey (2026-12-05)
+
+Added on top of the codec (new files only; the codec above is unchanged):
+
+| File | Role | RN source (e112797) |
+|---|---|---|
+| `backup_service.dart` | `BackupService`: device phrase, `createBackup`, `preview`, `apply`, `ledgerDigests`; typed `BackupFailure` | `budgetBackup.ts`, `backupPhrase.ts` |
+| `backup_destinations.dart` | `BackupDestination` / `BackupLibrary`, `DeviceBackupFolder` (`<documents>/budget-backups`), `ShareBackupDestination`, file names | `backupDestinations.ts` |
+| `backup_page.dart` | `BackupPage`, `RecoveryPhraseSheet`, `RestoreProgressCard` | `BudgetBackupScreen.tsx`, `RecoveryPhraseSheet.tsx`, `RestoreProgressCard.tsx` |
+| `backup_composition.dart` | `openBackupPage(context, access:, households:)` and the restore hooks | — |
+
+What is backed up: every ledger in the device vault — the active ledger
+(`root.ledger`) and every parked ledger (`householdBindings.parked`: other
+households and the personal budget). A ledger is the complete operation log, so
+accounts, categories, month budgets, transactions (with edits and tombstones),
+wishes, wish notes/links and budget settings all travel. Not backed up, as in
+RN (`SNAPSHOT_OMITTED_KEYS = ops, crypto`): relay keyrings (`relayOutbox`),
+inbox journals, sync checkpoints, household memberships, and the phrase itself.
+Mortgage estimates are not persisted by this app (`mortgage_page.dart`:
+"Standalone, unsaved"), so there is nothing to carry.
+
+Restore rules: verify and plan first (no write); per section *merge* (live wins,
+D-20) into a ledger in use, *adopt* (replace) a ledger holding only its setup
+settings (RN `findEmptyLocalHousehold`), *create* the personal ledger if it is
+missing, otherwise *not on this device* (join the household first). All
+selected ledgers are written in one `updateDevice` (atomic encrypted-file
+rename); a ledger that changed since the preview aborts the whole restore
+(`changed`). The vault fails closed on I/O errors (previous snapshot kept).
+
+Failure kinds: `invalidPhrase`, `wrongPhrase`, `notABackup`, `corruptHeader`,
+`unsupportedVersion`, `truncated`, `damaged`, `nothingToRestore`, `conflict`,
+`changed`, `storage`, `locked`, `nothingToBackUp`.
+
+Tests: `test/backup/backup_service_test.dart` (multi-household round trip,
+merge/adopt/create/skip, every failure kind with byte-identical vault, atomic
+apply under write failure and mid-restore change, destinations),
+`backup_page_test.dart` (widget flow, hook order, errors, semantics),
+`backup_composition_test.dart` (real `VaultAccessController` lock + rebuild).
+Native: `scripts/e2e/backup_restore_journey.py run` drives
+`integration_test/android_backup_restore_test.dart` on `Budget-B`.
