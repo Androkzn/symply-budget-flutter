@@ -136,8 +136,9 @@ Meaningful conflicts/limits:
    Ionic's concrete accounts; it does not copy the audited RN gap.
 2. Requirement numbering differs: shared SB-BUD-1..4 combine a much wider feature
    set than Ionic SB-BUD-1..7. This slice covers accounts, categories, monthly
-   budgets and expense/income/transfer CRUD only. It does not claim returns, tax,
-   discounts, claims, bulk operations, planned items or full shared readiness.
+   budgets and expense/income/transfer CRUD; `spending.dart` (W10, AC-BUD-04)
+   adds expense tags, discounts, tax, insurance claims/reimbursements, returns,
+   bulk edit/delete and filters. Planned items are not claimed.
 3. The shared baseline refers to a specified rounding policy without restating it;
    Ionic TR-MONEY-3 explicitly specifies half-even and supplies the implemented
    rule. RN's pinned minor-unit helper itself only asserts integer values and
@@ -162,6 +163,7 @@ from this domain verification scope.
 | Shared AC-BUD-02, Ionic SB-AC-9 | 100.00 transfer changes both balances oppositely while spent/income/remaining stay unchanged | UI journey |
 | Shared AC-BUD-03, Ionic SB-AC-10 / TR-MONEY | Seeded 1000-operation arithmetic and mixed transaction conservation, parsing/overflow/currency boundaries, signed half-even ties | Domain property slice passed |
 | Shared SB-BUD-4 / Ionic SB-BUD-7 | Valid dates, month-end exclusion and per-account scoping | Wider dates/returns/tax/claims scope deferred |
+| Shared AC-BUD-04 / SB-BUD-2/4 | `test/domain/spending_test.dart`: tag normalisation and stored-form rules, claim status/percent/follow-up/net cost, tax rate grid and half-up rounding, returns (remove/reduce/scale/refusals), return candidates, filters/sorts, atomic bulk edit/delete, month/year boundaries, vault round trip | Native journey `integration_test/android_bud_boundaries_test.dart` |
 | TR-OP-1 / shared SB-SYNC-1 domain portion | 40 shuffled folds with duplicates, per-field concurrency across devices, deletes/revival, canonical tie-breaks | Actual two-client encrypted sync |
 | Storage integration prerequisite | JSON roundtrip retains tombstones, metadata and future merge behavior; unknown version rejects | Encrypted write/restart/native offline journey |
 
@@ -196,3 +198,15 @@ then verify encrypted restart/offline and the full AC-BUD-01/02 journeys.
 Verified implementation fingerprint (SHA-256 over each ordered relative path, NUL,
 file bytes, NUL; order is the six core files then targeted test as in commands
 above): `ee78158c992513f10080098181f16370b720952cbd8f1da60e9a7d609486e102`. Documentation and parent-owned files are excluded.
+
+## Spending detail (AC-BUD-04)
+
+Transaction fields added (all optional, expense-only, checked at write time by
+`validateSpendingWrite`): `tags` (canonical list, ≤10 × ≤32 code points),
+`saved` and `tax` (Money ≥ 0, tax ≤ amount), `claimType`
+(health|pet|car|property), `reimbursed` (≤ amount), `reimbursedDate`,
+`claimFollowUpDate`, `claimSettled`. A claim's `amount` is the gross paid;
+projections count `netAmount` = amount − reimbursed (capped). Relational rules
+are enforced on local writes only, so a concurrent merge never wedges sync;
+readers cap instead. `BudgetController.editBatch` commits several ops in one
+durable write (bulk actions).
