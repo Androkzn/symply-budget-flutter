@@ -10,7 +10,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-LOCK-01 | Lock policy covers biometric success/failure, passcode fallback, retry limits, and demo bypass. | unit + native | Android subset Pass 2026-12-05 (same runs, plus `lo12051243-904a` on integrated main `f9691d1`); demo bypass N/A (no demo session in Flutter); **iOS Face ID/Touch ID not run** (blocked: physical biometric needs a person at the device, and the simulator has no Secure Enclave) |
 | AC-HH-01 | Owner shares invite; second device joins after approval and receives full history. | two-device integration + journey | **Pass (Flutter)** 2026-12-05 `td12051107-aa1a`, see below |
 | AC-HH-02 | Adult cannot perform owner actions; cross-household access fails for every protected endpoint. | authorization matrix | **Pass (Flutter)** 2026-12-05 `hz12051308-e571`, `hz12051309-f0f9` (`787234a`), plus a rerun on integrated main `38e4444` with 91 cells passing; 2 contract gaps, see below |
-| AC-HH-03 | Revoked device stops receiving changes and cannot decrypt the next key epoch. | crypto + API integration | Open |
+| AC-HH-03 | Revoked device stops receiving changes and cannot decrypt the next key epoch. | crypto + API integration | **Pass (Flutter)** 2026-12-05 `hhrv-202612052349-a`, `-b` at `f42c9ca` (stand); 5 contract gaps incl. no rotation trigger after device revocation, see below |
 | AC-BUD-01 | Create/edit/delete expense and income offline; all projections update from the same operation log. | domain + journey | **Pass (Flutter)** 2026-12-05, see below |
 | AC-BUD-02 | A 100.00 transfer changes both balances and leaves spending/income unchanged. | domain + journey | **Pass (Flutter)** 2026-12-05, see below |
 | AC-BUD-03 | Randomized minor-unit arithmetic has no floating-point drift; division follows the specified rounding policy. | property test | **Pass (Flutter)** 2026-12-05, see below |
@@ -587,4 +587,30 @@ Gaps:
 - Limits exist only for 2025 and 2026.
 - Recompute drops the opening balance, an RN quirk kept.
 - The member roster is not yet connected to the household directory.
+
+## AC-HH-03 revocation · 2026-12-05
+
+`test/integration/household_revocation_test.dart` runs against the isolated stand. It is skipped without `SYMPLY_GATE_API_BASE`. Devices O1, M1 and A1 run the real vault, `HouseholdService`, durable inbox/outbox and `RelayEngine`.
+
+Steps:
+1. M1 revokes M2 (openapi `revokeDevice` is self-only, :142).
+2. O rotates 1→2, with envelopes only for the remaining devices.
+3. `removeMember(M)` rotates 2→3.
+
+What the revoked side gets:
+- **M2:** 401 on pull, envelopes, push and refresh. Its re-login gets 400 `device.revoked`.
+- **M1, after removal:** 404 on pull, envelopes and push.
+- **Recipient guard:** an envelope addressed to a revoked or removed recipient is refused with 400.
+- **Old keys:** applied to the new epoch's ciphertext, they fail with `seal.unknown_epoch` or `seal.decrypt_failed`.
+
+The remaining devices decrypt epochs 2 and 3. On the client, membership loss stops sync, erases the local household copy and locks the budget.
+
+Runs `hhrv-202612052349-a` and `-b` at `f42c9ca`: 38/39 assertions pass, 1 observed, 0 fail.
+
+Gaps (nothing invented):
+1. openapi does not list 401 on pull, push or envelopes.
+2. The status for an envelope sent to a revoked recipient is unstated; the stand returns 400.
+3. Login is silent about revoked devices.
+4. **Nothing triggers the epoch rotation that SB-HH-5 requires after a device revocation.** Today `HouseholdService` rotates only inside `removeMember`. This is a follow-up slice. The revoked device is still cut off by its ended sessions.
+5. The scheduler ends `idle`/detached rather than `stopped` on membership loss.
 
