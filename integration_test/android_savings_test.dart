@@ -474,30 +474,36 @@ Future<void> _openSavings(WidgetTester tester, BudgetController budget) async {
 String _textOf(WidgetTester tester, String key) =>
     tester.widget<Text>(find.byKey(ValueKey(key))).data ?? '';
 
+/// Brings the row keyed [key] on screen. A row only in the cache extent is
+/// built but offstage for finders, so it is always ensured visible.
 Future<void> _scrollTo(
   WidgetTester tester,
   String key, {
   Finder? scrollable,
 }) async {
   final target = find.byKey(ValueKey(key), skipOffstage: false);
-  if (target.evaluate().isNotEmpty) return;
-  final list =
-      (scrollable ??
-              find.descendant(
-                of: find.byKey(const ValueKey('savings-list')),
-                matching: find.byType(Scrollable),
-              ))
-          .first;
-  // The list keeps its offset across Savings tabs: rows above it are not
-  // built, so scan from the top.
-  tester.state<ScrollableState>(list).position.jumpTo(0);
+  if (target.evaluate().isEmpty) {
+    final list =
+        (scrollable ??
+                find.descendant(
+                  of: find.byKey(const ValueKey('savings-list')),
+                  matching: find.byType(Scrollable),
+                ))
+            .first;
+    // The list keeps its offset across Savings tabs: rows above it are not
+    // built, so scan from the top.
+    tester.state<ScrollableState>(list).position.jumpTo(0);
+    await tester.pump();
+    if (target.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        find.byKey(ValueKey(key)),
+        200,
+        scrollable: list,
+      );
+    }
+  }
+  await tester.ensureVisible(target);
   await tester.pump();
-  if (target.evaluate().isNotEmpty) return;
-  await tester.scrollUntilVisible(
-    find.byKey(ValueKey(key)),
-    200,
-    scrollable: list,
-  );
 }
 
 Future<void> _requireUnreachable() async {
