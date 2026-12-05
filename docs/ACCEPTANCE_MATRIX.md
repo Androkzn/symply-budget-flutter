@@ -6,8 +6,8 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 |---|---|---|---|
 | AC-AUTH-01 | Register, sign in, rotate refresh, sign out; replaying a refresh token revokes its family. | API integration + journey | Open |
 | AC-AUTH-02 | Valid Google/Apple identity signs in; invalid issuer, audience, expiry, signature, or unverified identity fails. | unit + API integration | Open |
-| AC-OFFLINE-01 | Sign in, go offline, restart, unlock, add an expense, and observe updated totals. | native journey | **Pass (Flutter, Android)** 2026-12-05 `lo12051212-0c57`, `lo12051225-16fa`, see below |
-| AC-LOCK-01 | Lock policy covers biometric success/failure, passcode fallback, retry limits, and demo bypass. | unit + native | Android subset Pass 2026-12-05 (same runs); demo bypass N/A (no demo session in Flutter); iOS Face ID not run |
+| AC-OFFLINE-01 | Sign in, go offline, restart, unlock, add an expense, and observe updated totals. | native journey | **Pass (Flutter, Android)** 2026-12-05 `lo12051212-0c57`, `lo12051225-16fa` (branch), `lo12051243-904a` (integrated main `f9691d1`), see below |
+| AC-LOCK-01 | Lock policy covers biometric success/failure, passcode fallback, retry limits, and demo bypass. | unit + native | Android subset Pass 2026-12-05 (same runs, plus `lo12051243-904a` on integrated main `f9691d1`); demo bypass N/A (no demo session in Flutter); **iOS Face ID/Touch ID not run** (blocked: physical biometric needs a person at the device, and the simulator has no Secure Enclave) |
 | AC-HH-01 | Owner shares invite; second device joins after approval and receives full history. | two-device integration + journey | **Pass (Flutter)** 2026-12-05 `td12051107-aa1a`, see below |
 | AC-HH-02 | Adult cannot perform owner actions; cross-household access fails for every protected endpoint. | authorization matrix | Open |
 | AC-HH-03 | Revoked device stops receiving changes and cannot decrypt the next key epoch. | crypto + API integration | Open |
@@ -22,7 +22,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-WISH-01 | Wish lifecycle and collaboration converge across two devices. | domain + journey | Open |
 | AC-AI-01 | BYOK consent/key lifecycle and entitlement gates fail closed and never leak provider keys. | unit + API integration | Open |
 | AC-AI-02 | Receipt/document extraction remains a draft until confirmation; cancellation persists nothing. | integration + journey | Open |
-| AC-BACKUP-01 | Backup/restore round-trips supported data; wrong phrase, corrupt header, and unsupported version fail cleanly. | integration + native | Open |
+| AC-BACKUP-01 | Backup/restore round-trips supported data; wrong phrase, corrupt header, and unsupported version fail cleanly. | integration + native | **Pass (Flutter, Android)** 2026-12-05 `bk12051233-71ab`, `bk12051237-6dd0` (branch `d19b1a5`), `bk12051251-6f7b` (integrated main `f9691d1`), see below |
 | AC-BACKUP-02 | Drive backup upload/list/restore and offline/error fallback preserve the local recovery path. | integration + native | Open |
 | AC-SYNC-01 | Two offline devices make concurrent changes and converge to byte-equivalent projected state after reconnect. | two-client integration | **Pass (Flutter)** 2026-12-05 `td12051107-aa1a`, see below |
 | AC-ZK-01 | Automated database/log scan after sync finds no amount, payee, note, category, key, or recovery phrase. | security integration | Open |
@@ -407,3 +407,25 @@ Limits:
 - The offer flag is per device. React Native also syncs it to backend settings.
 
 Evidence is in the private journal under `.sdd/evidence/flutter-lock-offline-<run>/`.
+
+## AC-BACKUP-01 encrypted backup and restore · 2026-12-05
+
+The backup is RN's format v3 (Argon2id plus AES-256-GCM, a 12-word BIP39 phrase per device), ported in `lib/backup/` (RN e112797 `budgetBackup.ts`, `backupPhrase.ts`, `BudgetBackupScreen.tsx`). Every ledger in the vault is sealed: the active one, parked households and the personal budget. Restore verifies and plans before writing anything, merges with existing data winning (D-20), and writes all chosen ledgers in one atomic vault update.
+
+| Run | Code | Verdict |
+|---|---|---|
+| `bk12051208-ab3d`, `bk12051210-d6ff` | runner bugs (adb push), branch | FAIL |
+| `bk12051220-f895` | `aedcd3b`, branch | PASS |
+| `bk12051233-71ab`, `bk12051237-6dd0` | `d19b1a5`, branch, clean | PASS |
+| `bk12051251-6f7b` | integrated main `f9691d1`, clean | PASS |
+
+Each run covers truncated, damaged-header and unsupported-version files, plus a wrong valid phrase and an invalid phrase. Each shows its typed message, and the ledger digest and the encrypted vault file stay byte-identical. The intact file then restores after confirmation and survives an offline cold start, with identical ledger digests. Full host suite at `f9691d1`: 809 pass, 15 skipped. The app-bar entry "Backup & restore" sits next to Security, because RN opens it from a device-sync screen that Flutter lacks (`BudgetSyncScreen.tsx:935`).
+
+Limits:
+- No file picker is in pubspec. Restore lists the app's backup folder only.
+- RN-origin snapshots are refused until an RN-to-Flutter migration adapter exists.
+- Restored operations from an old device id are not re-sent to other members.
+- Android emulator only.
+
+Drive (AC-BACKUP-02) is separate.
+
