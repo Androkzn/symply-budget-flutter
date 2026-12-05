@@ -211,7 +211,9 @@ Future<void> _offlinePlan(WidgetTester tester) async {
   final setCount = 13 - m;
   final year = month.substring(0, 4);
   final annual = Money(50000 * setCount).toString();
-  await _waitFor(
+  // The summary heads the Year list, scrolled off (and not built) after the
+  // December row was edited: bring it back before reading it.
+  await _reveal(
     tester,
     find.text('$setCount of 12 months set · $annual planned for $year'),
   );
@@ -238,7 +240,7 @@ Future<void> _offlinePlan(WidgetTester tester) async {
         find.byKey(const ValueKey('field-sub-value')).evaluate().isEmpty &&
         !_budget(tester).saving,
   );
-  await _waitFor(tester, find.text('Caps CAD 50.00 · Monthly cap CAD 500.00'));
+  await _reveal(tester, find.text('Caps CAD 50.00 · Monthly cap CAD 500.00'));
   await _expectValues(tester, 'step3', {
     'SubBudgets': '1 capped · CAD 50.00 of CAD 500.00',
   });
@@ -547,6 +549,8 @@ Future<void> _enterKey(WidgetTester tester, String key, String value) =>
 /// Planning tools) leaves the home list in the tree underneath, and dragging
 /// that obscured list never builds the target row. Of the hit-testable
 /// vertical scrollables, the tallest is the page list (not a multi-line field).
+/// The list is scanned from the top, so rows above the current offset (e.g.
+/// the Year summary after editing December) are found too.
 Future<void> _reveal(WidgetTester tester, Finder finder) async {
   if (finder.evaluate().isEmpty) {
     await _settle(tester, const Duration(milliseconds: 400));
@@ -562,7 +566,12 @@ Future<void> _reveal(WidgetTester tester, Finder finder) async {
     if (lists.isNotEmpty) {
       lists.sort((a, b) => b.size!.height.compareTo(a.size!.height));
       final list = find.byElementPredicate((e) => e == lists.first);
-      await tester.scrollUntilVisible(finder, 120, scrollable: list);
+      // Start from the top so rows above the current offset are reachable.
+      tester.state<ScrollableState>(list).position.jumpTo(0);
+      await tester.pump();
+      if (finder.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(finder, 120, scrollable: list);
+      }
     }
   }
   await _waitFor(tester, finder);
