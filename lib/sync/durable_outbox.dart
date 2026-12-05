@@ -297,6 +297,117 @@ class DurableOutbox {
     return sealed;
   }
 
+  /// Pending operations still sealed under an epoch older than the current
+  /// one. After a key rotation the relay refuses them (stale epoch); each must
+  /// be [reseal]ed exactly once before the next push.
+  Future<Set<String>> staleOpIds() async {
+    final state = _state(await vault.readDevice());
+    final epoch = state['epoch'] as int;
+    return Set.unmodifiable({
+      for (final entry in (state['pending'] as Map<String, dynamic>).entries)
+        if (_sealed((entry.value as Map)['sealed']).keyEpoch < epoch) entry.key,
+    });
+  }
+
+  /// Re-encrypt and re-sign one pending old-epoch operation under the current
+  /// epoch, keeping its opId (relay idempotency) and its content hash. The
+  /// replacement is atomic: until it commits the old ciphertext stays queued.
+  /// A pending row already on the current epoch is returned unchanged without
+  /// signing again or charging another use, so a repeated call is a no-op.
+  /// Returns null when the operation was acknowledged meanwhile.
+  Future<SealedOpUpload?> reseal(
+    BudgetOp operation, {
+    required NativeSign sign,
+  }) async {
+    if (operation.deviceId != deviceId || operation.memberId != memberId) {
+      throw const OutboxFailure('outbox.author');
+    }
+    final digest = await _digest(operation);
+    SealedOpUpload? current;
+    var acknowledged = false;
+    int? epoch, beforeUse, reservation;
+    String? rawKey;
+    await vault.updateDevice((root) {
+      final state = _state(root);
+      final receipts = state['receipts'] as Map<String, dynamic>;
+      if (receipts.containsKey(operation.opId)) {
+        acknowledged = true;
+        return root;
+      }
+      final pending = state['pending'] as Map<String, dynamic>;
+      final old = pending[operation.opId];
+      if (old == null) throw const OutboxFailure('outbox.not_pending');
+      if ((old as Map)['hash'] != digest) {
+        throw const OutboxFailure('outbox.op_conflict');
+      }
+      final sealed = _sealed(old['sealed']);
+      if (sealed.keyEpoch == state['epoch']) {
+        current = sealed;
+        return root;
+      }
+      final used = state['used'] as int;
+      if (used >= maxMessagesPerKey) {
+        throw const OutboxFailure('outbox.key_budget_exhausted');
+      }
+      epoch = state['epoch'] as int;
+      rawKey = state['key'] as String;
+      beforeUse = used;
+      reservation = used + 1;
+      state['used'] = used + 1;
+      final keys = _keys(state);
+      (keys['$epoch'] as Map)['used'] = used + 1;
+      _retainKeys(state, keys);
+      (state['reservations'] as Map<String, dynamic>)[operation.opId] = {
+        'hash': digest,
+        'use': reservation,
+        'epoch': epoch,
+      };
+      return root;
+    });
+    if (acknowledged) return null;
+    if (current != null) return current;
+    final raw = fromBase64Url(rawKey!);
+    late HouseholdKey key;
+    try {
+      key = await importHdkRaw(raw, epoch!, messagesUsed: beforeUse!);
+    } finally {
+      raw.fillRange(0, raw.length, 0);
+    }
+    final sealed = await sealOp(
+      op: operation,
+      householdId: householdId,
+      hdk: key,
+      signingKeyHandle: deviceId,
+      sign: sign,
+    );
+    await vault.updateDevice((root) {
+      final state = _state(root);
+      final reservations = state['reservations'] as Map<String, dynamic>;
+      final held = reservations[operation.opId];
+      final pending = state['pending'] as Map<String, dynamic>;
+      final old = pending[operation.opId];
+      if (state['epoch'] != epoch ||
+          held is! Map ||
+          held['hash'] != digest ||
+          held['use'] != reservation ||
+          old is! Map ||
+          old['hash'] != digest ||
+          _sealed(old['sealed']).keyEpoch >= epoch!) {
+        throw const OutboxFailure('outbox.reservation_changed');
+      }
+      pending[operation.opId] = {'hash': digest, 'sealed': sealed.toJson()};
+      reservations.remove(operation.opId);
+      return root;
+    });
+    return sealed;
+  }
+
+  Future<String> _digest(BudgetOp operation) async =>
+      (await Sha256().hash(utf8.encode(canonicalJson(operation.toJson()))))
+          .bytes
+          .map((b) => b.toRadixString(16).padLeft(2, '0'))
+          .join();
+
   Future<int> usage() async => _state(await vault.readDevice())['used'] as int;
 
   Future<List<SealedOpUpload>> pending() async {

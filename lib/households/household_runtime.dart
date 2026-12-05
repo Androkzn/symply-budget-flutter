@@ -8,6 +8,7 @@ import '../sync/crypto.dart';
 import '../sync/durable_inbox.dart';
 import '../sync/durable_outbox.dart';
 import '../sync/native_crypto.dart';
+import '../sync/relay_api.dart';
 import '../sync/relay_engine.dart';
 import '../sync/sync_scheduler.dart';
 import '../vault/encrypted_vault.dart';
@@ -29,7 +30,11 @@ class HouseholdRuntime with WidgetsBindingObserver {
     required this.backend,
     required this.relay,
   }) {
-    scheduler = SyncScheduler(engineFor: _engineFor);
+    scheduler = SyncScheduler(
+      engineFor: _engineFor,
+      prepare: _prepare,
+      onFailure: _recoverFrom,
+    );
     access.addListener(_accessChanged);
     WidgetsBinding.instance.addObserver(this);
     _accessChanged();
@@ -86,6 +91,65 @@ class HouseholdRuntime with WidgetsBindingObserver {
   /// Rebuild the budget from the vault (after switch/join/provision); the
   /// scheduler re-attaches through [_accessChanged].
   Future<void> ledgerChanged() => access.reloadBudget();
+
+  /// Stop sync and wait for an in-flight round before a household binding is
+  /// erased (leave). Pair with [ledgerChanged] on success or [resumeSync].
+  Future<void> stopSync() => scheduler.stop();
+
+  /// Re-attach the current budget after [stopSync] when nothing changed.
+  void resumeSync() => _accessChanged();
+
+  Future<String?> _activeHousehold(BudgetController budget) async {
+    final households = service();
+    if (households == null || !identical(access.budget, budget)) return null;
+    return (await households.localState()).activeHouseholdId;
+  }
+
+  /// Finish an interrupted owner removal/rotation before the round, so new
+  /// operations are sealed under the confirmed epoch.
+  Future<void> _prepare(BudgetController budget) async {
+    final householdId = await _activeHousehold(budget);
+    if (householdId == null) return;
+    final state = await service()!.localState();
+    if (state.rotationsPending.contains(householdId)) {
+      await service()!.resumeRotation(householdId);
+    }
+  }
+
+  /// * 409 (stale epoch): another device rotated; install the delivered newer
+  ///   epoch and retry once (old-epoch pending ops are resealed by recover).
+  /// * 403/404 on the bound household: only a successful listing decides
+  ///   (RN membershipWatch.ts:49-77). When the membership ended, the budget is
+  ///   locked before the erase, sync stops and the budget is rebuilt.
+  Future<SyncRecovery> _recoverFrom(
+    BudgetController budget,
+    Object error,
+  ) async {
+    if (error is! RelayFailure) return SyncRecovery.none;
+    final households = service();
+    final householdId = await _activeHousehold(budget);
+    if (households == null || householdId == null) return SyncRecovery.none;
+    switch (error.kind) {
+      case RelayFailureKind.conflict:
+        return await households.refreshKeys(householdId)
+            ? SyncRecovery.retry
+            : SyncRecovery.none;
+      case RelayFailureKind.forbidden || RelayFailureKind.notFound:
+        final lost = await households.reconcileMemberships(
+          beforeErase: () async {
+            if (!budget.locked) budget.lock();
+          },
+        );
+        if (!lost.contains(householdId)) {
+          if (lost.isNotEmpty) unawaited(ledgerChanged());
+          return SyncRecovery.none;
+        }
+        unawaited(ledgerChanged());
+        return SyncRecovery.stop;
+      default:
+        return SyncRecovery.none;
+    }
+  }
 
   Future<NativeSyncCrypto?> _crypto(String deviceId) async {
     if (auth.user == null) await auth.ensureOnlineSession();

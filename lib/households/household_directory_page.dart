@@ -3,19 +3,33 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/auth.dart';
 import '../domain/budget_controller.dart';
 import '../sync/relay_api.dart';
+import 'household_messages.dart';
+import 'household_service.dart';
 
-/// Membership directory only. Viewing a remote household never replaces the
+/// Membership directory. Viewing a remote household never replaces the
 /// active local ledger or creates a vault before its keys have been recovered.
+///
+/// With a [service], an owner can remove other members (SB-HH-5): the removal
+/// is followed by the mandatory key rotation inside
+/// [HouseholdService.removeMember]. Reference: RN e112797
+/// BudgetHouseholdMembersCard.tsx:178-205 (confirm), :294-299 (owner only,
+/// never self).
 class HouseholdDirectoryPage extends StatefulWidget {
   const HouseholdDirectoryPage({
     required this.controller,
     required this.relay,
     required this.onSignOut,
+    this.service,
+    this.onMembersChanged,
     super.key,
   });
   final BudgetController controller;
   final AuthenticatedRelay relay;
   final VoidCallback onSignOut;
+  final HouseholdService? service;
+
+  /// Runs after a removal (e.g. to trigger a sync round under the new epoch).
+  final VoidCallback? onMembersChanged;
 
   @override
   State<HouseholdDirectoryPage> createState() => _HouseholdDirectoryPageState();
@@ -96,6 +110,53 @@ class _HouseholdDirectoryPageState extends State<HouseholdDirectoryPage> {
     } finally {
       if (_current(request)) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _remove(RelayHousehold household, RelayMember member) async {
+    final service = widget.service;
+    if (service == null || _busy) return;
+    final name = member.displayName;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Remove $name?'),
+        content: Text(
+          '$name is removed from this household and the household keys '
+          'change, so their devices cannot read anything added from now on. '
+          'Their devices delete this household the next time they connect. '
+          'A copy already on a device that never reconnects stays on it. '
+          'To let $name back in, invite them again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('member-remove-confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    String notice;
+    try {
+      await service.removeMember(household.id, member.userId);
+      notice = '$name was removed and the household keys changed';
+    } catch (error) {
+      notice = householdFailureMessage(error, action: HouseholdAction.remove);
+    }
+    widget.onMembersChanged?.call();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(notice)));
+    await _load(selected: household);
   }
 
   bool _current(int request) =>
@@ -187,6 +248,20 @@ class _HouseholdDirectoryPageState extends State<HouseholdDirectoryPage> {
                       subtitle: Text(
                         '${member.role == 'OWNER' ? 'Owner' : 'Adult'} · ${member.devices.length} devices',
                       ),
+                      trailing:
+                          widget.service != null &&
+                              selected.role == 'OWNER' &&
+                              member.userId != widget.controller.memberId
+                          ? TextButton(
+                              key: ValueKey('remove-${member.userId}'),
+                              onPressed: () => _remove(selected, member),
+                              child: Semantics(
+                                label: 'Remove ${member.displayName}',
+                                excludeSemantics: true,
+                                child: const Text('Remove'),
+                              ),
+                            )
+                          : null,
                     ),
                 ],
               ),

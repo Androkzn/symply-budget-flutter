@@ -1,7 +1,16 @@
 import 'household_service.dart';
 
 /// Where a failure surfaced; a few kinds read differently per action.
-enum HouseholdAction { general, provision, invite, join, approve, switching }
+enum HouseholdAction {
+  general,
+  provision,
+  invite,
+  join,
+  approve,
+  switching,
+  leave,
+  remove,
+}
 
 /// Friendly, content-free text for a typed household failure. Never includes
 /// codes, secrets, tokens or ledger content.
@@ -21,8 +30,21 @@ String householdFailureMessage(
     HouseholdFailureKind.unavailable when action == HouseholdAction.join =>
       'We could not confirm the invite was accepted. Check your connection. '
           'If the code no longer works, ask for a new invite.',
+    // RN e112797 BudgetHouseholdEditScreen.tsx:385-388.
+    HouseholdFailureKind.unavailable when action == HouseholdAction.leave =>
+      'We could not reach your household just now. Nothing has been '
+          'deleted. Try again when you are back online.',
     HouseholdFailureKind.unavailable =>
       'Symply could not be reached. Check your connection and try again.',
+    HouseholdFailureKind.rotationPending =>
+      'The member is removed, but the household keys have not finished '
+          'changing. This finishes automatically when you are online, or tap '
+          'Finish securing.',
+    // RN e112797 BudgetHouseholdEditScreen.tsx:378-383. The contract has no
+    // role change, so there is no "make someone else an owner" step to offer.
+    HouseholdFailureKind.lastOwner =>
+      'You are the only owner, so you cannot leave while others are in this '
+          'household. Nothing has been deleted.',
     HouseholdFailureKind.unauthenticated => 'Sign in again to manage households. Your budget on this device is still available.',
     HouseholdFailureKind.throttled =>
       'Too many attempts. Wait a moment and try again.',

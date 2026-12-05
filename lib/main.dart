@@ -126,6 +126,7 @@ class SymplyBudgetApp extends StatelessWidget {
   );
 
   Widget _householdsPage(BuildContext context) {
+    final service = households?.service();
     Widget directory(BuildContext _) => HouseholdDirectoryPage(
       controller: localAccess!.budget!,
       relay: relay!.forIdentity(
@@ -133,12 +134,15 @@ class SymplyBudgetApp extends StatelessWidget {
         deviceId: localAccess!.budget!.deviceId,
       ),
       onSignOut: () => unawaited(localAccess!.signInForRecovery()),
+      service: service,
+      onMembersChanged: households?.scheduler.resumed,
     );
-    final service = households?.service();
     if (service == null) return directory(context);
     return HouseholdsPage(
       service: service,
       onLedgerChanged: households!.ledgerChanged,
+      stopSync: households!.stopSync,
+      resumeSync: households!.resumeSync,
       membersBuilder: directory,
       onSignOut: () => unawaited(localAccess!.signInForRecovery()),
     );

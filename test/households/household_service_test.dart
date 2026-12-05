@@ -36,6 +36,17 @@ class Server {
   final envelopes = <String, List<RelayEnvelope>>{};
   String next() => id(++serial);
 
+  /// Fault injection by operation name ('removeMember', 'upload', 'advance',
+  /// 'household', 'members'): fail the next call with [kind], after applying
+  /// it when [applied] (a lost response).
+  final faults = <String, ({RelayFailureKind kind, bool applied})>{};
+  final log = <String>[];
+  void fault(String op, {bool applied = false}) {
+    final f = faults.remove(op);
+    if (f != null && f.applied == applied) throw RelayFailure(f.kind);
+    if (f != null) faults[op] = f;
+  }
+
   List<RelayDevice> devicesOf(String user) => [
     for (final e in devices.entries)
       if (e.value.user == user)
@@ -101,6 +112,7 @@ class FakeRelay extends Fake implements AuthenticatedRelay {
   @override
   Future<List<RelayHousehold>> households() async {
     calls++;
+    server.fault('households');
     return [
       for (final e in server.households.entries)
         if (e.value.members.containsKey(user)) _view(e.key),
@@ -124,15 +136,71 @@ class FakeRelay extends Fake implements AuthenticatedRelay {
 
   @override
   Future<RelayHousehold> household(String hid) async {
+    server.fault('household');
     _members(hid);
     return _view(hid);
   }
 
   @override
-  Future<List<RelayMember>> members(String hid) async => [
-    for (final e in _members(hid).entries)
-      RelayMember(e.key, 'Synthetic member', e.value, server.devicesOf(e.key)),
-  ];
+  Future<List<RelayMember>> members(String hid) async {
+    server.fault('members');
+    return [
+      for (final e in _members(hid).entries)
+        RelayMember(
+          e.key,
+          'Synthetic member',
+          e.value,
+          server.devicesOf(e.key),
+        ),
+    ];
+  }
+
+  /// OWNER, or self to leave; the last owner cannot leave others behind.
+  @override
+  Future<void> removeMember(String hid, String userId) async {
+    server.log.add('removeMember:$userId');
+    server.fault('removeMember');
+    final members = _members(hid);
+    if (userId != user && members[user] != 'OWNER') {
+      throw const RelayFailure(RelayFailureKind.forbidden);
+    }
+    if (!members.containsKey(userId)) {
+      throw const RelayFailure(RelayFailureKind.notFound);
+    }
+    if (members[userId] == 'OWNER' &&
+        members.values.where((r) => r == 'OWNER').length == 1 &&
+        members.length > 1) {
+      throw const RelayFailure(RelayFailureKind.conflict);
+    }
+    members.remove(userId);
+    server.fault('removeMember', applied: true);
+  }
+
+  /// OWNER only; requires an envelope at [epoch] for every active device.
+  @override
+  Future<RelayHousehold> advanceEpoch(String hid, int epoch) async {
+    server.log.add('advance:$epoch');
+    server.fault('advance');
+    _owner(hid);
+    final h = server.households[hid]!;
+    if (epoch != h.epoch + 1) {
+      throw const RelayFailure(RelayFailureKind.conflict);
+    }
+    final covered = {
+      for (final e in server.envelopes[hid] ?? <RelayEnvelope>[])
+        if (e.upload.keyEpoch == epoch) e.upload.recipientDeviceId,
+    };
+    for (final member in h.members.keys) {
+      for (final d in server.devicesOf(member)) {
+        if (!covered.contains(d.id)) {
+          throw const RelayFailure(RelayFailureKind.conflict);
+        }
+      }
+    }
+    server.households[hid] = (epoch: epoch, members: h.members);
+    server.fault('advance', applied: true);
+    return _view(hid);
+  }
 
   @override
   Future<RelayInvite> createInvite(String hid) async {
@@ -249,12 +317,23 @@ class FakeRelay extends Fake implements AuthenticatedRelay {
     ];
   }
 
+  /// Idempotent per recipient + epoch, like the contract.
   @override
   Future<void> uploadEnvelopes(String hid, List<KeyEnvelopeUpload> e) async {
+    server.log.add('upload:${e.length}');
+    server.fault('upload');
     _members(hid);
-    server.envelopes
-        .putIfAbsent(hid, () => [])
-        .addAll(e.map((u) => RelayEnvelope(u, device)));
+    final stored = server.envelopes.putIfAbsent(hid, () => []);
+    for (final u in e) {
+      if (stored.any(
+        (x) =>
+            x.upload.recipientDeviceId == u.recipientDeviceId &&
+            x.upload.keyEpoch == u.keyEpoch,
+      )) {
+        continue;
+      }
+      stored.add(RelayEnvelope(u, device));
+    }
   }
 }
 

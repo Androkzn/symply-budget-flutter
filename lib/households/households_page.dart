@@ -26,11 +26,18 @@ class HouseholdsPage extends StatefulWidget {
     this.membersBuilder,
     this.onSignOut,
     this.share,
+    this.stopSync,
+    this.resumeSync,
     super.key,
   });
 
   final HouseholdService service;
   final Future<void> Function() onLedgerChanged;
+
+  /// Stops sync (awaiting an in-flight round) before leaving erases a
+  /// household binding; [resumeSync] restarts it when leaving failed.
+  final Future<void> Function()? stopSync;
+  final VoidCallback? resumeSync;
   final WidgetBuilder? membersBuilder;
   final VoidCallback? onSignOut;
   final InviteShare? share;
@@ -298,6 +305,65 @@ class _HouseholdsPageState extends State<HouseholdsPage> {
     if (joined == true) await _load();
   }
 
+  /// SB-HH-1 leave. Same words as RN e112797 BudgetHouseholdEditScreen.tsx
+  /// :411-412: the membership ends first, then this device's copy is erased.
+  Future<void> _leave(String householdId) async {
+    final name = 'Household ${shortHouseholdId(householdId)}';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Leave household?'),
+        content: Text(
+          'You leave "$name" and every device you hold there is removed from '
+          'it. All data in it (budget, planning, spending, savings and '
+          'history) is permanently deleted from this device and cannot be '
+          'recovered. You will need a fresh invite to get back in.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('households-leave-confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Leave'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await widget.stopSync?.call();
+    final done = await _act(() async {
+      await _service.leave(householdId);
+      return true;
+    }, kind: HouseholdAction.leave);
+    if (done == true) {
+      await _ledgerChanged('You left the household');
+    } else {
+      widget.resumeSync?.call();
+      await _load(checkJoin: false);
+    }
+  }
+
+  Future<void> _resumeRotation(String householdId) async {
+    final done = await _act(() async {
+      await _service.resumeRotation(householdId);
+      return true;
+    }, kind: HouseholdAction.remove);
+    if (done == true) _notice('The household keys have changed');
+    await _load(checkJoin: false);
+  }
+
+  Future<void> _dismissLoss(String householdId) async {
+    await _act(() => _service.dismissLoss(householdId));
+    await _load(checkJoin: false);
+  }
+
   void _openInvite(String householdId) {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -381,6 +447,7 @@ class _HouseholdsPageState extends State<HouseholdsPage> {
               ),
             ),
           ),
+        for (final loss in local.losses) _lossPanel(context, loss),
         if (joinWaiting) _waitingPanel(context),
         if (role == HouseholdRole.owner) _requestsPanel(context, activeId!),
         _switcher(context, local),
@@ -419,6 +486,23 @@ class _HouseholdsPageState extends State<HouseholdsPage> {
               : 'Use an invite code you were sent',
           onTap: joinWaiting || local.setupPending ? null : _openJoin,
         ),
+        if (role == HouseholdRole.owner &&
+            local.rotationsPending.contains(activeId))
+          _action(
+            key: const Key('households-finish-rotation'),
+            icon: Icons.key_outlined,
+            title: 'Finish securing',
+            subtitle: 'The household keys have not finished changing',
+            onTap: () => _resumeRotation(activeId!),
+          ),
+        if (activeId != null)
+          _action(
+            key: const Key('households-leave'),
+            icon: Icons.exit_to_app,
+            title: 'Leave household',
+            subtitle: 'Deletes this household from this device',
+            onTap: () => _leave(activeId),
+          ),
         if (widget.membersBuilder != null && local.households.isNotEmpty)
           _action(
             key: const Key('households-members'),
@@ -449,6 +533,68 @@ class _HouseholdsPageState extends State<HouseholdsPage> {
       onTap: onTap,
     ),
   );
+
+  /// RN e112797 BudgetMembershipLossPanel.tsx:32-86: the household is gone
+  /// from this device and here is why. Persisted, so it outlives the
+  /// background sync that detected it.
+  Widget _lossPanel(BuildContext context, MembershipLoss loss) {
+    final name = 'Household ${shortHouseholdId(loss.householdId)}';
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Card(
+        key: ValueKey('membership-loss-${loss.householdId}'),
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: scheme.error),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.error_outline, color: scheme.error),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        'You are no longer in "$name"',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Your membership ended, so everything that household held on '
+                'this device (budget, planning, spending, savings and history) '
+                'has been deleted and cannot be recovered. You need a fresh '
+                'invite to join it again.',
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _dismissLoss(loss.householdId),
+                  child: Semantics(
+                    label: 'Dismiss notice about $name',
+                    excludeSemantics: true,
+                    child: const Text('Dismiss'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   /// SB-HH-3 invitee side. The contract gives the invitee no read of its own
   /// request, so a declined request is indistinguishable from a pending one:

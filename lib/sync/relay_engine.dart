@@ -97,6 +97,7 @@ class RelayEngine {
 
   Future<int> _recover() async {
     final List<BudgetOp> missing;
+    final List<BudgetOp> stale;
     try {
       _open();
       final root = await vault.readDevice();
@@ -118,27 +119,38 @@ class RelayEngine {
                 !known.contains(op.opId),
           )
           .toList(growable: false);
+      final staleIds = await outbox.staleOpIds();
+      _open();
+      stale = persisted.operations
+          .where((op) => staleIds.contains(op.opId))
+          .toList(growable: false);
     } catch (_) {
       await _storageFailure();
       rethrow;
     }
     if (missing.isNotEmpty) await _queue(missing);
+    if (stale.isNotEmpty) await _queue(stale, reseal: true);
     return missing.length;
   }
 
-  Future<void> _queue(List<BudgetOp> operations) async {
+  /// With [reseal], pending ciphertext from an epoch that a key rotation
+  /// retired is re-encrypted under the current epoch (same opId, once).
+  Future<void> _queue(List<BudgetOp> operations, {bool reseal = false}) async {
     try {
       for (final operation in operations) {
         _open();
-        await outbox.enqueue(
-          operation,
-          sign: (handle, message) async {
-            _open();
-            final signature = await sign(handle, message);
-            _open();
-            return signature;
-          },
-        );
+        Future<List<int>> signer(String handle, List<int> message) async {
+          _open();
+          final signature = await sign(handle, message);
+          _open();
+          return signature;
+        }
+
+        if (reseal) {
+          await outbox.reseal(operation, sign: signer);
+        } else {
+          await outbox.enqueue(operation, sign: signer);
+        }
       }
     } catch (_) {
       // sealOp sanitizes callback failures. Preserve the owner's cancellation
