@@ -55,6 +55,9 @@ class BudgetController extends ChangeNotifier {
     'ledger': state.toJson(),
   };
 
+  /// Next entity id from the injected generator, for feature extensions.
+  String newId() => _nextId();
+
   Future<void> edit({
     required EntityKind entity,
     required String id,

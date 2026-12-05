@@ -24,8 +24,9 @@ class RelaySyncResult {
 /// precede this service. Native callbacks are mandatory in the production
 /// composition; the service never chooses a weaker verification backend.
 ///
-/// Newly durable local operations are queued explicitly. Startup rediscovery
-/// and UI scheduling belong to the owner; an unavailable relay never rolls back
+/// Newly durable local operations are queued explicitly; [recover] rediscovers
+/// durable unqueued ones after a restart. UI scheduling belongs to the owner;
+/// an unavailable relay never rolls back
 /// a local edit or automatically repeats an uncertain POST.
 class RelayEngine {
   RelayEngine({
@@ -62,11 +63,72 @@ class RelayEngine {
   final NativeVerify verify;
   final Future<void> Function() onStorageUnavailable;
   Future<RelaySyncResult>? _flight;
+  Future<int>? _recovery;
+  Future<void> _writes = Future<void>.value();
   String get householdId => inbox.householdId;
 
-  Future<void> queue(Iterable<BudgetOp> operations) async {
+  /// Queue writers run one at a time so a startup recovery and a new local edit
+  /// never race to reserve or seal the same operation.
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final result = _writes.then((_) => action());
+    _writes = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  Future<void> queue(Iterable<BudgetOp> operations) {
+    final copy = List<BudgetOp>.of(operations);
+    return _serialized(() => _queue(copy));
+  }
+
+  /// Startup/resume entry point. Re-reads the durable ledger (never the
+  /// in-memory view) and queues own operations that have neither pending
+  /// ciphertext nor a server receipt. Concurrent callers share one recovery;
+  /// it never pulls, pushes, or repeats an uncertain POST. Returns the number of
+  /// operations newly queued.
+  Future<int> recover() {
+    final existing = _recovery;
+    if (existing != null) return existing;
+    late Future<int> flight;
+    flight = _serialized(_recover).whenComplete(() {
+      if (identical(_recovery, flight)) _recovery = null;
+    });
+    return _recovery = flight;
+  }
+
+  Future<int> _recover() async {
+    final List<BudgetOp> missing;
     try {
-      for (final operation in List<BudgetOp>.of(operations)) {
+      _open();
+      final root = await vault.readDevice();
+      _open();
+      final ledger = root['ledger'];
+      if (root['deviceId'] != budget.deviceId ||
+          root['memberId'] != budget.memberId ||
+          ledger is! Map) {
+        throw const VaultCorrupted();
+      }
+      final persisted = BudgetState.fromJson(Map<String, Object?>.from(ledger));
+      final known = await outbox.queuedOrAcknowledgedIds();
+      _open();
+      missing = persisted.operations
+          .where(
+            (op) =>
+                op.deviceId == budget.deviceId &&
+                op.memberId == budget.memberId &&
+                !known.contains(op.opId),
+          )
+          .toList(growable: false);
+    } catch (_) {
+      await _storageFailure();
+      rethrow;
+    }
+    if (missing.isNotEmpty) await _queue(missing);
+    return missing.length;
+  }
+
+  Future<void> _queue(List<BudgetOp> operations) async {
+    try {
+      for (final operation in operations) {
         _open();
         await outbox.enqueue(
           operation,

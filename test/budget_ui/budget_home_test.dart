@@ -313,4 +313,19 @@ void main() {
     expect(find.text('Budget locked'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Wishes tab opens the wish board and returns to dashboard', (
+    tester,
+  ) async {
+    final h = Harness();
+    await mount(tester, h);
+    await tester.tap(find.text('Wishes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dream a little'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    await tester.tap(find.text('Dashboard'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dream a little'), findsNothing);
+    expect(find.text('Accounts'), findsWidgets);
+  });
 }

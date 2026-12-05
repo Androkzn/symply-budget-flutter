@@ -7,6 +7,9 @@ enum EntityKind {
   monthBudget,
   transaction,
   settings,
+  // Appended after existing members: persisted ledgers name kinds by string.
+  wish,
+  wishEntry,
 }
 
 class ValidationError {
@@ -30,6 +33,16 @@ bool isIsoDate(Object? value) {
   }
   final date = DateTime.tryParse(value);
   return date != null && date.toIso8601String().substring(0, 10) == value;
+}
+
+bool isHttpUrl(Object? value) {
+  if (value is! String || value.length > 2048 || value != value.trim()) {
+    return false;
+  }
+  final uri = Uri.tryParse(value);
+  return uri != null &&
+      (uri.scheme == 'http' || uri.scheme == 'https') &&
+      uri.host.isNotEmpty;
 }
 
 String monthBudgetId(String categoryId, String month) {
@@ -72,13 +85,34 @@ const _schemas = <EntityKind, Map<String, String>>{
     'payee': 'payee',
     'note': 'note',
   },
+  EntityKind.wish: {
+    'title': 'title',
+    'notes': 'wishNotes',
+    'estimate': 'nonNegative',
+    'targetDate': 'date',
+    'status': 'wishStatus',
+    'order': 'order',
+  },
+  EntityKind.wishEntry: {
+    'wishId': 'uuid',
+    'kind': 'wishEntryKind',
+    'body': 'wishNotes',
+    'url': 'url',
+    'linkTitle': 'title',
+    'price': 'nonNegative',
+    'parentId': 'uuid',
+  },
   EntityKind.settings: {
     'name': 'name',
     'currency': 'currency',
     'monthStartDay': 'startDay',
   },
 };
-const _optional = {'toAccountId', 'categoryId', 'payee', 'note'};
+const _optional = <EntityKind, Set<String>>{
+  EntityKind.transaction: {'toAccountId', 'categoryId', 'payee', 'note'},
+  EntityKind.wish: {'notes', 'estimate', 'targetDate'},
+  EntityKind.wishEntry: {'body', 'url', 'linkTitle', 'price', 'parentId'},
+};
 
 /// Complete entities enforce cross-field rules; patches validate only supplied fields.
 List<ValidationError> validateEntityData(
@@ -99,7 +133,7 @@ List<ValidationError> validateEntityData(
     }
     final value = data[field];
     if (value == null) {
-      if (!(kind == EntityKind.transaction && _optional.contains(field))) {
+      if (!(_optional[kind]?.contains(field) ?? false)) {
         error('required', field);
       }
       continue;
@@ -125,6 +159,12 @@ List<ValidationError> validateEntityData(
         value is String && value.trim().isNotEmpty && value.length <= 60,
       'payee' => value is String && value.length <= 100,
       'note' => value is String && value.length <= 500,
+      'title' =>
+        value is String && value.trim().isNotEmpty && value.length <= 120,
+      'wishNotes' => value is String && value.length <= 1000,
+      'wishStatus' => ['active', 'achieved', 'archived'].contains(value),
+      'wishEntryKind' => ['note', 'link'].contains(value),
+      'url' => isHttpUrl(value),
       'uuid' => isUuid(value),
       'date' => isIsoDate(value),
       'order' => value is int && value >= 0 && value <= Money.maxMinor,
@@ -157,6 +197,19 @@ List<ValidationError> validateEntityData(
       } else if (['expense', 'income'].contains(data['kind'])) {
         if (data['categoryId'] == null) error('required', 'categoryId');
         if (data['toAccountId'] != null) error('not_allowed', 'toAccountId');
+      }
+    }
+    if (kind == EntityKind.wishEntry) {
+      final isLink = data['kind'] == 'link';
+      if (data['kind'] == 'note') {
+        if (data['body'] == null || '${data['body']}'.trim().isEmpty) {
+          error('required', 'body');
+        }
+        for (final f in ['url', 'linkTitle', 'price']) {
+          if (data[f] != null) error('not_allowed', f);
+        }
+      } else if (isLink && data['url'] == null) {
+        error('required', 'url');
       }
     }
   }

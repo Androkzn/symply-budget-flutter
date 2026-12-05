@@ -13,7 +13,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-HH-03 | Revoked device stops receiving changes and cannot decrypt the next key epoch. | crypto + API integration | Open |
 | AC-BUD-01 | Create/edit/delete expense and income offline; all projections update from the same operation log. | domain + journey | Open |
 | AC-BUD-02 | A 100.00 transfer changes both balances and leaves spending/income unchanged. | domain + journey | Open |
-| AC-BUD-03 | Randomized minor-unit arithmetic has no floating-point drift; division follows the specified rounding policy. | property test | Open |
+| AC-BUD-03 | Randomized minor-unit arithmetic has no floating-point drift; division follows the specified rounding policy. | property test | **Pass (Flutter)** 2026-12-05, see below |
 | AC-BUD-04 | Returns, tags, claims, tax, discounts, dates, bulk actions, and filters cover boundary and invalid inputs. | unit + component | Open |
 | AC-PLAN-01 | Year setup, timeline, caps, and sub-budgets produce consistent totals across dashboard and planning views. | domain + journey | Open |
 | AC-SAVE-01 | Savings entries, recurring payments, goals, history, imports, and forecasts agree across views. | domain + journey | Open |
@@ -170,3 +170,78 @@ fingerprint are in the private journal under `.sdd/evidence/flutter-relay-1203b/
 These are API/crypto/projection gates. The test coordinates requests directly;
 production UI orchestration, durable HDK/outbox/cursor/quarantine integration,
 native two-device operation and actual network-disabled observation remain open.
+
+## Relay engine startup recovery and round bounds · 2026-12-05
+
+Governing requirement: SB-SYNC-1 (offline operations ordered, idempotent, converge). Subset of AC-SYNC-01; the full case stays Open.
+
+`RelayEngine.recover()` re-reads the durable ledger and queues the device's own operations that have neither pending ciphertext nor a server receipt. Concurrent callers share one recovery, which is serialized with `queue()`. It never pulls, pushes or repeats an uncertain POST.
+
+| Check | Result |
+|---|---|
+| Baseline at `1ba1c76`: `flutter test --no-pub test/sync_engine test/inbox test/outbox test/domain/remote_ingest_test.dart` | 61 pass |
+| Same command after the change, which adds 7 engine cases: recovery idempotence, concurrent recovery plus queue (one signature, one key use, no network), closed budget, recovery after signer failure, 8-page pull bound, 500-row push bound, and ledger-write failure after staging | 68 pass, first attempt; `dart analyze --fatal-infos` clean |
+
+Source SHA-256: `lib/sync/relay_engine.dart` `3986ede1…8b97`, `test/sync_engine/relay_engine_test.dart` `d32912f9…079a`. These runs are host VM only and use a deterministic signer seam. The normal app does not call `recover()` yet. No native, two-device or network-disabled evidence exists. The receipt is in the private journal under `.sdd/evidence/flutter-engine-recovery-01/`.
+
+## AC-BUD-03 minor-unit property tests · 2026-12-05
+
+Governing requirements: SB-BUD-1 and SB-BUD-3. `test/domain/money_property_test.dart` runs 18 seeded properties with 10,000 cases each (default seed `20261205`; override with `MONEY_SEED`):
+
+- parse/format roundtrip for all supported currencies up to 2^53-1;
+- malformed input, too many decimals and overflow are rejected;
+- add/subtract match integer arithmetic exactly and throw `RangeError` instead of wrapping;
+- sums of many entries match an exact BigInt reference;
+- `divideHalfEven` rounds half-even, including negatives;
+- folded op-log totals and account balances equal an integer reference model, and transfers never change spending or income.
+
+| Command (integrated tree, base `1ba1c76`) | Result |
+|---|---|
+| `flutter test --no-pub test/domain test/budget_test.dart` before | 48 pass |
+| Same command after; `dart analyze --fatal-infos test/domain lib/domain` clean | 66 pass |
+
+No defect was found and no lib code changed. Rounding policy: the product baseline names none. Flutter `Money.divideHalfEven` (half-even, display-only) is the specified policy. RN `e112797` has no ledger division; it rounds half-up in floating point for display only (`src/utils/money.ts:175`). Flutter's policy is stricter and does not conflict. Parity with RN remains outside this Flutter readiness result.
+
+## Wishes domain, page and tab · 2026-12-05
+
+Governing requirement: SB-WISH-1. This covers the domain and component subset of AC-WISH-01; the full case stays Open because its two-device journey has not run. RN reference `e112797`: `localWishesApi.ts`, `WishesView.tsx`, `AddWishModal.tsx`, `WishDetailScreen.tsx` and `app/(tabs)/wishes.tsx`.
+
+- **Domain:** new entity kinds `EntityKind.wish` and `wishEntry` (note or link) are appended to the enum, so existing ledgers still decode.
+- **Rules:** RN ordering (order ascending, then newest first); active/achieved/archived lifecycle; http(s) links only; deleting a wish cascades to its entries.
+- **Convergence:** concurrent edits, reorders, status changes and delete-versus-edit converge to identical state in either exchange order. This is a domain test, not two devices.
+- **UI:** wishes page with form and detail feed, plus a fourth home tab called Wishes.
+
+| Command (integrated tree) | Result |
+|---|---|
+| `flutter test --no-pub test/wishes test/domain test/budget_ui test/budget_test.dart test/vault test/sync_engine` | 192 pass; `dart analyze --fatal-infos lib test` clean |
+| `flutter test --no-pub test/budget_ui test/wishes` after tab wiring and its widget test | 40 pass |
+
+Proposals not built, because they are outside the cited sources or deferred: photo/cover upload, wish→transaction link, drag reorder, author names, opening links in a browser, date picker, entry-edit/reply/archive UI. `test/widget_test.dart` was already unformatted at `1ba1c76`.
+
+## Household provisioning, invite, join and approval service · 2026-12-05
+
+Governing requirements: SB-HH-1/2/3 and SB-SYNC-3; wire operations from `specification/openapi.yaml`. This is a UI-free subset of AC-HH-01, which stays Open until the normal-app UI and a two-device journey exist.
+
+`lib/households/household_service.dart` covers:
+
+- **Provisioning:** the epoch-1 key is stored durably, the owner's own envelope is uploaded, and the budget is bound to the household.
+- **Unknown create outcome:** a durable pending record is kept, nothing is re-POSTed, and recovery reconciles by listing households.
+- **Invites:** typed errors for expired, used and revoked invites.
+- **Join and approval:** keys are installed only for the approved device, including historical epochs. A non-owner or stale-keyring approval is refused.
+- **Switching:** survives a vault reopen and sets aside every ledger.
+- **Locked vault:** fails closed before any network call.
+
+The tests use real AES-GCM, HKDF and vault encryption. P-256 key agreement is a test stand-in; native agreement stays covered only by device gates.
+
+| Command (integrated tree: `1ba1c76` + slice 1 + W1/W2/W3) | Result |
+|---|---|
+| `flutter test --no-pub test/households test/sync test/outbox test/sync_engine` (worker tree) | 145 before → 157 after |
+| `dart analyze --fatal-infos lib test integration_test` | No issues |
+| `flutter test --no-pub` (full host suite) | **688 pass, 15 skipped, 0 fail** |
+
+Open product/contract questions, not built:
+
+1. An invitee cannot read its own join request, so "rejected" looks the same as "pending".
+2. If the accept-invite response is lost, a retry hits "invite used".
+3. Leave household and owner removal need SB-HH-5 rotation and a product decision on what local data is kept.
+4. Reconcile can adopt a household that another device of the same user created at the same moment.

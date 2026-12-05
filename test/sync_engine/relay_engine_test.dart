@@ -117,6 +117,7 @@ class Harness {
   late RelayEngine engine;
   Map<int, HouseholdKey> keys = {};
   int storageFailures = 0;
+  bool failNextLedgerWrite = false;
   static Future<Harness> create({
     NativeVerify? verification,
     NativeSign? signing,
@@ -148,7 +149,13 @@ class Harness {
       state: BudgetState.fold([]),
       deviceId: id(1),
       memberId: id(2),
-      persist: (value) => h.vault.updateDevice((root) => {...root, ...value}),
+      persist: (value) async {
+        if (h.failNextLedgerWrite) {
+          h.failNextLedgerWrite = false;
+          throw StateError('synthetic ledger write failure');
+        }
+        await h.vault.updateDevice((root) => {...root, ...value});
+      },
     );
     h.engine = RelayEngine(
       budget: h.budget,
@@ -385,4 +392,182 @@ void main() {
       expect(await h.outbox.usage(), 1);
     },
   );
+
+  group('startup recovery', () {
+    test(
+      'queues only durable own operations lacking pending or receipt',
+      () async {
+        final h = await Harness.create();
+        final local = operation(device: 1, member: 2, n: 11);
+        await h.budget.mergeRemote([operation(), local]);
+        expect(await h.engine.recover(), 1);
+        final pending = await h.outbox.pending();
+        expect(pending.single.opId, local.opId);
+        expect(await h.engine.recover(), 0);
+        expect(
+          (await h.outbox.pending()).single.payload,
+          pending.single.payload,
+        );
+        expect(await h.outbox.usage(), 1);
+        expect((await h.engine.synchronize()).sent, 1);
+        expect(await h.engine.recover(), 0);
+        expect(await h.outbox.usage(), 1);
+        expect(h.relay.pushes, 1);
+      },
+    );
+
+    test(
+      'concurrent recoveries and a queue share one signature and key use',
+      () async {
+        final entered = Completer<void>();
+        final release = Completer<void>();
+        var signatures = 0;
+        final h = await Harness.create(
+          signing: (handle, message) async {
+            signatures++;
+            if (!entered.isCompleted) entered.complete();
+            await release.future;
+            return sign(handle, message);
+          },
+        );
+        final local = operation(device: 1, member: 2, n: 12);
+        await h.budget.mergeRemote([local]);
+        final first = h.engine.recover();
+        final second = h.engine.recover();
+        expect(identical(first, second), isTrue);
+        final queued = h.engine.queue([local]);
+        await entered.future;
+        release.complete();
+        expect(await first, 1);
+        await queued;
+        expect(signatures, 1);
+        expect(await h.outbox.usage(), 1);
+        expect((await h.outbox.pending()).single.opId, local.opId);
+        expect(await h.engine.recover(), 0);
+        expect(h.relay.pulls + h.relay.pushes, 0);
+      },
+    );
+
+    test(
+      'closed budget recovers nothing and does not touch the queue',
+      () async {
+        final h = await Harness.create();
+        await h.budget.mergeRemote([operation(device: 1, member: 2, n: 13)]);
+        h.budget.lock();
+        await expectLater(h.engine.recover(), throwsA(isA<VaultLocked>()));
+        expect(await h.outbox.pending(), isEmpty);
+        expect(await h.outbox.usage(), 0);
+      },
+    );
+
+    test(
+      'ledger operations survive a recovery after a queue write failed',
+      () async {
+        final h = await Harness.create(
+          signing: (_, _) async =>
+              throw StateError('native signer unavailable'),
+        );
+        final local = operation(device: 1, member: 2, n: 14);
+        await h.budget.mergeRemote([local]);
+        await expectLater(h.engine.recover(), throwsA(anything));
+        expect(await h.outbox.pending(), isEmpty);
+        expect(await h.outbox.queuedOrAcknowledgedIds(), isEmpty);
+        final retry = RelayEngine(
+          budget: h.budget,
+          vault: h.vault,
+          inbox: h.inbox,
+          outbox: h.outbox,
+          relay: h.relay,
+          keyring: () async => h.keys,
+          sign: sign,
+          verify: verify,
+          onStorageUnavailable: () async {},
+        );
+        expect(await retry.recover(), 1);
+        expect((await h.outbox.pending()).single.opId, local.opId);
+      },
+    );
+  });
+
+  group('round bounds and partial failure', () {
+    test(
+      'a round pulls at most eight pages and resumes from the stored cursor',
+      () async {
+        final h = await Harness.create();
+        final rows = [
+          for (var n = 1; n <= 10; n++)
+            await h.sealed(operation(n: 30 + n), seq: n),
+        ];
+        h.relay.fetch = (after) async {
+          final next = rows.where((row) => row.seq > after).take(1).toList();
+          final cursor = next.isEmpty ? after : next.single.seq;
+          return RelayPage(next, cursor < rows.last.seq, cursor);
+        };
+        final first = await h.engine.synchronize();
+        expect(h.relay.pulls, 8);
+        expect(first.received, 8);
+        expect(first.applied, 8);
+        expect(first.moreWork, isTrue);
+        expect(await h.inbox.cursor(), 8);
+        final second = await h.engine.synchronize();
+        expect(h.relay.pulls, 10);
+        expect(second.received, 2);
+        expect(second.moreWork, isFalse);
+        expect(await h.inbox.cursor(), 10);
+        expect(h.budget.operations, hasLength(10));
+      },
+    );
+
+    test(
+      'a round pushes at most 500 rows and leaves the rest pending',
+      () async {
+        final h = await Harness.create();
+        final local = [
+          for (var n = 1; n <= 501; n++)
+            operation(device: 1, member: 2, n: 1000 + n),
+        ];
+        await h.budget.mergeRemote(local);
+        expect(await h.engine.recover(), 501);
+        final sizes = <int>[];
+        h.relay.send = (rows) async {
+          sizes.add(rows.length);
+          return {for (var i = 0; i < rows.length; i++) rows[i].opId: i + 1};
+        };
+        final first = await h.engine.synchronize();
+        expect(first.sent, 500);
+        expect(first.moreWork, isTrue);
+        expect(await h.outbox.pending(), hasLength(1));
+        final second = await h.engine.synchronize();
+        expect(second.sent, 1);
+        expect(second.moreWork, isFalse);
+        expect(sizes, [500, 1]);
+        expect(await h.outbox.pending(), isEmpty);
+      },
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
+
+    test(
+      'ledger write failure after staging keeps ciphertext for the next round',
+      () async {
+        final h = await Harness.create();
+        final row = await h.sealed(operation());
+        h.page(row);
+        h.failNextLedgerWrite = true;
+        await expectLater(h.engine.synchronize(), throwsA(isA<StateError>()));
+        expect(h.budget.operations, isEmpty);
+        expect(h.budget.locked, isFalse);
+        expect(h.storageFailures, 0);
+        expect(await h.inbox.cursor(), 5);
+        expect(
+          (await h.inbox.pending()).single.sealed.payload,
+          row.sealed.payload,
+        );
+        final retry = await h.engine.synchronize();
+        expect(retry.received, 0);
+        expect(retry.applied, 1);
+        expect(await h.inbox.pending(), isEmpty);
+        expect(h.budget.view.accounts.single.name, 'Synthetic account');
+      },
+    );
+  });
 }

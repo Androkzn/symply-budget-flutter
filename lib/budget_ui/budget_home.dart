@@ -8,6 +8,7 @@ import '../domain/state.dart';
 import '../domain/validation.dart';
 import 'mortgage_page.dart';
 import '../export/export_page.dart';
+import '../wishes/wishes_page.dart';
 
 part 'budget_forms.dart';
 
@@ -103,6 +104,12 @@ class _BudgetHomeState extends State<BudgetHome> {
           final view = widget.controller.view;
           final summary = widget.controller.summary(_month);
           final busy = widget.controller.saving;
+          if (_tab == 3) {
+            return Scaffold(
+              body: WishesPage(controller: widget.controller),
+              bottomNavigationBar: _navigation(),
+            );
+          }
           return Scaffold(
             drawer: widget.householdsBuilder == null
                 ? null
@@ -228,29 +235,35 @@ class _BudgetHomeState extends State<BudgetHome> {
                 ],
               ),
             ),
-            bottomNavigationBar: NavigationBar(
-              selectedIndex: _tab,
-              onDestinationSelected: (index) => setState(() => _tab = index),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.dashboard_outlined),
-                  label: 'Dashboard',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.calendar_month_outlined),
-                  label: 'Planning',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.receipt_long_outlined),
-                  label: 'Spending',
-                ),
-              ],
-            ),
+            bottomNavigationBar: _navigation(),
           );
         },
       ),
     );
   }
+
+  Widget _navigation() => NavigationBar(
+    selectedIndex: _tab,
+    onDestinationSelected: (index) => setState(() => _tab = index),
+    destinations: const [
+      NavigationDestination(
+        icon: Icon(Icons.dashboard_outlined),
+        label: 'Dashboard',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.calendar_month_outlined),
+        label: 'Planning',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.receipt_long_outlined),
+        label: 'Spending',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.auto_awesome_outlined),
+        label: 'Wishes',
+      ),
+    ],
+  );
 
   List<Widget> _dashboard(BudgetView view, MonthSummary summary) => [
     _totals(summary),
