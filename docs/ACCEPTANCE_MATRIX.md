@@ -17,9 +17,9 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-BUD-04 | Returns, tags, claims, tax, discounts, dates, bulk actions, and filters cover boundary and invalid inputs. | unit + component | **Pass (Flutter)** 2026-12-05 at integrated main `849f0c8`, see below |
 | AC-PLAN-01 | Year setup, timeline, caps, and sub-budgets produce consistent totals across dashboard and planning views. | domain + journey | **Pass (Flutter, Android)** 2026-12-05 `pj12051446-d025`, `pj12051449-05d2` at main `c8b50e9`, see below |
 | AC-SAVE-01 | Savings entries, recurring payments, goals, history, imports, and forecasts agree across views. | domain + journey | **Pass (Flutter, Android)** 2026-12-05 `sv12051440-0548`, `sv12051443-eb24` at main `c8b50e9`, see below |
-| AC-PENSION-01 | Pension contributions, accounts, goals, members, import, and backfill preserve totals and ownership. | domain + journey | Open |
+| AC-PENSION-01 | Pension contributions, accounts, goals, members, import, and backfill preserve totals and ownership. | domain + journey | **Pass (Flutter, Android)** 2026-12-05 `pn12051633-b63d`, `pn12051636-647a` at main `5e23041`, see below |
 | AC-MORT-01 | Shared golden vectors cover zero-rate, Canadian fixed, variable, accelerated, renewal, and trigger-rate mortgages. | golden-vector unit | **Pass (Flutter)** 2026-12-05, see below |
-| AC-WISH-01 | Wish lifecycle and collaboration converge across two devices. | domain + journey | Open |
+| AC-WISH-01 | Wish lifecycle and collaboration converge across two devices. | domain + journey | **Pass (Flutter, Android)** 2026-12-05 `wd12051550-f455`, `wd12051603-9b56` (`9579bc9`), `wd12051620-4932` at main `5e23041`, see below |
 | AC-AI-01 | BYOK consent/key lifecycle and entitlement gates fail closed and never leak provider keys. | unit + API integration | Open |
 | AC-AI-02 | Receipt/document extraction remains a draft until confirmation; cancellation persists nothing. | integration + journey | Open |
 | AC-BACKUP-01 | Backup/restore round-trips supported data; wrong phrase, corrupt header, and unsupported version fail cleanly. | integration + native | **Pass (Flutter, Android)** 2026-12-05 `bk12051233-71ab`, `bk12051237-6dd0` (branch `d19b1a5`), `bk12051251-6f7b` (integrated main `f9691d1`), see below |
@@ -543,4 +543,48 @@ Runs:
 - `zk12051452-4c71` at integrated main `c8b50e9`: PASS. 0 hits in every source.
 
 Limits: Android emulators only, device private keys are non-exportable (the scan searches for their aliases), and the shared stand database includes earlier runs.
+
+## AC-WISH-01 two-device wishes · 2026-12-05
+
+`scripts/e2e/wish_two_device_journey.py` drives 17 phases on Budget-A (owner) and Budget-B (invitee). Online, the two devices create, edit, estimate, add links and notes, reorder, complete and delete wishes, including a delete that cascades the feed. Offline, both make concurrent edits to the same wish: the same field, and different fields. The journey covers reconnect, cold restarts and convergence. The host compares the wish projections, including deleted records, and the ledger digests byte for byte at three checkpoints. It checks RN e112797 `localWishesApi.ts:158-161, 170-174, 196-197, 250-252` and `projection.ts:24-27`.
+
+The journey found a real defect: concurrent edits to different fields of one wish lost one person's change. Wish edits now write only the changed fields (`lib/wishes/wish_actions.dart`, 3 host tests).
+
+Runs:
+- `wd12051512-8699`: FAIL, a test bug.
+- `wd12051550-f455`, `wd12051603-9b56` at `9579bc9`: PASS.
+- `wd12051620-4932` at integrated main `5e23041`: PASS.
+
+Open divergence (journal `delete-vs-concurrent-edit-divergence`): when an edit is stamped after a delete, Flutter brings the record back, following SPRING_TRD TR-OP-1, while RN `projection.ts:28-32` keeps the delete. The journey does not exercise that path.
+
+## AC-PENSION-01 pension and registered accounts · 2026-12-05
+
+The following are ported from RN e112797 into `lib/pension/` (`savingsLimits.ts`, `localRegisteredProjector.ts`, `localRegisteredApi.ts`, `normalizeRegisteredDraftLocal.ts`):
+- registered accounts (TFSA, RRSP with the 18% rule and pension adjustment, FHSA, DPSP/RPP);
+- per-member contribution lines;
+- recurring contributions;
+- backfill and delete-year;
+- import commit and undo;
+- room and goal projections.
+
+Pension is a sixth tab after Savings, as RN `BudgetScreen.tsx:275-282, 552-553` places it. Balances are a base plus the sum of transactions, so offline contributions from two devices both count. Ids are deterministic for member lines, recurring rows and imported rows.
+
+19 domain and widget tests cover:
+- totals across views;
+- ownership per member;
+- import and backfill;
+- persistence;
+- fold determinism;
+- two-device convergence;
+- invalid input.
+
+The Android journey covers setup online, then pension entry offline, then an offline cold restart.
+
+Runs: `pn12051633-b63d` and `pn12051636-647a` at main `5e23041`, both PASS in every phase.
+
+Gaps:
+- Offline import never succeeds, because RN's offline parser finds no contributions, the same as RN.
+- Limits exist only for 2025 and 2026.
+- Recompute drops the opening balance, an RN quirk kept.
+- The member roster is not yet connected to the household directory.
 
