@@ -15,8 +15,8 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-BUD-02 | A 100.00 transfer changes both balances and leaves spending/income unchanged. | domain + journey | **Pass (Flutter)** 2026-12-05, see below |
 | AC-BUD-03 | Randomized minor-unit arithmetic has no floating-point drift; division follows the specified rounding policy. | property test | **Pass (Flutter)** 2026-12-05, see below |
 | AC-BUD-04 | Returns, tags, claims, tax, discounts, dates, bulk actions, and filters cover boundary and invalid inputs. | unit + component | **Pass (Flutter)** 2026-12-05 at integrated main `849f0c8`, see below |
-| AC-PLAN-01 | Year setup, timeline, caps, and sub-budgets produce consistent totals across dashboard and planning views. | domain + journey | Open |
-| AC-SAVE-01 | Savings entries, recurring payments, goals, history, imports, and forecasts agree across views. | domain + journey | Open |
+| AC-PLAN-01 | Year setup, timeline, caps, and sub-budgets produce consistent totals across dashboard and planning views. | domain + journey | **Pass (Flutter, Android)** 2026-12-05 `pj12051446-d025`, `pj12051449-05d2` at main `c8b50e9`, see below |
+| AC-SAVE-01 | Savings entries, recurring payments, goals, history, imports, and forecasts agree across views. | domain + journey | **Pass (Flutter, Android)** 2026-12-05 `sv12051440-0548`, `sv12051443-eb24` at main `c8b50e9`, see below |
 | AC-PENSION-01 | Pension contributions, accounts, goals, members, import, and backfill preserve totals and ownership. | domain + journey | Open |
 | AC-MORT-01 | Shared golden vectors cover zero-rate, Canadian fixed, variable, accelerated, renewal, and trigger-rate mortgages. | golden-vector unit | **Pass (Flutter)** 2026-12-05, see below |
 | AC-WISH-01 | Wish lifecycle and collaboration converge across two devices. | domain + journey | Open |
@@ -25,7 +25,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-BACKUP-01 | Backup/restore round-trips supported data; wrong phrase, corrupt header, and unsupported version fail cleanly. | integration + native | **Pass (Flutter, Android)** 2026-12-05 `bk12051233-71ab`, `bk12051237-6dd0` (branch `d19b1a5`), `bk12051251-6f7b` (integrated main `f9691d1`), see below |
 | AC-BACKUP-02 | Drive backup upload/list/restore and offline/error fallback preserve the local recovery path. | integration + native | Open |
 | AC-SYNC-01 | Two offline devices make concurrent changes and converge to byte-equivalent projected state after reconnect. | two-client integration | **Pass (Flutter)** 2026-12-05 `td12051107-aa1a`, see below |
-| AC-ZK-01 | Automated database/log scan after sync finds no amount, payee, note, category, key, or recovery phrase. | security integration | Open |
+| AC-ZK-01 | Automated database/log scan after sync finds no amount, payee, note, category, key, or recovery phrase. | security integration | **Pass (Flutter, Android)** 2026-12-05 `zk12051310-2de5`, `zk12051321-d415` (`7b72694`), `zk12051452-4c71` at main `c8b50e9`, see below |
 | AC-PUSH-01 | Token registration/rotation/deletion works and a notification tap opens the intended object. | API + native | Open |
 | AC-BG-01 | Background execution syncs/backs up once, respects network/session state, and is safe to retry. | unit + native | Open |
 | AC-WIDGET-01 | App update reaches widget and Watch; household/currency changes replace stale snapshots. | native integration | Open |
@@ -499,3 +499,48 @@ Client gates (Flutter at `787234a`, RN e112797 cited for each):
 | Rotation (finish securing) | `households_page.dart:496`; service `:739` | No rotation control in the RN client; owner-only checkpoint publish `checkpoints.ts:60-62`, `:156`; device revoke owner-only `BudgetSyncScreen.tsx:507-512`, `:859`, `:871` |
 
 Flutter is stricter than RN for invite and approve: it hides them where RN relies on the server's 403. No `lib/households` change was needed. New tests: "adult is offered no owner action" (the hub with requests waiting and a rotation pending shows no Approve, Decline, Invite or Finish securing, and makes no requests call). A mutation that removes the requests-panel gate fails it. The adult service test now also refuses `revokeInvite`. Existing tests already covered adult removal and rotation (`household_leave_widgets_test.dart:232`, `:333`). Full host suite: 811 pass, 16 skipped (the stand matrix). Evidence is in the private journal under `.sdd/evidence/flutter-hh-authz-<runId>/`.
+
+## AC-PLAN-01 planning · 2026-12-05
+
+Year caps, "apply to the rest of the year", sub-budgets (amount or percent, with month overrides), planned items, the 8-horizon timeline and the all-planned explorer are ported from RN e112797 (`localBudgetApi.ts`, `budget-service.ts`, `BudgetMonthlyCapsScreen.tsx`, `budgetAllPlanningUtils.ts`) into `lib/planning/`. The page opens from "Planning tools" on the budget home.
+
+The planning view reads spent, budgets and income from the same `monthSummary` projection as the dashboard. Domain tests check agreement on 200 random ledgers, persistence, fold determinism, two-device convergence and invalid input.
+
+The Android journey drives the real entry point through a setup phase, an offline planning phase and an offline cold restart. At every step it checks that the screen, the dashboard and a fresh fold of the persisted vault agree.
+
+Runs:
+- Failed while the never-run journey was being fixed: `pj12051334-5615`, `pj12051339-d178` (at `38e4444`), then `pj12051415`–`pj12051427`. Every cause was a test bug: scrolling the wrong list, an off-screen summary, a read taken mid-animation, and a key-order comparison.
+- Passed: `pj12051446-d025` and `pj12051449-05d2` at `c8b50e9`.
+
+Proposals not built: recording planned spending as an expense, tags and recurrence on planned items, and AI affordability.
+
+## AC-SAVE-01 savings · 2026-12-05
+
+Savings income, spendings, monthly payments (scope, apply, propagate), income templates, goals, history, the four-scenario forecast, targets and paste import are ported from RN e112797 (`localSavingsApi.ts`, `localSavingsProjector.ts`, `scenarioProjection.ts`, `parseSavingsText.ts`) into `lib/savings/`. Savings is a fifth tab.
+
+Domain tests check agreement across views, persistence, fold order independence, two-device convergence (with deterministic ids for applied rows) and invalid input.
+
+The Android journey enters savings offline through the real tab. Every on-screen figure must equal the live projection, a fresh fold and the dashboard's Spent, and must survive a cold restart.
+
+Runs:
+- Failed: `sv12051350-9799`, `sv12051406-479c` (at `38e4444`), then `sv12051435`/`sv12051438`. Every cause was a test bug: lazily built rows that were never scrolled into view.
+- Passed: `sv12051440-0548` and `sv12051443-eb24` at `c8b50e9`.
+
+Gaps:
+- The forecast does not yet use the planning month caps.
+- Loans and renewals, savings categories and file-picker import are not ported.
+- Registered and pension accounts belong to AC-PENSION-01.
+
+## AC-ZK-01 zero-knowledge scan · 2026-12-05
+
+`scripts/e2e/zk_scan.py` runs the two-device household journey with per-run synthetic canaries: names, payees, notes, amounts, a wish, household data key bytes, Keystore key aliases and the recovery phrase, 112 search terms in all. It then scans every Postgres table and column, `pg_dump`, the API and DB container logs, the recorded HTTP traffic of both emulators, and both app sandboxes. Each term is also searched in decoded forms: base64, base64url, hex, gzip, URL and UTF-16.
+
+The negative controls (a live planted plaintext row plus 15 synthetic encodings) hit.
+
+Runs:
+- `zk12051304-ec66`: FAIL on an uncommitted trial. Causes were a 429 at registration and scanner false positives.
+- `zk12051310-2de5`, `zk12051321-d415` at `7b72694`: PASS.
+- `zk12051452-4c71` at integrated main `c8b50e9`: PASS. 0 hits in every source.
+
+Limits: Android emulators only, device private keys are non-exportable (the scan searches for their aliases), and the shared stand database includes earlier runs.
+
