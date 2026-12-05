@@ -10,6 +10,16 @@ import 'projections.dart';
 import 'state.dart';
 import 'validation.dart';
 
+export 'spending.dart';
+
+/// One entity change inside an atomic [BudgetController.editBatch].
+typedef BudgetEdit = ({
+  EntityKind entity,
+  String id,
+  Map<String, Object?>? fields,
+  bool delete,
+});
+
 /// Publishes edits only after their operation log has been durably encrypted.
 class BudgetController extends ChangeNotifier {
   BudgetController({
@@ -63,25 +73,69 @@ class BudgetController extends ChangeNotifier {
     required String id,
     Map<String, Object?>? fields,
     bool delete = false,
-  }) async {
+  }) => editBatch([(entity: entity, id: id, fields: fields, delete: delete)]);
+
+  /// Applies [edits] as consecutive operations committed in ONE durable write:
+  /// all of them become visible together or none do (bulk actions, SB-BUD-2).
+  Future<void> editBatch(List<BudgetEdit> edits) async {
     if (_saving) throw StateError('An edit is already being saved');
     final previous = _requireState();
-    final clock = _clock.send(_now().millisecondsSinceEpoch);
-    final op = BudgetOp(
-      opId: _nextId(),
-      hlc: clock.stamp,
-      deviceId: deviceId,
-      memberId: memberId,
-      entity: entity,
-      entityId: id,
-      action: delete ? OpAction.delete : OpAction.upsert,
-      fields: delete ? null : fields,
-    );
-    final candidate = previous.apply(op);
+    if (edits.isEmpty) return;
+    var clock = _clock;
+    final ops = <BudgetOp>[];
+    for (final change in edits) {
+      clock = clock.send(_now().millisecondsSinceEpoch);
+      ops.add(
+        BudgetOp(
+          opId: _nextId(),
+          hlc: clock.stamp,
+          deviceId: deviceId,
+          memberId: memberId,
+          entity: change.entity,
+          entityId: change.id,
+          action: change.delete ? OpAction.delete : OpAction.upsert,
+          fields: change.delete ? null : change.fields,
+        ),
+      );
+    }
+    final candidate = BudgetState.fold(ops, base: previous);
     if (candidate.view.invalid.isNotEmpty) {
       throw DomainException(candidate.view.invalid.expand((e) => e.errors));
     }
+    _checkSpendingWrites(previous, candidate, edits);
     await _commit(candidate, clock);
+  }
+
+  /// Local writes must not introduce a relational spending violation. A
+  /// violation already present (from a concurrent remote merge) does not block
+  /// unrelated edits to the same row.
+  void _checkSpendingWrites(
+    BudgetState previous,
+    BudgetState candidate,
+    List<BudgetEdit> edits,
+  ) {
+    final ids = {
+      for (final change in edits)
+        if (change.entity == EntityKind.transaction && !change.delete)
+          change.id,
+    };
+    if (ids.isEmpty) return;
+    final before = {
+      for (final t in previous.view.transactions)
+        if (ids.contains(t.id)) t.id: t,
+    };
+    final errors = <ValidationError>[];
+    for (final t in candidate.view.transactions) {
+      if (!ids.contains(t.id) || t.deleted) continue;
+      final known = {
+        for (final e in validateSpendingWrite(before[t.id]?.fields ?? const {}))
+          '$e',
+      };
+      errors.addAll(
+        validateSpendingWrite(t.fields).where((e) => !known.contains('$e')),
+      );
+    }
+    if (errors.isNotEmpty) throw DomainException(errors);
   }
 
   /// Merges authenticated operations supplied by the sync boundary. This method
