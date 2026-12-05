@@ -22,6 +22,9 @@ enum EntityKind {
   savingsRecurring,
   savingsIncomeTemplate,
   savingsTarget,
+  // Pension / registered accounts (SB-PENSION-1), appended likewise.
+  pensionAccount,
+  pensionTransaction,
 }
 
 /// Savings income source types: RN e112797 `src/api/savings.ts:30-51` and
@@ -284,6 +287,41 @@ const _schemas = <EntityKind, Map<String, String>>{
     'actualCost': 'nonNegative',
     'targetDate': 'date',
   },
+  // RN e112797 src/api/savings.ts RegisteredAccount; balance is derived
+  // (lib/pension/pension_model.dart), so only its base is stored.
+  EntityKind.pensionAccount: {
+    'memberId': 'uuid',
+    'accountType': 'registeredType',
+    'institution': 'name',
+    'isEmployerPlan': 'bool',
+    'employerName': 'name',
+    'balanceBase': 'money',
+    'startingRoom': 'nonNegative',
+    'annualLimitOverride': 'nonNegative',
+    'regularContribution': 'positive',
+    'annualGoal': 'positive',
+    'annualGoalPct': 'goalPct',
+    'isRoomOnly': 'bool',
+    'employerMatch': 'positive',
+    'recurringStartMonth': 'month',
+    'roomAsOfDate': 'date',
+    'priorEarnedIncome': 'nonNegative',
+    'pensionAdjustment': 'nonNegative',
+  },
+  // RN e112797 src/api/savings.ts RegisteredTransaction.
+  EntityKind.pensionTransaction: {
+    'accountId': 'uuid',
+    'type': 'registeredTxType',
+    'kind': 'registeredTxKind',
+    'contributor': 'contributor',
+    'amount': 'positive',
+    'date': 'date',
+    'taxYear': 'year',
+    'period': 'month',
+    'notes': 'note',
+    'source': 'recurringSource',
+    'importBatchId': 'uuid',
+  },
 };
 const _optional = <EntityKind, Set<String>>{
   EntityKind.transaction: {
@@ -328,6 +366,27 @@ const _optional = <EntityKind, Set<String>>{
     'dayOfMonth',
     'excludeFromCashflow',
     'memberId',
+  },
+  EntityKind.pensionAccount: {
+    'memberId',
+    'institution',
+    'employerName',
+    'startingRoom',
+    'annualLimitOverride',
+    'regularContribution',
+    'annualGoal',
+    'annualGoalPct',
+    'employerMatch',
+    'recurringStartMonth',
+    'roomAsOfDate',
+    'priorEarnedIncome',
+    'pensionAdjustment',
+  },
+  EntityKind.pensionTransaction: {
+    'taxYear',
+    'period',
+    'notes',
+    'importBatchId',
   },
 };
 
@@ -419,6 +478,11 @@ List<ValidationError> validateEntityData(
       'year' => value is int && value >= 1900 && value <= 9999,
       'monthList' => _isMonthList(value),
       'recurringSource' => ['manual', 'ai_import'].contains(value),
+      'registeredType' => registeredAccountTypes.contains(value),
+      'goalPct' => value is int && value >= 1 && value <= 100,
+      'registeredTxType' => ['contribution', 'withdrawal'].contains(value),
+      'registeredTxKind' => ['regular', 'manual'].contains(value),
+      'contributor' => ['self', 'employer'].contains(value),
       _ => false,
     };
     if (!valid) error('invalid_value', field);
@@ -485,6 +549,32 @@ List<ValidationError> validateEntityData(
     if (kind == EntityKind.savingsIncomeTemplate &&
         savingsIrregularIncomeSources.contains(data['sourceType'])) {
       error('invalid_value', 'sourceType');
+    }
+    if (kind == EntityKind.pensionAccount) {
+      // A goal is an amount or a percent of room, never both
+      // (localRegisteredApi.ts:366-375).
+      if (data['annualGoal'] != null && data['annualGoalPct'] != null) {
+        error('not_allowed', 'annualGoalPct');
+      }
+      // Room-only member lines exist for TFSA/RRSP only (:83-97, :186-213).
+      if (data['isRoomOnly'] == true &&
+          !['tfsa', 'rrsp'].contains(data['accountType'])) {
+        error('invalid_value', 'accountType');
+      }
+    }
+    if (kind == EntityKind.pensionTransaction) {
+      // Regular rows name their month; manual and imported rows have none
+      // (localRegisteredApi.ts:548-563, 672-687; localRegisteredProjector.ts:238-253).
+      if ((data['kind'] == 'regular') != (data['period'] != null)) {
+        error(data['period'] == null ? 'required' : 'not_allowed', 'period');
+      }
+      // Imported rows carry their batch (localRegisteredApi.ts:1069-1070).
+      if ((data['source'] == 'ai_import') != (data['importBatchId'] != null)) {
+        error(
+          data['importBatchId'] == null ? 'required' : 'not_allowed',
+          'importBatchId',
+        );
+      }
     }
   }
   return List.unmodifiable(errors);
@@ -556,3 +646,6 @@ List<ValidationError> validateSpendingWrite(Map<String, Object?> data) {
   }
   return List.unmodifiable(errors);
 }
+
+/// Registered account types (RN e112797 normalizeRegisteredDraftLocal.ts:8).
+const registeredAccountTypes = ['tfsa', 'rrsp', 'fhsa', 'dpsp', 'rpp'];
