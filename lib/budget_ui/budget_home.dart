@@ -9,6 +9,7 @@ import '../domain/projections.dart';
 import '../domain/state.dart';
 import '../domain/validation.dart';
 import 'mortgage_page.dart';
+import 'spending_list_page.dart';
 import '../export/export_page.dart';
 import '../planning/planning_page.dart';
 import '../savings/savings_page.dart';
@@ -463,6 +464,19 @@ class _BudgetHomeState extends State<BudgetHome> {
           'Add transaction',
           Icons.add,
           () => _open(_EditorKind.transaction),
+        ),
+        _action(
+          'Filter & select',
+          Icons.filter_list,
+          () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => SpendingListPage(
+                controller: widget.controller,
+                month: _month,
+                onOpen: (t) => _open(_EditorKind.transaction, entity: t),
+              ),
+            ),
+          ),
         ),
         _action(
           'Add account',

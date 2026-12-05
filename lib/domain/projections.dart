@@ -1,4 +1,5 @@
 import 'money.dart';
+import 'spending.dart';
 import 'state.dart';
 import 'validation.dart';
 
@@ -38,7 +39,8 @@ Money accountBalance(BudgetView view, String accountId) {
         .map(
           (t) => (
             kind: t.kind,
-            amount: t.amount,
+            // A claim costs paid − reimbursed (AC-BUD-04, spending.dart).
+            amount: t.netAmount,
             accountId: t.accountId,
             toAccountId: t.toAccountId,
           ),
@@ -120,12 +122,12 @@ MonthSummary monthSummary(BudgetView view, String month) {
       .where((t) => !t.deleted && t.date.startsWith('$month-'))
       .toList();
   final actuals = projectActuals(
-    transactions.map((t) => (kind: t.kind, amount: t.amount)),
+    transactions.map((t) => (kind: t.kind, amount: t.netAmount)),
     view.currency,
   );
   final spent = <String, Money>{};
   for (final t in transactions.where((t) => t.kind == 'expense')) {
-    spent[t.categoryId!] = (spent[t.categoryId!] ?? zero) + t.amount;
+    spent[t.categoryId!] = (spent[t.categoryId!] ?? zero) + t.netAmount;
   }
   final groupOrder = {
     for (final g in view.categoryGroups.where((g) => !g.deleted)) g.id: g.order,

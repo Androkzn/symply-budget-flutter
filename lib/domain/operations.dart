@@ -114,7 +114,8 @@ class BudgetOp {
       errors.addAll(validateEntityData(entity, fields, patch: true));
     }
     if (errors.isNotEmpty) throw DomainException(errors);
-    // Copy and freeze nested money maps so caller mutations cannot alter history.
+    // Copy and freeze nested money maps and tag lists so caller mutations
+    // cannot alter history.
     final frozen = fields?.map(
       (key, value) => MapEntry(
         key,
@@ -124,6 +125,8 @@ class BudgetOp {
             ? Map<String, Object?>.unmodifiable(
                 Map<String, Object?>.from(value),
               )
+            : value is List
+            ? List<Object?>.unmodifiable(value)
             : value,
       ),
     );

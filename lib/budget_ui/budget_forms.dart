@@ -28,6 +28,11 @@ class _BudgetEditorState extends State<_BudgetEditor> {
   String? _accountId, _destinationId, _categoryId, _groupId;
   String? _error;
   bool _working = false;
+  // Expense detail (AC-BUD-04): discount, tax, claim.
+  bool _discount = false;
+  String _taxMode = 'none';
+  String _claimType = 'none';
+  bool _settled = false;
   // Reuse the id on retry if group creation persisted but category saving failed.
   final _newCategoryId = newEntityId();
   final _newGroupId = newEntityId();
@@ -56,6 +61,25 @@ class _BudgetEditorState extends State<_BudgetEditor> {
     _field('payee', entity?.fields['payee'] as String? ?? '');
     _field('note', entity?.fields['note'] as String? ?? '');
     _field('date', entity?.fields['date'] as String? ?? '${widget.month}-01');
+    final detail = entity?.entity == EntityKind.transaction ? entity : null;
+    _field('tags', detail?.tags.join(', ') ?? '');
+    _discount = (detail?.saved.minor ?? 0) > 0;
+    _field('saved', _discount ? detail!.saved.toDecimalString() : '');
+    final hasTax = (detail?.tax.minor ?? 0) > 0;
+    // Only the total is stored, so a taxed row reopens as an amount line on
+    // its pre-tax subtotal (budgetTaxEntry.ts:128-142).
+    _taxMode = hasTax ? 'amount' : 'none';
+    _field('taxRate');
+    _field('taxAmount', hasTax ? detail!.tax.toDecimalString() : '');
+    _claimType = detail?.claimType ?? 'none';
+    _settled = detail?.claimSettled ?? false;
+    _field(
+      'reimbursed',
+      (detail?.reimbursed.minor ?? 0) > 0
+          ? detail!.reimbursed.toDecimalString()
+          : '',
+    );
+    _field('followUp', detail?.claimFollowUpDate ?? '');
     final allocation = widget.kind == _EditorKind.allocation
         ? view.monthBudgets
               .where(
@@ -66,7 +90,7 @@ class _BudgetEditorState extends State<_BudgetEditor> {
     _field(
       'amount',
       widget.kind == _EditorKind.transaction && entity != null
-          ? entity.amount.toDecimalString()
+          ? (hasTax ? entity.subtotal : entity.amount).toDecimalString()
           : allocation?.amount.toDecimalString() ??
                 (widget.kind == _EditorKind.account
                     ? Money(0, currency: view.currency).toDecimalString()
@@ -191,7 +215,15 @@ class _BudgetEditorState extends State<_BudgetEditor> {
               (_kind != 'transfer' && !categories.contains(_categoryId))) {
             throw ArgumentError('Choose active accounts and a category');
           }
-          final amount = Money.parse(_field('amount').text, currency);
+          final typed = Money.parse(_field('amount').text, currency);
+          final expense = _kind == 'expense';
+          final taxed = expense
+              ? applyTax(typed, _taxLines(currency))
+              : (amount: typed, tax: Money(0, currency: currency));
+          final amount = taxed.amount;
+          final detail = expense
+              ? _detailFields(amount, taxed.tax, currency)
+              : clearedDetailFields();
           if (widget.entity == null) {
             await controller.addTransaction(
               kind: _kind,
@@ -202,6 +234,7 @@ class _BudgetEditorState extends State<_BudgetEditor> {
               toAccountId: _kind == 'transfer' ? _destinationId : null,
               payee: _field('payee').text,
               note: _field('note').text,
+              detail: detail,
             );
           } else {
             await controller.edit(
@@ -220,11 +253,217 @@ class _BudgetEditorState extends State<_BudgetEditor> {
                 'note': _field('note').text.trim().isEmpty
                     ? null
                     : _field('note').text.trim(),
+                // Clear only detail the row has; add what is set.
+                for (final entry in detail.entries)
+                  if (entry.value != null ||
+                      widget.entity!.fields.containsKey(entry.key))
+                    entry.key: entry.value,
               },
             );
           }
       }
     });
+  }
+
+  List<TaxLine> _taxLines(String currency) => switch (_taxMode) {
+    'rate' => [TaxLine.percent(parseTaxPercent(_field('taxRate').text))],
+    'amount' => [
+      TaxLine.amount(Money.parse(_field('taxAmount').text, currency)),
+    ],
+    _ => const [],
+  };
+
+  Map<String, Object?> _detailFields(Money amount, Money tax, String currency) {
+    final claim = _claimType == 'none' ? null : _claimType;
+    final reimbursed = _field('reimbursed').text.trim();
+    final followUp = _field('followUp').text.trim();
+    return expenseDetailFields(
+      amount: amount,
+      tags: parseTagInput(_field('tags').text),
+      saved: _discount && _field('saved').text.trim().isNotEmpty
+          ? Money.parse(_field('saved').text, currency)
+          : null,
+      tax: tax,
+      claimType: claim,
+      reimbursed: claim == null || reimbursed.isEmpty
+          ? null
+          : Money.parse(reimbursed, currency),
+      reimbursedDate: claim == null ? null : widget.entity?.reimbursedDate,
+      claimFollowUpDate: followUp.isEmpty ? null : followUp,
+      claimSettled: _settled,
+    );
+  }
+
+  /// Tax-inclusive total currently typed, or null while any part is invalid.
+  Money? _typedPaid() {
+    final currency = widget.controller.view.currency;
+    try {
+      return applyTax(
+        Money.parse(_field('amount').text, currency),
+        _taxLines(currency),
+      ).amount;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String? _nonNegativeMoney(String? value, String what) {
+    final currency = widget.controller.view.currency;
+    try {
+      if (Money.parse(value ?? '', currency).minor < 0) {
+        return '$what cannot be negative.';
+      }
+    } catch (_) {
+      return 'Enter an exact amount in $currency '
+          'with up to ${Money.exponents[currency]} decimal places.';
+    }
+    return null;
+  }
+
+  String? _tagsError(String? value) {
+    final raw = {
+      for (final part in (value ?? '').split(','))
+        if (tagKey(part).isNotEmpty) tagKey(part),
+    };
+    return raw.length > maxTagsPerSpending
+        ? 'Use at most $maxTagsPerSpending tags.'
+        : null;
+  }
+
+  String? _taxRateError(String? value) {
+    try {
+      parseTaxPercent(value ?? '');
+      return null;
+    } catch (_) {
+      return 'Enter a rate from 0 to 30% in steps of 0.025.';
+    }
+  }
+
+  String? _reimbursedError(String? value) {
+    if ((value ?? '').trim().isEmpty) return null;
+    final shape = _nonNegativeMoney(value, 'Reimbursed');
+    if (shape != null) return shape;
+    final paid = _typedPaid();
+    final back = Money.parse(value!, widget.controller.view.currency);
+    // "Reimbursed can't be more than you paid" (BudgetItemFormScreen.tsx:1020).
+    return paid != null && back.minor > paid.minor
+        ? "Reimbursed can't be more than you paid."
+        : null;
+  }
+
+  Future<void> _return() async {
+    final entity = widget.entity!;
+    final plan = await showDialog<ReturnPlan>(
+      context: context,
+      builder: (_) =>
+          _ReturnDialog(controller: widget.controller, transaction: entity),
+    );
+    if (plan != null && mounted && !widget.controller.locked) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  List<Widget> _expenseDetail(BudgetView view) {
+    final currency = view.currency;
+    final entity = widget.entity;
+    final claimRow = entity != null && entity.isClaim;
+    return [
+      _text('tags', 'Tags (comma-separated, optional)', validator: _tagsError),
+      SwitchListTile(
+        key: const ValueKey('switch-discount'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('On sale / discount'),
+        value: _discount,
+        onChanged: (value) => setState(() => _discount = value),
+      ),
+      if (_discount)
+        _text(
+          'saved',
+          'Saved on discount ($currency)',
+          validator: (value) => (value ?? '').trim().isEmpty
+              ? null
+              : _nonNegativeMoney(value, 'Discount'),
+          amount: true,
+        ),
+      _select('Sales tax', _taxMode, const {
+        'none': 'No tax',
+        'rate': 'Rate (%)',
+        'amount': 'Amount from receipt',
+      }, (value) => _taxMode = value!),
+      if (_taxMode == 'rate')
+        _text(
+          'taxRate',
+          'Tax rate (%)',
+          validator: _taxRateError,
+          amount: true,
+        ),
+      if (_taxMode == 'amount')
+        _text(
+          'taxAmount',
+          'Tax amount ($currency)',
+          validator: (value) => _nonNegativeMoney(value, 'Tax'),
+          amount: true,
+        ),
+      if (_taxMode != 'none')
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Text(
+            'Amount is before tax; tax is added on top.',
+            key: const ValueKey('tax-hint'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      _select(
+        'Insurance claim',
+        _claimType,
+        {'none': 'Not a claim', ...claimTypeLabels},
+        (value) {
+          _claimType = value!;
+          if (_claimType != 'none' && _field('followUp').text.isEmpty) {
+            _field('followUp').text = defaultClaimFollowUpDate(DateTime.now());
+          }
+        },
+      ),
+      if (_claimType != 'none') ...[
+        _text(
+          'reimbursed',
+          'Reimbursed ($currency, optional)',
+          validator: _reimbursedError,
+          amount: true,
+        ),
+        SwitchListTile(
+          key: const ValueKey('switch-settled'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Insurer has decided (settled)'),
+          value: _settled,
+          onChanged: (value) => setState(() => _settled = value),
+        ),
+        _text(
+          'followUp',
+          'Follow-up date (YYYY-MM-DD, optional)',
+          validator: (value) =>
+              (value ?? '').trim().isEmpty || isIsoDate(value!.trim())
+              ? null
+              : 'Enter a valid date as YYYY-MM-DD.',
+        ),
+        if (claimRow)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(
+              [
+                claimStatusLabels[claimStatus(entity)]!,
+                if (reimbursedPercent(
+                      entity.amount.minor,
+                      entity.reimbursed.minor,
+                    )
+                    case final percent?)
+                  formatReimbursedPercent(percent),
+              ].join(' · '),
+              key: const ValueKey('claim-status'),
+            ),
+          ),
+      ],
+    ];
   }
 
   Future<void> _delete() async {
@@ -492,6 +731,7 @@ class _BudgetEditorState extends State<_BudgetEditor> {
                                 const _Notice(
                                   'Close this editor and add the missing account or category using the buttons on Spending.',
                                 ),
+                              if (_kind == 'expense') ..._expenseDetail(view),
                               _text(
                                 'payee',
                                 'Payee (optional)',
@@ -520,6 +760,14 @@ class _BudgetEditorState extends State<_BudgetEditor> {
                         child: Text(busy ? 'Saving…' : 'Save'),
                       ),
                       if (widget.kind == _EditorKind.transaction &&
+                          widget.entity?.kind == 'expense' &&
+                          !widget.entity!.isClaim)
+                        TextButton.icon(
+                          onPressed: busy ? null : _return,
+                          icon: const Icon(Icons.assignment_return_outlined),
+                          label: const Text('Return purchase'),
+                        ),
+                      if (widget.kind == _EditorKind.transaction &&
                           widget.entity != null)
                         TextButton.icon(
                           onPressed: busy ? null : _delete,
@@ -535,5 +783,138 @@ class _BudgetEditorState extends State<_BudgetEditor> {
         ),
       );
     },
+  );
+}
+
+/// Records a return on one spending (RN BudgetReturnSheet.tsx): seeded with
+/// the full amount and today, it says before submitting whether the spending
+/// will be removed or reduced.
+class _ReturnDialog extends StatefulWidget {
+  const _ReturnDialog({required this.controller, required this.transaction});
+  final BudgetController controller;
+  final BudgetEntity transaction;
+
+  @override
+  State<_ReturnDialog> createState() => _ReturnDialogState();
+}
+
+class _ReturnDialogState extends State<_ReturnDialog> {
+  late final _amount = TextEditingController(
+    text: widget.transaction.amount.toDecimalString(),
+  );
+  late final _date = TextEditingController(text: localDateKey(DateTime.now()));
+  String? _error;
+  bool _working = false;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _date.dispose();
+    super.dispose();
+  }
+
+  Money? get _refund {
+    try {
+      final value = Money.parse(
+        _amount.text,
+        widget.transaction.amount.currency,
+      );
+      return value.minor > 0 ? value : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String get _effect {
+    final refund = _refund;
+    if (refund == null) return 'Enter what came back.';
+    if (refund.minor >= widget.transaction.amount.minor) {
+      return 'The whole amount came back, so this spending is removed.';
+    }
+    return 'This spending is reduced to '
+        '${widget.transaction.amount - refund}.';
+  }
+
+  Future<void> _submit() async {
+    final refund = _refund;
+    if (refund == null) {
+      setState(() => _error = 'Enter a return amount greater than zero.');
+      return;
+    }
+    if (!isIsoDate(_date.text.trim())) {
+      setState(() => _error = 'Enter a valid date as YYYY-MM-DD.');
+      return;
+    }
+    if (widget.controller.saving || widget.controller.locked) return;
+    setState(() {
+      _working = true;
+      _error = null;
+    });
+    try {
+      final plan = await widget.controller.returnTransaction(
+        widget.transaction.id,
+        refund,
+        _date.text.trim(),
+      );
+      if (mounted) Navigator.of(context).pop(plan);
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = error is DomainException
+              ? 'Check the entered fields: $error'
+              : 'Could not record this return. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Return purchase'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Paid ${widget.transaction.amount} on ${widget.transaction.date}',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('field-returnAmount'),
+            controller: _amount,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText:
+                  'Amount returned (${widget.transaction.amount.currency})',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('field-returnDate'),
+            controller: _date,
+            decoration: const InputDecoration(
+              labelText: 'Return date (YYYY-MM-DD)',
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(_effect, key: const ValueKey('return-effect')),
+          if (_error != null) _Notice(_error!, error: true),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _working ? null : () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: _working ? null : _submit,
+        child: const Text('Record return'),
+      ),
+    ],
   );
 }

@@ -1,4 +1,5 @@
 import 'money.dart';
+import 'tags.dart';
 
 enum EntityKind {
   account,
@@ -179,6 +180,15 @@ const _schemas = <EntityKind, Map<String, String>>{
     'categoryId': 'uuid',
     'payee': 'payee',
     'note': 'note',
+    // AC-BUD-04 spending detail (RN e112797 src/api/budget.ts:480-530).
+    'tags': 'tags',
+    'saved': 'nonNegative',
+    'tax': 'nonNegative',
+    'claimType': 'claimType',
+    'reimbursed': 'nonNegative',
+    'reimbursedDate': 'date',
+    'claimFollowUpDate': 'date',
+    'claimSettled': 'bool',
   },
   EntityKind.wish: {
     'title': 'title',
@@ -276,7 +286,13 @@ const _schemas = <EntityKind, Map<String, String>>{
   },
 };
 const _optional = <EntityKind, Set<String>>{
-  EntityKind.transaction: {'toAccountId', 'categoryId', 'payee', 'note'},
+  EntityKind.transaction: {
+    'toAccountId',
+    'categoryId',
+    'payee',
+    'note',
+    ...spendingDetailFields,
+  },
   EntityKind.wish: {'notes', 'estimate', 'targetDate'},
   EntityKind.wishEntry: {'body', 'url', 'linkTitle', 'price', 'parentId'},
   EntityKind.subBudget: {'amount', 'percentBps'},
@@ -365,6 +381,8 @@ List<ValidationError> validateEntityData(
       'wishNotes' => value is String && value.length <= 1000,
       'wishStatus' => ['active', 'achieved', 'archived'].contains(value),
       'wishEntryKind' => ['note', 'link'].contains(value),
+      'tags' => isStoredTagList(value),
+      'claimType' => claimTypes.contains(value),
       'url' => isHttpUrl(value),
       'uuid' => isUuid(value),
       'date' => isIsoDate(value),
@@ -467,6 +485,73 @@ List<ValidationError> validateEntityData(
     if (kind == EntityKind.savingsIncomeTemplate &&
         savingsIrregularIncomeSources.contains(data['sourceType'])) {
       error('invalid_value', 'sourceType');
+    }
+  }
+  return List.unmodifiable(errors);
+}
+
+/// Insurance claim kinds (RN e112797 src/features/budget/claims/claims.ts:3).
+const claimTypes = ['health', 'pet', 'car', 'property'];
+
+/// Optional transaction fields that only an expense may carry: RN keeps them
+/// on the Expense row (src/api/budget.ts:480-530); income and transfers have
+/// none of them.
+const spendingDetailFields = {
+  'tags',
+  'saved',
+  'tax',
+  'claimType',
+  'reimbursed',
+  'reimbursedDate',
+  'claimFollowUpDate',
+  'claimSettled',
+};
+
+/// Claim-only fields; RN clears them when a row stops being a claim
+/// (src/features/budget/local/localBudgetApi.ts:1039-1048).
+const claimDetailFields = {
+  'reimbursed',
+  'reimbursedDate',
+  'claimFollowUpDate',
+  'claimSettled',
+};
+
+/// Relational rules for a complete transaction as a local write leaves it.
+///
+/// They are checked when this device writes, not when a remote patch merges:
+/// concurrent field-level edits can legitimately combine (for example a
+/// reimbursement recorded while another device lowers the amount), and readers
+/// cap such values instead (claims.ts:169-171).
+List<ValidationError> validateSpendingWrite(Map<String, Object?> data) {
+  final errors = <ValidationError>[];
+  void error(String code, String field) =>
+      errors.add(ValidationError('validation.$code', field));
+  if (data['kind'] != 'expense') {
+    for (final field in spendingDetailFields) {
+      if (data[field] != null) error('not_allowed', field);
+    }
+    return List.unmodifiable(errors);
+  }
+  if (data['claimType'] == null) {
+    for (final field in claimDetailFields) {
+      if (data[field] != null) error('not_allowed', field);
+    }
+  }
+  int? minor(String field) {
+    try {
+      return data[field] == null ? null : Money.fromJson(data[field]).minor;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  final amount = minor('amount');
+  if (amount != null) {
+    // Tax is included in the tax-inclusive amount (api/budget.ts:487-489).
+    if ((minor('tax') ?? 0) > amount) error('exceeds_amount', 'tax');
+    // "Reimbursed can't be more than you paid" (BudgetItemFormScreen.tsx:1019).
+    if ((minor('reimbursed') ?? 0) > amount) {
+      error('exceeds_amount', 'reimbursed');
     }
   }
   return List.unmodifiable(errors);

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
 import 'package:symply_budget_flutter/planning/planning_page.dart';
 import 'package:symply_budget_flutter/savings/savings_page.dart';
+import 'package:symply_budget_flutter/budget_ui/spending_list_page.dart';
 import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
 
@@ -375,5 +376,14 @@ void main() {
     await tester.tap(find.text('Dashboard').last);
     await tester.pumpAndSettle();
     expect(find.byType(SavingsPage), findsNothing);
+  });
+
+  testWidgets('Filter & select opens the spending list', (tester) async {
+    final h = Harness();
+    await mount(tester, h);
+    await tester.tap(find.text('Spending').last);
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Filter & select');
+    expect(find.byType(SpendingListPage), findsOneWidget);
   });
 }
