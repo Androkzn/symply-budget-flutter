@@ -227,6 +227,9 @@ class BudgetController extends ChangeNotifier {
     String? toAccountId,
     String? payee,
     String? note,
+
+    /// Expense detail ([expenseDetailFields]); null entries are omitted.
+    Map<String, Object?> detail = const {},
   }) async {
     final accounts = view.accounts
         .where((a) => !a.archived)
@@ -252,6 +255,8 @@ class BudgetController extends ChangeNotifier {
         'toAccountId': ?toAccountId,
         if (payee != null && payee.isNotEmpty) 'payee': payee.trim(),
         if (note != null && note.isNotEmpty) 'note': note.trim(),
+        for (final entry in detail.entries)
+          if (entry.value != null) entry.key: entry.value,
       },
     );
   }

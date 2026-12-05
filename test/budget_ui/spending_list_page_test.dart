@@ -1,0 +1,367 @@
+// AC-BUD-04 component layer: spending filters, sort and bulk actions.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:symply_budget_flutter/budget_ui/spending_list_page.dart';
+import 'package:symply_budget_flutter/domain/budget.dart';
+import 'package:symply_budget_flutter/domain/budget_controller.dart';
+
+String uuid(int value) =>
+    '00000000-0000-4000-8000-${value.toString().padLeft(12, '0')}';
+
+final accountId = uuid(3);
+final food = uuid(5);
+final home = uuid(6);
+
+class Harness {
+  final writes = <Map<String, Object?>>[];
+  int next = 100;
+  late final controller = BudgetController(
+    state: BudgetState.fold([]),
+    deviceId: uuid(1),
+    memberId: uuid(2),
+    now: () => DateTime(2026, 12, 3),
+    nextId: () => uuid(next++),
+    persist: (snapshot) async => writes.add(snapshot),
+  );
+  BudgetState get restored => BudgetState.fromJson(
+    Map<String, Object?>.from(writes.last['ledger'] as Map),
+  );
+  final ids = <String, String>{};
+  BudgetEntity row(String payee) =>
+      controller.view.transactions.firstWhere((t) => t.id == ids[payee]);
+
+  Future<void> seed() async {
+    await controller.edit(
+      entity: EntityKind.account,
+      id: accountId,
+      fields: {
+        'name': 'Chequing',
+        'type': 'chequing',
+        'openingBalance': const Money(100000).toJson(),
+        'archived': false,
+      },
+    );
+    await controller.edit(
+      entity: EntityKind.categoryGroup,
+      id: uuid(4),
+      fields: {'name': 'Everyday', 'order': 0},
+    );
+    for (final (id, name) in [(food, 'Groceries'), (home, 'Home')]) {
+      await controller.edit(
+        entity: EntityKind.category,
+        id: id,
+        fields: {
+          'name': name,
+          'groupId': uuid(4),
+          'order': 0,
+          'archived': false,
+        },
+      );
+    }
+    Future<void> add(
+      String payee,
+      int minor,
+      String date, {
+      String kind = 'expense',
+      String? category,
+      String? note,
+      Map<String, Object?> detail = const {},
+    }) async {
+      final id = controller.newId();
+      ids[payee] = id;
+      await controller.edit(
+        entity: EntityKind.transaction,
+        id: id,
+        fields: {
+          'kind': kind,
+          'amount': Money(minor).toJson(),
+          'date': date,
+          'accountId': accountId,
+          'categoryId': category ?? food,
+          'payee': payee,
+          'note': ?note,
+          ...detail,
+        },
+      );
+    }
+
+    await add(
+      'Costco',
+      499,
+      '2026-12-01',
+      note: 'Milk',
+      detail: {
+        'tags': ['Kitchen'],
+      },
+    );
+    await add(
+      'Vet',
+      12000,
+      '2026-12-02',
+      detail: {'claimType': 'pet', 'reimbursed': const Money(11000).toJson()},
+    );
+    await add(
+      'Mirror',
+      4500,
+      '2026-12-02',
+      category: home,
+      detail: {
+        'tags': ['Bathroom', 'Kitchen'],
+        'saved': const Money(500).toJson(),
+      },
+    );
+    await add(
+      'Tiles',
+      2000,
+      '2026-11-30',
+      category: home,
+      detail: {
+        'tags': ['Bathroom'],
+      },
+    );
+    await add('Payroll', 300000, '2026-12-01', kind: 'income');
+  }
+}
+
+Future<(Harness, List<BudgetEntity>)> mount(WidgetTester tester) async {
+  final h = Harness();
+  await h.seed();
+  final opened = <BudgetEntity>[];
+  tester.view.physicalSize = const Size(1000, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(h.controller.dispose);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: SpendingListPage(
+        controller: h.controller,
+        month: '2026-12',
+        onOpen: opened.add,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return (h, opened);
+}
+
+Future<void> tapText(WidgetTester tester, String text) async {
+  final finder = find.text(text).last;
+  await tester.ensureVisible(finder);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+/// Payees of the spending rows in display order (same date ties fall back
+/// to record time, then id: Vet was recorded before Mirror).
+List<String> listed(WidgetTester tester) => [
+  for (final element in find.byType(ListTile).evaluate())
+    if ((element.widget as ListTile)
+        case ListTile(
+          key: ValueKey<String>(:final value),
+          title: Text(:final data?),
+        )
+        when value.startsWith('spending-'))
+      data.split(' · ').first,
+];
+
+Future<void> selectRows(
+  WidgetTester tester,
+  Harness h,
+  List<String> payees,
+) async {
+  await tester.tap(find.byKey(const ValueKey('toggle-select')));
+  await tester.pumpAndSettle();
+  for (final payee in payees) {
+    final tile = find.byKey(ValueKey('select-${h.ids[payee]}'));
+    await tester.ensureVisible(tile);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+  }
+}
+
+Future<void> chooseField(WidgetTester tester, String field) async {
+  await tester.tap(
+    find.byWidgetPredicate(
+      (w) =>
+          w is DropdownButtonFormField<String> &&
+          w.decoration.labelText == 'Field',
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(field).last);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('month list shows expenses only, newest first, net amounts', (
+    tester,
+  ) async {
+    final (h, opened) = await mount(tester);
+    expect(listed(tester), ['Vet', 'Mirror', 'Costco']);
+    expect(find.text('Vet · CAD 10.00'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('spending-summary'))).data,
+      'Saved on discounts CAD 5.00 · Tax CAD 0.00 · '
+      'Claims outstanding CAD 10.00',
+    );
+    await tester.tap(find.byKey(ValueKey('spending-${h.ids['Costco']}')));
+    expect(opened.single.id, h.ids['Costco']);
+  });
+
+  testWidgets('search, chips, sort and all-months filter the list', (
+    tester,
+  ) async {
+    await mount(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('spending-search')),
+      'COSTCO milk',
+    );
+    await tester.pumpAndSettle();
+    expect(listed(tester), ['Costco']);
+    await tester.enterText(
+      find.byKey(const ValueKey('spending-search')),
+      'pets',
+    );
+    await tester.pumpAndSettle();
+    expect(listed(tester), ['Vet']);
+    await tester.enterText(
+      find.byKey(const ValueKey('spending-search')),
+      'zzz',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No spendings match.'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('spending-search')), '');
+    await tester.pumpAndSettle();
+
+    await tapText(tester, 'Filters');
+    await tapText(tester, '#Bathroom');
+    expect(listed(tester), ['Mirror']);
+    await tapText(tester, 'All months');
+    expect(listed(tester), ['Mirror', 'Tiles']);
+    expect(find.text('Filters (1)'), findsOneWidget);
+    await tapText(tester, 'Amount ↑');
+    expect(listed(tester), ['Tiles', 'Mirror']);
+    expect(find.text('Filters (2)'), findsOneWidget);
+    await tapText(tester, 'Clear filters');
+    expect(find.text('Filters'), findsOneWidget);
+    expect(listed(tester), ['Vet', 'Mirror', 'Costco', 'Tiles']);
+    await tapText(tester, 'Pet claim');
+    expect(listed(tester), ['Vet']);
+    await tapText(tester, 'Pet claim');
+    await tapText(tester, 'Groceries');
+    await tapText(tester, 'Amount ↓');
+    expect(listed(tester), ['Vet', 'Costco']);
+    await tapText(tester, 'No category');
+    expect(listed(tester), ['Vet', 'Costco']);
+  });
+
+  testWidgets('bulk tags merge and bulk category apply in one write each', (
+    tester,
+  ) async {
+    final (h, _) = await mount(tester);
+    final writes = h.writes.length;
+    await selectRows(tester, h, ['Costco', 'Mirror']);
+    expect(find.text('2 selected'), findsOneWidget);
+    await tapText(tester, 'Edit 2');
+    await chooseField(tester, 'Tags');
+    expect(find.text('#Kitchen (2)'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('field-bulkValue')),
+      'bathroom, Deck',
+    );
+    await tapText(tester, '#Kitchen (2)');
+    await tapText(tester, 'Apply');
+    expect(h.writes.length, writes + 1);
+    expect(h.row('Costco').tags, ['Bathroom', 'Deck']); // household spelling
+    expect(h.row('Mirror').tags, ['Bathroom', 'Deck']);
+    expect(find.text('Select'), findsOneWidget); // selection ended
+
+    await selectRows(tester, h, ['Costco', 'Vet']);
+    await tapText(tester, 'Edit 2');
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) =>
+            w is DropdownButtonFormField<String> &&
+            w.decoration.labelText == 'Category',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Home').last);
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Apply');
+    expect(h.writes.length, writes + 2);
+    expect(
+      h.restored.view.transactions
+          .where((t) => t.categoryId == home)
+          .map((t) => t.fields['payee'])
+          .toSet(),
+      {'Costco', 'Vet', 'Mirror', 'Tiles'},
+    );
+  });
+
+  testWidgets('invalid bulk edits are refused in the dialog', (tester) async {
+    final (h, _) = await mount(tester);
+    final writes = h.writes.length;
+    await selectRows(tester, h, ['Costco']);
+    await tapText(tester, 'Edit 1');
+    await tapText(tester, 'Apply');
+    expect(find.text('Choose a category.'), findsOneWidget);
+    await chooseField(tester, 'Date');
+    await tester.enterText(
+      find.byKey(const ValueKey('field-bulkValue')),
+      '2026-02-29',
+    );
+    await tapText(tester, 'Apply');
+    expect(find.text('Enter a valid date as YYYY-MM-DD.'), findsOneWidget);
+    await chooseField(tester, 'Name');
+    await tester.enterText(
+      find.byKey(const ValueKey('field-bulkValue')),
+      '   ',
+    );
+    await tapText(tester, 'Apply');
+    expect(find.text('Enter a name.'), findsOneWidget);
+    await chooseField(tester, 'Tags');
+    await tester.enterText(
+      find.byKey(const ValueKey('field-bulkValue')),
+      ' # ',
+    );
+    await tapText(tester, 'Apply');
+    expect(find.text('Add or remove at least one tag.'), findsOneWidget);
+    await tapText(tester, 'Cancel');
+    expect(h.writes.length, writes);
+  });
+
+  testWidgets('bulk date moves rows out of the month; bulk delete confirms', (
+    tester,
+  ) async {
+    final (h, _) = await mount(tester);
+    final writes = h.writes.length;
+    await selectRows(tester, h, ['Costco']);
+    await tapText(tester, 'Edit 1');
+    await chooseField(tester, 'Date');
+    await tester.enterText(
+      find.byKey(const ValueKey('field-bulkValue')),
+      '2027-01-01',
+    );
+    await tapText(tester, 'Apply');
+    expect(listed(tester), ['Vet', 'Mirror']);
+    expect(h.row('Costco').date, '2027-01-01');
+
+    await selectRows(tester, h, ['Mirror', 'Vet']);
+    await tapText(tester, 'Delete 2');
+    expect(find.text('Delete 2 selected spendings?'), findsOneWidget);
+    await tapText(tester, 'Cancel');
+    expect(h.writes.length, writes + 1);
+    await tapText(tester, 'Delete 2');
+    await tapText(tester, 'Delete');
+    expect(h.writes.length, writes + 2);
+    expect(find.text('No spendings match.'), findsOneWidget);
+    expect(h.restored.view.transactions.map((t) => t.fields['payee']).toSet(), {
+      'Costco',
+      'Tiles',
+      'Payroll',
+    });
+    expect(monthSummary(h.restored.view, '2026-12').totals.spent.minor, 0);
+  });
+}
