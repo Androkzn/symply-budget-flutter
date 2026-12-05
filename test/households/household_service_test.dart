@@ -714,8 +714,14 @@ void main() {
       final pending = await third.service.acceptInvite(
         code: (await owner.service.createInvite(hid)).code,
       );
+      final outstanding = await owner.service.createInvite(hid);
       final approvals = server.approvals, listings = server.joinListings;
       final peerCalls = peer.relay.calls;
+      // AC-HH-02: revoking an invite is owner-gated on the client too.
+      await expectLater(
+        peer.service.revokeInvite(hid, outstanding.id),
+        fails(HouseholdFailureKind.notOwner),
+      );
       await expectLater(
         peer.service.listJoinRequests(hid),
         fails(HouseholdFailureKind.notOwner),
