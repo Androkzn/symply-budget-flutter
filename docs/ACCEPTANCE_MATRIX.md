@@ -14,7 +14,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-BUD-01 | Create/edit/delete expense and income offline; all projections update from the same operation log. | domain + journey | **Pass (Flutter)** 2026-12-05, see below |
 | AC-BUD-02 | A 100.00 transfer changes both balances and leaves spending/income unchanged. | domain + journey | **Pass (Flutter)** 2026-12-05, see below |
 | AC-BUD-03 | Randomized minor-unit arithmetic has no floating-point drift; division follows the specified rounding policy. | property test | **Pass (Flutter)** 2026-12-05, see below |
-| AC-BUD-04 | Returns, tags, claims, tax, discounts, dates, bulk actions, and filters cover boundary and invalid inputs. | unit + component | Open |
+| AC-BUD-04 | Returns, tags, claims, tax, discounts, dates, bulk actions, and filters cover boundary and invalid inputs. | unit + component | **Pass (Flutter)** 2026-12-05 at integrated main `849f0c8`, see below |
 | AC-PLAN-01 | Year setup, timeline, caps, and sub-budgets produce consistent totals across dashboard and planning views. | domain + journey | Open |
 | AC-SAVE-01 | Savings entries, recurring payments, goals, history, imports, and forecasts agree across views. | domain + journey | Open |
 | AC-PENSION-01 | Pension contributions, accounts, goals, members, import, and backfill preserve totals and ownership. | domain + journey | Open |
@@ -428,4 +428,34 @@ Limits:
 - Android emulator only.
 
 Drive (AC-BACKUP-02) is separate.
+
+## AC-BUD-04 spending boundaries · 2026-12-05
+
+These are ported from RN e112797:
+- tags: `tags.ts`, plus `localBudgetApi.ts:1113-1160`;
+- claims: `claims.ts`, plus `localBudgetApi.ts:220-330, 1036-1088`;
+- tax: `budgetTaxEntry.ts`;
+- discounts;
+- returns: `localBudgetApi.ts:1240-1310`, `BudgetReturnSheet.tsx`;
+- bulk actions: `bulkEditSpendings.ts`;
+- filters: `spendingFilters.ts`.
+
+They live in `lib/domain/spending.dart`, `lib/domain/tags.dart` and `lib/budget_ui/spending_list_page.dart`. The Spending tab opens them through "Filter & select". Bulk edits are one durable write, through `editBatch`. W11's `editMany` now delegates to it, so the spending checks also apply to multi-record planning writes.
+
+Boundary and invalid inputs are covered by `test/domain/spending_test.dart`, `test/budget_ui/spending_editor_test.dart` and `test/budget_ui/spending_list_page_test.dart`:
+- tag count and length;
+- claim percent 1–99, and reimbursed ≤ paid;
+- tax rate 0–30% in 0.025 steps, with half-up line tax;
+- negative discount;
+- zero, negative and full returns, and returns on claims;
+- blank bulk name;
+- leap days and month/year edges;
+- persistence and fold determinism.
+
+Full host suite at `849f0c8`: 910 pass, 15 skipped; analyze is clean. An Android journey exists (`scripts/e2e/bud_boundaries_journey.py`), but this case does not require it.
+
+Limits:
+- **Mixed builds:** a build older than this one rejects the new transaction fields, so every device in a household must update.
+- **Tag matching:** it folds only common Latin accents.
+- **Proposals not built:** refund-as-income, a return-candidate UI, the store field, regional tax defaults and a claims screen.
 
