@@ -375,7 +375,7 @@ extension PensionActions on BudgetController {
       return existing.id;
     }
     if (!hasAnything) return null;
-    final id = memberLineId(memberId, accountType);
+    final id = memberLineId(view, memberId, accountType);
     await editBatch([
       _upsert(
         EntityKind.pensionAccount,
@@ -405,7 +405,7 @@ extension PensionActions on BudgetController {
   ) {
     final line = l.memberLine(memberId, accountType);
     if (line != null) return (line.id, null);
-    final id = memberLineId(memberId, accountType);
+    final id = memberLineId(view, memberId, accountType);
     return (
       id,
       _upsert(
@@ -496,7 +496,7 @@ extension PensionActions on BudgetController {
         ('employer', e.employer),
       ]) {
         if (amount <= 0) continue;
-        rows[regularLegId(lineId, who, period)] = _txRow(
+        rows[regularLegId(lineId, who, period, view: view)] = _txRow(
           accountId: lineId,
           amount: amount,
           date: '$period-01',
@@ -588,7 +588,7 @@ extension PensionActions on BudgetController {
     await editBatch([
       _upsert(
         EntityKind.pensionTransaction,
-        regularLegId(accountId, 'self', period),
+        regularLegId(accountId, 'self', period, view: view),
         _txRow(
           accountId: accountId,
           amount: amount,

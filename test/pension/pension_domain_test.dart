@@ -398,46 +398,44 @@ void main() {
       expect(c.pension.balanceOf(real), 777800);
     });
 
-    test(
-      'member line: room/goal set, percent goal, clear removes empty line',
-      () async {
-        final c = _controller(1);
-        final id = await c.setMemberLine(
-          memberId: _alice,
-          accountType: 'rrsp',
-          room: _m(1000001),
-          goalPct: 150,
-        );
-        final line = c.pension.accountById(id!)!;
-        expect(line.annualGoalPct, 100, reason: 'capped (:367)');
-        expect(effectiveGoal(line, 2026), 1000001);
-        await c.setMemberLine(
-          memberId: _alice,
-          accountType: 'rrsp',
-          goalPct: 33,
-        );
-        expect(
-          effectiveGoal(c.pension.accountById(id)!, 2026),
-          330000,
-          reason: 'round(1000001*33/100) = 330000.33',
-        );
-        await c.setMemberLine(
-          memberId: _alice,
-          accountType: 'rrsp',
-          goal: _m(5),
-        );
-        expect(c.pension.accountById(id)!.annualGoalPct, isNull);
-        expect(c.pension.accountById(id)!.annualGoal, 5);
-        await c.setMemberLine(
-          memberId: _alice,
-          accountType: 'rrsp',
-          room: null,
-          goal: null,
-          goalPct: null,
-        );
-        expect(c.pension.accounts, isEmpty, reason: 'MEMBER_LINE_CLEAR');
-      },
-    );
+    test('member line: room/goal set, percent goal, clear removes empty line', () async {
+      final c = _controller(1);
+      final id = await c.setMemberLine(
+        memberId: _alice,
+        accountType: 'rrsp',
+        room: _m(1000001),
+        goalPct: 150,
+      );
+      final line = c.pension.accountById(id!)!;
+      expect(line.annualGoalPct, 100, reason: 'capped (:367)');
+      expect(effectiveGoal(line, 2026), 1000001);
+      await c.setMemberLine(memberId: _alice, accountType: 'rrsp', goalPct: 33);
+      expect(
+        effectiveGoal(c.pension.accountById(id)!, 2026),
+        330000,
+        reason: 'round(1000001*33/100) = 330000.33',
+      );
+      await c.setMemberLine(memberId: _alice, accountType: 'rrsp', goal: _m(5));
+      expect(c.pension.accountById(id)!.annualGoalPct, isNull);
+      expect(c.pension.accountById(id)!.annualGoal, 5);
+      await c.setMemberLine(
+        memberId: _alice,
+        accountType: 'rrsp',
+        room: null,
+        goal: null,
+        goalPct: null,
+      );
+      expect(c.pension.accounts, isEmpty, reason: 'MEMBER_LINE_CLEAR');
+      // The cleared line's tombstone is absorbing: re-creating it takes a
+      // fresh id, as RN's random reg_acct id does (localRegisteredApi.ts:459).
+      final again = await c.setMemberLine(
+        memberId: _alice,
+        accountType: 'rrsp',
+        room: _m(700),
+      );
+      expect(again, isNot(id));
+      expect(c.pension.accountById(again!)!.startingRoom, 700);
+    });
   });
 
   group('recurring and backfill', () {

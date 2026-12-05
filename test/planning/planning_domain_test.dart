@@ -207,9 +207,9 @@ void main() {
         }),
         ['plannedBudget:validation.invalid_money'],
       );
-      expect(_codes(EntityKind.monthGoal, {}), [
-        'plannedBudget:validation.required',
-      ]);
+      // A cleared cap is the row with plannedBudget nulled (RN keeps the goal
+      // row, localBudgetApi.ts:1565-1589); tombstones are absorbing.
+      expect(_codes(EntityKind.monthGoal, {}), isEmpty);
       expect(isEntityId(EntityKind.monthGoal, '2026-07'), isTrue);
       expect(isEntityId(EntityKind.monthGoal, '2026-13'), isFalse);
       expect(isEntityId(EntityKind.monthGoal, _id(1)), isFalse);
@@ -712,6 +712,43 @@ void main() {
         await c.edit(entity: EntityKind.category, id: g, delete: true);
         expect(planningMonth(c.view, '2026-07').subBudgets.entries, isEmpty);
         expect(c.view.invalid, isEmpty);
+      },
+    );
+  });
+
+  group('absorbing tombstones (delete-vs-concurrent-edit-divergence)', () {
+    test(
+      'cap and sub-budget clear then set again: the value returns',
+      () async {
+        final c = _controller(1);
+        final ids = await _seed(c);
+        final g = ids['Groceries']!;
+        await c.setMonthCap('2026-07', cad(5000));
+        await c.setMonthCap('2026-07', null);
+        expect(monthCap(c.view, '2026-07'), isNull);
+        await c.setMonthCap('2026-07', cad(7000));
+        expect(monthCap(c.view, '2026-07'), cad(7000));
+        await c.upsertSubBudget(
+          categoryId: g,
+          year: 2026,
+          limitType: 'amount',
+          amount: cad(10),
+        );
+        await c.deleteSubBudget(categoryId: g, year: 2026);
+        expect(subBudgetRows(c.view, 2026), isEmpty);
+        await expectLater(
+          c.deleteSubBudget(categoryId: g, year: 2026),
+          throwsA(isA<ArgumentError>()),
+        );
+        await c.upsertSubBudget(
+          categoryId: g,
+          year: 2026,
+          limitType: 'percent',
+          percentBps: 1000,
+        );
+        expect(subBudgetRows(c.view, 2026).single.percentBps, 1000);
+        expect(c.view.invalid, isEmpty);
+        expect(c.view.isTombstoned(EntityKind.monthGoal, '2026-07'), isFalse);
       },
     );
   });

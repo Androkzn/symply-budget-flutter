@@ -333,7 +333,10 @@ const _optional = <EntityKind, Set<String>>{
   },
   EntityKind.wish: {'notes', 'estimate', 'targetDate'},
   EntityKind.wishEntry: {'body', 'url', 'linkTitle', 'price', 'parentId'},
-  EntityKind.subBudget: {'amount', 'percentBps'},
+  // A cleared (deleted) sub-budget or month cap is a row with its limit nulled:
+  // their ids are per scope and tombstones are absorbing (state.dart).
+  EntityKind.subBudget: {'limitType', 'amount', 'percentBps'},
+  EntityKind.monthGoal: {'plannedBudget'},
   EntityKind.plannedItem: {
     'description',
     'categoryId',

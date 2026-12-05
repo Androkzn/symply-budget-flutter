@@ -13,8 +13,14 @@ class _Record {
   final String id;
   final fields = <String, ({Object? value, BudgetOp op})>{};
   BudgetOp? first, last, tombstone;
-  bool get deleted =>
-      tombstone != null && (last == null || _compare(last!, tombstone!) < 0);
+
+  /// The tombstone is absorbing: once any delete for this record is known, the
+  /// record stays deleted whatever upserts arrive, earlier or later by HLC. RN
+  /// e112797 packages/local-first/src/projection/projection.ts:28-32 ("delete
+  /// wins ... a resurrect-on-later-edit rule cannot converge") and :1070-1084
+  /// (an upsert, create included, on a tombstoned row is discarded). A row that
+  /// must exist again is written under a new id, as RN does.
+  bool get deleted => tombstone != null;
   void apply(BudgetOp op) {
     if (op.action == OpAction.delete) {
       if (tombstone == null || _compare(op, tombstone!) > 0) tombstone = op;
@@ -55,10 +61,7 @@ class BudgetEntity {
       createdAt = HlcClock.parse(record.first!.hlc).wallMs,
       updatedBy = _latest(record).memberId,
       updatedAt = HlcClock.parse(_latest(record).hlc).wallMs;
-  static BudgetOp _latest(_Record record) =>
-      record.tombstone != null && _compare(record.tombstone!, record.last!) > 0
-      ? record.tombstone!
-      : record.last!;
+  static BudgetOp _latest(_Record record) => record.tombstone ?? record.last!;
   final String id;
   final EntityKind entity;
   final Map<String, Object?> fields;
@@ -100,11 +103,21 @@ class InvalidRecord {
 }
 
 class BudgetView {
-  BudgetView._(Iterable<BudgetEntity> entities, Iterable<InvalidRecord> invalid)
-    : entities = List.unmodifiable(entities),
-      invalid = List.unmodifiable(invalid);
+  BudgetView._(
+    Iterable<BudgetEntity> entities,
+    Iterable<InvalidRecord> invalid,
+    Set<String> tombstones,
+  ) : entities = List.unmodifiable(entities),
+      invalid = List.unmodifiable(invalid),
+      _tombstones = Set.unmodifiable(tombstones);
   final List<BudgetEntity> entities;
   final List<InvalidRecord> invalid;
+  final Set<String> _tombstones;
+
+  /// True when any delete is known for this record. Tombstones are absorbing,
+  /// so an upsert under this id can never make the record live again.
+  bool isTombstoned(EntityKind kind, String id) =>
+      _tombstones.contains('${kind.name}\u0000$id');
   List<BudgetEntity> of(EntityKind kind) =>
       List.unmodifiable(entities.where((e) => e.entity == kind));
   List<BudgetEntity> get accounts => of(EntityKind.account);
@@ -186,7 +199,10 @@ class BudgetState {
       final entity = build(record, currency);
       if (entity != null) valid.add(entity);
     }
-    return BudgetView._(valid, invalid);
+    return BudgetView._(valid, invalid, {
+      for (final r in records)
+        if (r.deleted) '${r.kind.name}\u0000${r.id}',
+    });
   }
 
   Map<String, Object?> toJson() => {

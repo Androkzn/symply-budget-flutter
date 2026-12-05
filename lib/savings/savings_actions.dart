@@ -394,7 +394,11 @@ extension SavingsActions on BudgetController {
       }
       await edit(
         entity: EntityKind.savingsIncome,
-        id: seededUuid('savings-template|${t.id}|$period'),
+        id: freshSeededUuid(
+          view,
+          EntityKind.savingsIncome,
+          'savings-template|${t.id}|$period',
+        ),
         fields: {
           'sourceType': t.sourceType,
           'label': t.label,
@@ -554,7 +558,11 @@ extension SavingsActions on BudgetController {
         }
         await edit(
           entity: EntityKind.savingsSpending,
-          id: seededUuid('savings-applied|${p.id}|$period'),
+          id: freshSeededUuid(
+            view,
+            EntityKind.savingsSpending,
+            'savings-applied|${p.id}|$period',
+          ),
           fields: {
             'label': p.label,
             'amount': Money(p.amount, currency: view.currency).toJson(),
@@ -613,23 +621,38 @@ extension SavingsActions on BudgetController {
     Iterable<int> months,
     Money? target,
   ) async {
-    final ledger = savings;
     for (final m in {
       ...months,
     }.where((m) => m >= 1 && m <= 12).toList()..sort()) {
       _checkMonth(year, m);
       final period = monthKey(year, m);
-      final id = seededUuid('savings-target|$period');
+      // Every live row for the period, as RN filters/patches by period: a
+      // cleared month's tombstone is absorbing, so a later set needs a new id.
+      final rows = [
+        for (final e in view.of(EntityKind.savingsTarget))
+          if (!e.deleted && e.fields['period'] == period) e.id,
+      ];
       if (target == null) {
-        if (ledger.targets.containsKey(period)) {
+        for (final id in rows) {
           await edit(entity: EntityKind.savingsTarget, id: id, delete: true);
         }
       } else {
-        await edit(
-          entity: EntityKind.savingsTarget,
-          id: id,
-          fields: {'period': period, 'target': _money(target, 'target')},
-        );
+        for (final id
+            in rows.isEmpty
+                ? [
+                    freshSeededUuid(
+                      view,
+                      EntityKind.savingsTarget,
+                      'savings-target|$period',
+                    ),
+                  ]
+                : rows) {
+          await edit(
+            entity: EntityKind.savingsTarget,
+            id: id,
+            fields: {'period': period, 'target': _money(target, 'target')},
+          );
+        }
       }
     }
   }

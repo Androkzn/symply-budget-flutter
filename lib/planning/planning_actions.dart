@@ -29,19 +29,19 @@ extension PlanningActions on BudgetController {
     return value;
   }
 
-  _Edit _capEdit(String month, Money? cap) => cap == null
-      ? (
-          entity: EntityKind.monthGoal,
-          id: monthGoalId(month),
-          fields: null,
-          delete: true,
-        )
-      : (
-          entity: EntityKind.monthGoal,
-          id: monthGoalId(month),
-          fields: {'plannedBudget': _money(cap, 'plannedBudget').toJson()},
-          delete: false,
-        );
+  // Clearing writes `plannedBudget: null` rather than deleting: RN keeps the
+  // goal row and nulls planned_budget (localBudgetApi.ts:1565-1589), and the
+  // id is per month, so a tombstone would absorb every later set (state.dart).
+  _Edit _capEdit(String month, Money? cap) => (
+    entity: EntityKind.monthGoal,
+    id: monthGoalId(month),
+    fields: {
+      'plannedBudget': cap == null
+          ? null
+          : _money(cap, 'plannedBudget').toJson(),
+    },
+    delete: false,
+  );
 
   /// Set or clear (null) one month's total cap (RN setMonthlyGoal,
   /// localBudgetApi.ts:1564-1589).
@@ -151,8 +151,16 @@ extension PlanningActions on BudgetController {
     if (!subBudgetRows(view, year).any((r) => r.id == id)) {
       throw ArgumentError('Sub-budget not found');
     }
+    // RN deletes the row and a later set creates a fresh one
+    // (localBudgetApi.ts:1762-1785). The id here is per scope, and tombstones
+    // are absorbing (state.dart), so clearing every field is the delete.
     await editMany([
-      (entity: EntityKind.subBudget, id: id, fields: null, delete: true),
+      (
+        entity: EntityKind.subBudget,
+        id: id,
+        fields: {'limitType': null, 'amount': null, 'percentBps': null},
+        delete: false,
+      ),
     ]);
   }
 

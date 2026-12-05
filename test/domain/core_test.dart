@@ -248,12 +248,14 @@ void main() {
   });
 
   group('merge, idempotency and serialization / TR-OP-1', () {
-    test('per-field edits, tombstones, revival and permutations converge', () {
+    test('per-field edits, absorbing tombstones and permutations converge', () {
       final f = Fixture()..household();
       f.put(EntityKind.account, account, {'name': 'Renamed'});
       f.put(EntityKind.account, account, {'archived': true});
       f.remove(EntityKind.account, account);
       expect(f.view.accounts.any((a) => a.id == account), isFalse);
+      // Stamped after the delete: RN projection.ts:28-32 / :1070-1084 keep the
+      // delete, so the record never comes back.
       f.put(EntityKind.account, account, {'name': 'Revived'});
       final expected = f.state.fingerprint;
       final rng = Random(17);
@@ -261,10 +263,53 @@ void main() {
         final shuffled = [...f.ops, ...f.ops]..shuffle(rng);
         final state = BudgetState.fold(shuffled);
         expect(state.fingerprint, expected);
-        final a = state.view.accounts.firstWhere((a) => a.id == account);
-        expect(a.name, 'Revived');
-        expect(a.archived, isTrue);
-        expect(a.deleted, isFalse);
+        expect(state.view.accounts.any((a) => a.id == account), isFalse);
+        expect(state.view.isTombstoned(EntityKind.account, account), isTrue);
+        final a = state
+            .materialize(includeDeleted: true)
+            .accounts
+            .firstWhere((a) => a.id == account);
+        expect(a.deleted, isTrue);
+      }
+    });
+    test('delete wins over a concurrent edit stamped later, both arrival '
+        'orders (delete-vs-concurrent-edit-divergence)', () {
+      final f = Fixture()..household();
+      f.transaction(uuid(20), 'expense', 200);
+      final base = f.state;
+      // Device A deletes; device B, whose clock runs ahead, edits concurrently.
+      final delete = deleteEntityOp(
+        clock: HlcClock(device),
+        opId: uuid(500),
+        memberId: member,
+        nowMs: 1700000000100,
+        entity: EntityKind.transaction,
+        entityId: uuid(20),
+      ).op;
+      final edit = BudgetOp(
+        opId: uuid(501),
+        hlc: HlcClock(uuid(9)).send(1700000009999).stamp,
+        deviceId: uuid(9),
+        memberId: uuid(8),
+        entity: EntityKind.transaction,
+        entityId: uuid(20),
+        action: OpAction.upsert,
+        fields: {'amount': Money(300)},
+      );
+      expect(edit.hlc.compareTo(delete.hlc), greaterThan(0));
+      final deleteFirst = base.apply(delete).apply(edit);
+      final editFirst = base.apply(edit).apply(delete);
+      expect(deleteFirst.fingerprint, editFirst.fingerprint);
+      // Idempotent: re-delivery of either op changes nothing.
+      expect(deleteFirst.apply(edit).fingerprint, deleteFirst.fingerprint);
+      expect(editFirst.apply(delete).fingerprint, editFirst.fingerprint);
+      for (final state in [deleteFirst, editFirst]) {
+        expect(state.view.transactions, isEmpty);
+        expect(monthSummary(state.view, '2026-11').totals.spent, Money(0));
+        final t = state.materialize(includeDeleted: true).transactions.single;
+        expect(t.deleted, isTrue);
+        // The tombstone is the last effective write, not the absorbed edit.
+        expect(t.updatedBy, member);
       }
     });
     test('JSON roundtrip preserves history, metadata and future merge', () {
@@ -284,9 +329,11 @@ void main() {
         'amount': Money(300),
       });
       expect(restored.apply(edit).fingerprint, f.state.fingerprint);
+      // The later edit is absorbed by the tombstone (RN projection.ts:1070).
+      expect(restored.apply(edit).view.transactions, isEmpty);
       expect(
         monthSummary(restored.apply(edit).view, '2026-11').totals.spent,
-        Money(300),
+        Money(0),
       );
       expect(original.view.transactions, isEmpty);
     });

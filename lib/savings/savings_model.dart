@@ -420,3 +420,15 @@ String seededUuid(String seed) {
   return '${v.substring(0, 8)}-${v.substring(8, 12)}-${v.substring(12, 16)}-'
       '${v.substring(16, 20)}-${v.substring(20)}';
 }
+
+/// [seededUuid] for a new row of [kind], skipping ids already tombstoned.
+/// Tombstones are absorbing (domain/state.dart, RN projection.ts:28-32), so a
+/// row re-created after a delete needs a new id, as RN's random ids give it.
+/// Devices that know the same deletes still converge on one id.
+String freshSeededUuid(BudgetView view, EntityKind kind, String seed) {
+  var id = seededUuid(seed);
+  for (var generation = 1; view.isTombstoned(kind, id); generation++) {
+    id = seededUuid('$seed|$generation');
+  }
+  return id;
+}

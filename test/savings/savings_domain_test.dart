@@ -627,6 +627,22 @@ void main() {
       );
     });
 
+    test('a cleared target or deleted applied row can be set again '
+        '(absorbing tombstones)', () async {
+      await c.setSavingsTargets(2026, [5], _m(100000));
+      await c.setSavingsTargets(2026, [5], null);
+      expect(c.savingsProjectionFor(2026).months[4].targetCents, isNull);
+      await c.setSavingsTargets(2026, [5], _m(20000));
+      expect(c.savingsProjectionFor(2026).months[4].targetCents, 20000);
+      await c.setSavingsTargets(2026, [5], null);
+      await c.setSavingsTargets(2026, [5], _m(30000));
+      expect(c.savingsProjectionFor(2026).months[4].targetCents, 30000);
+      expect(
+        c.view.of(EntityKind.savingsTarget).where((e) => !e.deleted),
+        hasLength(1),
+      );
+    });
+
     test('targets grade months and converge per month', () async {
       await c.setSavingsTargets(2026, [5], _m(100000));
       await c.setSavingsTargets(2026, [8, 9], _m(50000));

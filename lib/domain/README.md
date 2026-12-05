@@ -84,8 +84,12 @@ These mirror Ionic `a6a83fb` domain behavior unless called out below.
   require a different destination and forbid a category. IDs are lowercase UUIDv4;
   settings ID is `settings`; month budget ID is `categoryId:YYYY-MM`, with only
   `amount` in stored fields. Dates are real Gregorian `YYYY-MM-DD` local dates.
-- Per-field winners use `(hlc, opId, canonicalJson(value))`. Deletes beat older
-  upserts; later upserts revive an entity retaining other field registers.
+- Per-field winners use `(hlc, opId, canonicalJson(value))`. Deletes are absorbing
+  tombstones: an upsert never revives a deleted record, whatever its HLC (RN
+  e112797 `packages/local-first/src/projection/projection.ts:28-32`,
+  `:1070-1084`; this overrides SPRING_TRD TR-OP-1). A row that must exist again
+  gets a new id (`freshSeededUuid`), or, for ids parsed as keys (month cap,
+  sub-budget), is cleared by nulling its value fields instead of deleted.
   Creation/change authors derive from first upsert/latest operation.
 - HLC counter carries after 9999; remote times over five minutes ahead are still
   merged but not adopted by the local clock. The caller persists clock/session
@@ -164,7 +168,7 @@ from this domain verification scope.
 | Shared AC-BUD-03, Ionic SB-AC-10 / TR-MONEY | Seeded 1000-operation arithmetic and mixed transaction conservation, parsing/overflow/currency boundaries, signed half-even ties | Domain property slice passed |
 | Shared SB-BUD-4 / Ionic SB-BUD-7 | Valid dates, month-end exclusion and per-account scoping | Wider dates/returns/tax/claims scope deferred |
 | Shared AC-BUD-04 / SB-BUD-2/4 | `test/domain/spending_test.dart`: tag normalisation and stored-form rules, claim status/percent/follow-up/net cost, tax rate grid and half-up rounding, returns (remove/reduce/scale/refusals), return candidates, filters/sorts, atomic bulk edit/delete, month/year boundaries, vault round trip | Native journey `integration_test/android_bud_boundaries_test.dart` |
-| TR-OP-1 / shared SB-SYNC-1 domain portion | 40 shuffled folds with duplicates, per-field concurrency across devices, deletes/revival, canonical tie-breaks | Actual two-client encrypted sync |
+| TR-OP-1 / shared SB-SYNC-1 domain portion | 40 shuffled folds with duplicates, per-field concurrency across devices, absorbing deletes vs later-stamped edits in both orders, canonical tie-breaks | Actual two-client encrypted sync |
 | Storage integration prerequisite | JSON roundtrip retains tombstones, metadata and future merge behavior; unknown version rejects | Encrypted write/restart/native offline journey |
 
 Commands, run from the Flutter repository:
