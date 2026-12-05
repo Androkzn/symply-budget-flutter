@@ -245,3 +245,21 @@ Open product/contract questions, not built:
 2. If the accept-invite response is lost, a retry hits "invite used".
 3. Leave household and owner removal need SB-HH-5 rotation and a product decision on what local data is kept.
 4. Reconcile can adopt a household that another device of the same user created at the same moment.
+
+## Household screens and relay sync scheduling · 2026-12-05
+
+Governing requirements: SB-HH-1 (create, switch), SB-HH-2 (invite by code with expiry), SB-HH-3 (owner approve/decline) and SB-SYNC-1/3 scheduling. RN `e112797`: BudgetHouseholdScreen, BudgetHouseholdSwitcherCard, BudgetInviteCreateScreen, BudgetInviteScreen, BudgetJoinScreen, BudgetJoinConfirmDialog, BudgetJoinRequestsPanel and BudgetJoinWaitingPanel.
+
+- **Screens:** a households hub with invite, join and members pages.
+- **Waiting state:** the join screen shows "waiting for approval" with Cancel and never claims a rejection; that question is open.
+- **Sync scheduling:** `SyncScheduler` runs `recover()` then `synchronize()` at startup, on resume and after an edit. Rounds are capped, and a failure does not trigger a tight retry.
+- **Controller rebuild:** after a switch or join, the old controller is locked and rebuilt from the vault, so the new ledger is never overwritten.
+
+| Command (main `5e831d3`) | Result |
+|---|---|
+| `dart analyze --fatal-infos lib test integration_test` | No issues |
+| `flutter test --no-pub` (full) | **722 pass, 15 skipped** (688 before plus 34 new) |
+
+Not built, as proposals: verification digits or fingerprint, QR display (no package yet), invite deep link, active-invite list, leave/remove member (open decision), household names (not in the contract), sync status UI. AC-HH-01 stays Open until a two-device native journey runs.
+
+Native gate attempt `relay-sync-1205a` (outbox-relay, ngrok HTTPS): build and codesign passed, then the wireless install failed with connection reset because the phone was locked. The attempt is void and its run ID retired.
