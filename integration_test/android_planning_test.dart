@@ -285,7 +285,7 @@ Future<void> _offlineRestart(WidgetTester tester) async {
   );
   _require(
     'restartEqualsBefore',
-    jsonEncode(values['ui']) == jsonEncode(_input['finalValues']),
+    _canonical(values['ui']) == _canonical(_input['finalValues']),
   );
   final digest = await _persisted(tester);
   _require('ledgerDigestUnchanged', digest == _input['ledgerSha256']);
@@ -293,9 +293,22 @@ Future<void> _offlineRestart(WidgetTester tester) async {
   final inventory = _inventory(tester);
   _require(
     'opInventoryUnchanged',
-    jsonEncode(inventory) == jsonEncode(_input['opInventory']),
+    _canonical(inventory) == _canonical(_input['opInventory']),
   );
   _out['opInventory'] = inventory;
+}
+
+/// Key-order-independent JSON: the host passes phase input with sorted keys.
+String _canonical(Object? value) {
+  Object? sorted(Object? v) => v is Map
+      ? {
+          for (final k in v.keys.map((k) => '$k').toList()..sort())
+            k: sorted(v[k]),
+        }
+      : v is List
+      ? v.map(sorted).toList()
+      : v;
+  return jsonEncode(sorted(value));
 }
 
 Map<String, Object?> _inventory(WidgetTester tester) {

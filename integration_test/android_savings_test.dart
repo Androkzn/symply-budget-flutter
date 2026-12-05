@@ -461,8 +461,7 @@ Future<void> _openSavings(WidgetTester tester, BudgetController budget) async {
   );
   _require(
     'savingsPageOnController',
-    tester.widget<SavingsPage>(find.byType(SavingsPage)).controller ==
-        budget,
+    tester.widget<SavingsPage>(find.byType(SavingsPage)).controller == budget,
   );
   await _waitFor(tester, find.byKey(const ValueKey('savings-period-label')));
 }
@@ -480,12 +479,13 @@ Future<void> _scrollTo(
   await tester.scrollUntilVisible(
     find.byKey(ValueKey(key)),
     200,
-    scrollable: (scrollable ??
-            find.descendant(
-              of: find.byKey(const ValueKey('savings-list')),
-              matching: find.byType(Scrollable),
-            ))
-        .first,
+    scrollable:
+        (scrollable ??
+                find.descendant(
+                  of: find.byKey(const ValueKey('savings-list')),
+                  matching: find.byType(Scrollable),
+                ))
+            .first,
   );
 }
 
