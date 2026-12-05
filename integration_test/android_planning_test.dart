@@ -332,6 +332,7 @@ Future<Map<String, Object?>> _expectValues(
     for (final k in ['Spent', 'Budgeted', 'Income'])
       k: _text(tester, 'total-$k'),
   };
+  _notes['read-$step'] = {'ui': ui, 'dashboard': dashboard};
   for (final k in dashboard.keys) {
     _require('dashboardEqualsPlanning-$k-$step', dashboard[k] == ui[k]);
   }
@@ -437,10 +438,26 @@ Future<void> _closePlanning(WidgetTester tester) async {
   await _waitUntil(tester, () => find.byType(PlanningPage).evaluate().isEmpty);
 }
 
-Future<void> _planTab(WidgetTester tester, String name) => _tap(
-  tester,
-  find.descendant(of: find.byType(TabBar), matching: find.text(name)),
-);
+/// Selects a Planning tools tab and waits for the TabBarView to come to rest
+/// on it: mid-animation the target page may not be built yet.
+Future<void> _planTab(WidgetTester tester, String name) async {
+  const names = ['Overview', 'Year', 'Sub-budgets', 'Timeline', 'All planned'];
+  final index = names.indexOf(name);
+  _require('knownPlanTab', index >= 0);
+  await _tap(
+    tester,
+    find.descendant(of: find.byType(TabBar), matching: find.text(name)),
+  );
+  final tabs = DefaultTabController.of(tester.element(find.byType(TabBar)));
+  await _waitUntil(
+    tester,
+    () =>
+        tabs.index == index &&
+        !tabs.indexIsChanging &&
+        tabs.animation!.value == index,
+  );
+  await _settle(tester, const Duration(milliseconds: 300));
+}
 
 Future<void> _homeTab(WidgetTester tester, String name) => _tap(
   tester,
