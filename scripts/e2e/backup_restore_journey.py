@@ -38,6 +38,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 import secrets
 import shlex
 import subprocess
@@ -63,8 +64,10 @@ VARIANTS = {
 WAIT_POLL_SEC = 60
 WAIT_LIMIT_SEC = 90 * 60
 # Any other suite of this app (Budget-A/B are shared): the flutter/maestro/
-# xcodebuild test processes plus the host runners that drive them.
-_RUNNERS = ("two_device", "lock_offline", "offline_budget", "backup_restore_journey")
+# xcodebuild test processes plus a Python host runner (`scripts/e2e/*.py run`).
+# Only real processes count: shell wrappers or monitors whose command TEXT
+# mentions a runner are not suites.
+_RUNNER = re.compile(r"^\S*[Pp]ython\S*(\s+-\S+)*\s+\S*scripts/e2e/\S+\.py\s+run\b")
 
 
 def _ancestors() -> set[int]:
@@ -87,7 +90,9 @@ def busy_suites() -> list[str]:
         args = parts[1]
         if args.startswith(("Cursor Helper", "/Applications/Cursor.app")) or "ps -axo" in args:
             continue
-        if td._SUITE.search(args) or any(name in args for name in _RUNNERS):
+        if args.startswith(("/bin/zsh", "/bin/bash", "/bin/sh", "zsh", "bash", "sh ")):
+            continue
+        if td._SUITE.search(args) or _RUNNER.search(args):
             busy.append(f"{parts[0]} {args[:160]}")
     return busy
 
