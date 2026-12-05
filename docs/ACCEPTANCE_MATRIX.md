@@ -273,3 +273,29 @@ Run `relay-sync-1205b` on the physical iPhone 13 over Wi-Fi: signed profile buil
 The earlier attempt `relay-sync-1205a` was void: the wireless install was reset while the phone was locked. Afterwards the normal app built from `5e831d3` was installed and launched (PID 7041) with data preserved.
 
 Limits: this is still two logical clients on one phone with the network on. It is not a two-device, airplane-mode or normal-UI journey. Evidence is in the private journal under `.sdd/evidence/flutter-native-relay-sync-1205b/`.
+
+## Leave, member removal and key epoch rotation · 2026-12-05
+
+Governing sources: SB-HH-1 (leave), SB-HH-5 and AC-HH-03, plus openapi `removeMember` ("OWNER only (or self, to leave)… must then rotate the key epoch") and `advanceKeyEpoch`. Local data handling follows the RN reference at `e112797`:
+
+- `BudgetHouseholdEditScreen.tsx:360-426`: server first, then the local household is erased.
+- `membershipWatch.ts:25-142, 295-468`: membership counts as lost only after a successful household listing omits it; the loss notice lasts 30 days.
+- `BudgetHouseholdMembersCard.tsx:178-205`: only an owner removes members, never themselves.
+
+What is built:
+
+- **Removal and rotation:** an owner removes a member, then rotation runs with a durable pending record. Envelopes go to every remaining device, the server epoch advances, and only then is the new key activated locally. Recovery is tested at each of five crash points.
+- **Missed rotation:** a remaining device that missed a rotation installs the newer key when it next syncs.
+- **Queued changes:** old-epoch pending ops are resealed once, keeping their op IDs.
+- **Membership loss:** a loss panel is shown and sync stops.
+- **UI:** Leave and Remove actions with confirmations.
+
+| Command (main `06ed4d0`) | Result |
+|---|---|
+| `dart analyze --fatal-infos lib test integration_test` | No issues |
+| `flutter test --no-pub` (full) | **754 pass, 15 skipped** (722 + 32) |
+| `test/sync/live_relay_test.dart` against the isolated stand (worker tree) | Attempt 1 failed in configuration (run ID longer than 24 characters); attempt 2 `w6-lr-1796490144` passed |
+
+Removed-device decryption failure for the new epoch is proven with real HKDF and AES-GCM; P-256 runs through test stand-ins. AC-HH-03 stays Open until a native two-device revocation run.
+
+Contract gaps, not invented: there is no API operation to edit or delete a household (required by SB-HH-1) and none to change a member's role.
