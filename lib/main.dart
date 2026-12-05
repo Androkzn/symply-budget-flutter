@@ -10,6 +10,8 @@ import 'budget_ui/budget_home.dart';
 import 'households/household_directory_page.dart';
 import 'households/household_runtime.dart';
 import 'households/households_page.dart';
+import 'lock/biometric_lock.dart';
+import 'lock/lock_pages.dart';
 import 'vault/vault_access.dart';
 import 'vault/vault_page.dart';
 
@@ -17,17 +19,24 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   const endpoint = String.fromEnvironment('SYMPLY_AUTH_API_BASE_URL');
   final runtime = await openAuthRuntime(endpoint);
+  final lock = BiometricLockController(authenticator: LocalAuthAuthenticator());
   final localAccess = VaultAccessController(
     onReauthenticate: runtime.controller.signOut,
+    biometric: lock,
   );
   await localAccess.restore(configuredBackend: runtime.backend);
-  runApp(_RunApp(runtime: runtime, localAccess: localAccess));
+  runApp(_RunApp(runtime: runtime, localAccess: localAccess, lock: lock));
 }
 
 class _RunApp extends StatefulWidget {
-  const _RunApp({required this.runtime, required this.localAccess});
+  const _RunApp({
+    required this.runtime,
+    required this.localAccess,
+    required this.lock,
+  });
   final AuthRuntime runtime;
   final VaultAccessController localAccess;
+  final BiometricLockController lock;
 
   @override
   State<_RunApp> createState() => _RunAppState();
@@ -52,12 +61,14 @@ class _RunAppState extends State<_RunApp> {
     backend: widget.runtime.backend,
     relay: widget.runtime.relay,
     households: _households,
+    lock: widget.lock,
   );
 
   @override
   void dispose() {
     _households?.dispose();
     widget.localAccess.dispose();
+    widget.lock.dispose();
     widget.runtime.dispose();
     super.dispose();
   }
@@ -70,6 +81,7 @@ class SymplyBudgetApp extends StatelessWidget {
     this.backend,
     this.relay,
     this.households,
+    this.lock,
     super.key,
   });
 
@@ -78,6 +90,9 @@ class SymplyBudgetApp extends StatelessWidget {
   final Uri? backend;
   final AuthenticatedRelay? relay;
   final HouseholdRuntime? households;
+
+  /// Biometric quick sign-in (SB-LOCK-1/2); null disables it.
+  final BiometricLockController? lock;
 
   @override
   Widget build(BuildContext context) {
@@ -106,16 +121,16 @@ class SymplyBudgetApp extends StatelessWidget {
     ),
     home: switch (localAccess?.phase) {
       VaultAccessPhase.loading => const _SplashPage(),
-      VaultAccessPhase.unlocked => BudgetHome(
-        controller: localAccess!.budget!,
-        exportScope: localAccess!.account!.scope,
-        onLock: () => unawaited(localAccess!.signInForRecovery()),
-        householdsBuilder: relay == null ? null : _householdsPage,
+      VaultAccessPhase.unlocked => _home(),
+      VaultAccessPhase.quickSignIn when lock != null => QuickSignInPage(
+        access: localAccess!,
+        lock: lock!,
       ),
       VaultAccessPhase.setup ||
       VaultAccessPhase.locked ||
       VaultAccessPhase.destroyed ||
-      VaultAccessPhase.failed => VaultPage(access: localAccess!),
+      VaultAccessPhase.failed ||
+      VaultAccessPhase.quickSignIn => VaultPage(access: localAccess!),
       _ => AuthBoundary(
         controller: controller,
         setupBusy: localAccess?.busy ?? false,
@@ -124,6 +139,22 @@ class SymplyBudgetApp extends StatelessWidget {
       ),
     },
   );
+
+  Widget _home() {
+    final scope = localAccess!.account!.scope;
+    final home = BudgetHome(
+      controller: localAccess!.budget!,
+      exportScope: scope,
+      onLock: () => unawaited(localAccess!.signInForRecovery()),
+      householdsBuilder: relay == null ? null : _householdsPage,
+      securityBuilder: lock == null
+          ? null
+          : (_) => BiometricSettingsPage(lock: lock!, scope: scope),
+    );
+    final quick = lock;
+    if (quick == null) return home;
+    return BiometricEnrollmentGate(lock: quick, scope: scope, child: home);
+  }
 
   Widget _householdsPage(BuildContext context) {
     final service = households?.service();

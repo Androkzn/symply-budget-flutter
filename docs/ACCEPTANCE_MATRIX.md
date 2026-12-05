@@ -6,8 +6,8 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 |---|---|---|---|
 | AC-AUTH-01 | Register, sign in, rotate refresh, sign out; replaying a refresh token revokes its family. | API integration + journey | Open |
 | AC-AUTH-02 | Valid Google/Apple identity signs in; invalid issuer, audience, expiry, signature, or unverified identity fails. | unit + API integration | Open |
-| AC-OFFLINE-01 | Sign in, go offline, restart, unlock, add an expense, and observe updated totals. | native journey | Open |
-| AC-LOCK-01 | Lock policy covers biometric success/failure, passcode fallback, retry limits, and demo bypass. | unit + native | Open |
+| AC-OFFLINE-01 | Sign in, go offline, restart, unlock, add an expense, and observe updated totals. | native journey | **Pass (Flutter, Android)** 2026-12-05 `lo12051212-0c57`, `lo12051225-16fa`, see below |
+| AC-LOCK-01 | Lock policy covers biometric success/failure, passcode fallback, retry limits, and demo bypass. | unit + native | Android subset Pass 2026-12-05 (same runs); demo bypass N/A (no demo session in Flutter); iOS Face ID not run |
 | AC-HH-01 | Owner shares invite; second device joins after approval and receives full history. | two-device integration + journey | **Pass (Flutter)** 2026-12-05 `td12051107-aa1a`, see below |
 | AC-HH-02 | Adult cannot perform owner actions; cross-household access fails for every protected endpoint. | authorization matrix | Open |
 | AC-HH-03 | Revoked device stops receiving changes and cannot decrypt the next key epoch. | crypto + API integration | Open |
@@ -43,7 +43,7 @@ The Spring Boot wire baseline is Ionic `a6a83fb` (`contract/openapi.yaml`, inclu
 | AC-AUTH-01 / Flutter transport | Spring Boot BRD SB-AUTH-1, SB-AUTH-2 and SB-AUTH-4 | Capture contract-fixture requests for login with device metadata, rotating refresh, and bearer logout. Check malformed responses and safe error mapping. | Pass on mocked HTTP. 50 on the Dart VM and 50 in Chrome. |
 | AC-AUTH-01 / Flutter session | Spring Boot BRD SB-AUTH-1 and SB-AUTH-2 | Controller and widget checks for startup, successful login, blocked duplicate submission, failed credentials, valid session restore, refresh rotation, expired session, and sign-out. | Pass on Flutter VM with fixture transport and mocked secure storage. |
 | AC-AUTH-01 / target and backend | Spring Boot BRD SB-AUTH-1 through SB-AUTH-5 | Verify registration and real device enrollment, expired/replayed token behavior, secure native storage, and live revocation against an isolated backend. | Pending device-key provider and isolated integration. |
-| AC-OFFLINE-01 / AC-LOCK-01 | Shared product baseline SB-LOCK-1 and SB-LOCK-2 | Restart offline, access local data under the shared authentication policy, and save an expense; verify optional biometric authentication against the React Native reference. | Open; superseded custom-unlock evidence does not establish shared product acceptance. |
+| AC-OFFLINE-01 / AC-LOCK-01 | Shared product baseline SB-LOCK-1 and SB-LOCK-2 | Restart offline, access local data under the shared authentication policy, and save an expense; verify optional biometric authentication against the React Native reference. | Android emulator Pass; see the lock and offline section below. |
 
 The authenticated UI boundary in this slice is account setup. Terms, notification permission, and local vault access each need their own verified behavior.
 
@@ -361,3 +361,49 @@ Governing requirements: SB-BUD-1/2/3 and SB-DASH-1.
 | `bj12051140-fe72` | `c00b551`, clean tree | PASS |
 
 The full host suite at `c00b551` gave 757 pass, 15 skipped. `c00b551` fast-forwarded main, so the evidence is from the integrated revision. Limits: the transfer was checked with income at 0.00 on the device (non-zero income is covered in the domain tests), and the runs used an emulator, not a physical device. Evidence is in the private journal under `.sdd/evidence/flutter-budget-journey-*/`.
+
+## AC-OFFLINE-01 and AC-LOCK-01 lock and offline journeys · 2026-12-05
+
+The lock policy is the React Native biometric quick sign-in at `e112797`, ported onto the device-local budget (`lib/lock/`):
+
+- **Off by default.** The member turns it on from a one-time offer after the budget opens, or from the Security toggle. Turning it on needs a successful OS prompt.
+- **One prompt.** Signing in uses a single OS biometric prompt with the device passcode as fallback.
+- **Sign-out.** Sign-out always revokes the Spring session. With quick sign-in on, the budget stays on the device behind a lock screen, and a cold start shows that screen without prompting.
+- **Failures.** A failure, cancel or OS lockout keeps the lock and the enrollment. The app counts no attempts; the OS owns the retry limit, the delay and the PIN fallback.
+- **Recovery.** If the budget cannot be authenticated, the enrollment is dropped.
+
+There is no resume timeout, because React Native has none. There is no demo session in Flutter.
+
+Orchestrator: `scripts/e2e/lock_offline_journey.py`, on the registry device `Budget-A`, API 36. The emulator gets a device PIN through `locksettings` and fingerprint 1 enrolled through Settings. Fingerprint 2 is the wrong finger.
+
+| Run | Revision | Result |
+|---|---|---|
+| `lo12051146-cd7c`, `lo12051149-d5c3`, `lo12051159-2915`, `lo12051202-9047` | W7 worktree before commit | Development attempts, all retained: PASS (offline only), FAIL (the OS locked the device mid-prompt), FAIL (`SemanticsHandle` left by a host UI dump), PASS (lock only) |
+| **`lo12051212-0c57`** | **`dbf429d`, clean tree** | **PASS 8/8** |
+| **`lo12051225-16fa`** | **`dbf429d`, clean tree** | **PASS 8/8** |
+
+What the passing runs show:
+
+- **AC-OFFLINE-01:**
+  1. Sign in, create the budget, enable through the offer with fingerprint 1, and add an account (500.00) and a category.
+  2. Sign out. The token returns 200 before and 401 after.
+  3. Go offline: airplane mode on, Wi-Fi and data off, `adb reverse` removed. The backend probe fails to connect.
+  4. Cold start. The lock screen shows, not the budget or the password form.
+  5. Unlock with fingerprint 1 and add an expense of 12.34. Spent shows CAD 12.34 and the balance CAD 487.66.
+  6. Cold start offline again. The budget opens with the same totals and the same transaction.
+- **AC-LOCK-01 (Android):**
+  - A cancelled enable prompt shows "Could not enable Biometrics. Please try again." and the toggle stays off. Fingerprint 1 then enables it.
+  - A wrong finger followed by cancel shows the React Native failure message, and the screen stays locked.
+  - Wrong fingers until the OS limit: after the fifth failed attempt, Android 16 locked the whole device ("Device locked / Failed authentication"). The device PIN unlocked it. The app stayed locked with the failure message, then opened with the prompt's "Use PIN".
+  - "Use PIN" works as a fallback on its own.
+  - Fingerprint 1 unlocks, and the offer is not shown again.
+  - Turning the setting off needs no prompt. After that, sign-out and a cold start go to the password form.
+
+Limits:
+
+- Emulator only; the virtual fingerprint stands in for the sensor.
+- iPhone Face ID and Touch ID are not automated.
+- Android `local_auth` reports Class 2/3 biometrics, so the label reads "Biometrics" rather than React Native's "Fingerprint".
+- The offer flag is per device. React Native also syncs it to backend settings.
+
+Evidence is in the private journal under `.sdd/evidence/flutter-lock-offline-<run>/`.
