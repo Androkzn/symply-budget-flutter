@@ -35,6 +35,7 @@ Future<void> mount(
   WidgetTester tester,
   Harness h, {
   Size size = const Size(1000, 1400),
+  Future<void> Function(BuildContext context)? onBackup,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -43,7 +44,11 @@ Future<void> mount(
   addTearDown(h.controller.dispose);
   await tester.pumpWidget(
     MaterialApp(
-      home: BudgetHome(controller: h.controller, onLock: h.controller.lock),
+      home: BudgetHome(
+        controller: h.controller,
+        onLock: h.controller.lock,
+        onBackup: onBackup,
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -327,5 +332,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Dream a little'), findsNothing);
     expect(find.text('Accounts'), findsWidgets);
+  });
+
+  testWidgets('Backup & restore entry appears only when wired and opens it', (
+    tester,
+  ) async {
+    final plain = Harness();
+    await mount(tester, plain);
+    expect(find.byTooltip('Backup & restore'), findsNothing);
+
+    final h = Harness();
+    var opened = 0;
+    await mount(
+      tester,
+      h,
+      onBackup: (context) async {
+        opened++;
+      },
+    );
+    await tester.tap(find.byTooltip('Backup & restore'));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
   });
 }

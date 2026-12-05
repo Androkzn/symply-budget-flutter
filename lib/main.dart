@@ -6,6 +6,7 @@ import 'auth/auth.dart';
 import 'auth/auth_bootstrap.dart';
 import 'auth/auth_page.dart';
 import 'auth/onboarding_page.dart';
+import 'backup/backup_composition.dart';
 import 'budget_ui/budget_home.dart';
 import 'households/household_directory_page.dart';
 import 'households/household_runtime.dart';
@@ -150,6 +151,8 @@ class SymplyBudgetApp extends StatelessWidget {
       securityBuilder: lock == null
           ? null
           : (_) => BiometricSettingsPage(lock: lock!, scope: scope),
+      onBackup: (context) =>
+          openBackupPage(context, access: localAccess!, households: households),
     );
     final quick = lock;
     if (quick == null) return home;

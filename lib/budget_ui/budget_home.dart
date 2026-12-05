@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/budget_controller.dart';
@@ -22,6 +24,7 @@ class BudgetHome extends StatefulWidget {
     this.exportScope,
     this.householdsBuilder,
     this.securityBuilder,
+    this.onBackup,
   });
 
   final BudgetController controller;
@@ -31,6 +34,9 @@ class BudgetHome extends StatefulWidget {
 
   /// Biometric quick sign-in settings; absent when the app has no lock.
   final WidgetBuilder? securityBuilder;
+
+  /// Opens encrypted backup and restore; absent when the app has no vault.
+  final Future<void> Function(BuildContext context)? onBackup;
 
   @override
   State<BudgetHome> createState() => _BudgetHomeState();
@@ -170,6 +176,12 @@ class _BudgetHomeState extends State<BudgetHome> {
                         ),
                   icon: const Icon(Icons.home_work_outlined),
                 ),
+                if (widget.onBackup case final backup?)
+                  IconButton(
+                    tooltip: 'Backup & restore',
+                    onPressed: busy ? null : () => unawaited(backup(context)),
+                    icon: const Icon(Icons.settings_backup_restore),
+                  ),
                 if (widget.securityBuilder case final security?)
                   IconButton(
                     tooltip: 'Security',
