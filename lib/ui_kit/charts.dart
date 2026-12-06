@@ -141,7 +141,9 @@ class SbBarChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SbTheme.of(context);
     final scale = MediaQuery.textScalerOf(context);
-    final labelStyle = SbType.caption2.style.copyWith(color: c.textSecondary);
+    // TextPainter does not inherit; merge the ambient style for the font.
+    final labelStyle = DefaultTextStyle.of(context).style
+        .merge(SbType.caption2.style.copyWith(color: c.textSecondary));
     final values = [
       for (final b in bars) allowNegative ? b.value : math.max(0, b.value),
     ];

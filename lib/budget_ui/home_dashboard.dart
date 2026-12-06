@@ -939,9 +939,13 @@ class _CategoryRow extends StatelessWidget {
                   child: Stack(
                     children: [
                       Positioned.fill(child: ColoredBox(color: c.borderColor)),
-                      FractionallySizedBox(
-                        widthFactor: fill.clamp(0.0, 1.0),
-                        child: ColoredBox(color: color),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: FractionallySizedBox(
+                          widthFactor: fill.clamp(0.0, 1.0),
+                          heightFactor: 1,
+                          child: ColoredBox(color: color),
+                        ),
                       ),
                     ],
                   ),
