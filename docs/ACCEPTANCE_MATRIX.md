@@ -33,6 +33,17 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-OBS-01 | Runtime error and product event arrive with release context but without secrets or financial fields. | integration | **Pass (Flutter, host)** 2026-12-05 at the AC-OBS-01 merge commit; no network send, see below |
 | AC-DATA-01 | Export opens successfully and local/account deletion removes every owned record and key. | integration + journey | **Pass (Flutter, Android)** 2026-12-05 stand `da1205174259-r1`, `da1205174404-r2`; journey `dt12051831-f2cc`, `dt12051846-9579` at `1165678` (app code identical to main), see below |
 | AC-UI-01 | Critical flows pass phone/tablet responsive, keyboard, screen-reader labels, dark mode, and offline/error checks. | component + visual/native | **Pass (Flutter, Android + host tablet)** 2026-12-05 journey `uq12051935-47b1`, `uq12051939-3646` at main `7abfbf3`; no iPad simulator pass, see below |
+| AC-UI-PARITY-NAV | Navigation shell (floating 5-tab bar Home/Savings/Spending/Planning/More, screen header with logo + title + circle actions) matches RN. | visual parity. Gate: Flutter screenshot beside the reference in the same state, judged visually; a functional pass does not close it. | Open |
+| AC-UI-PARITY-THEME | Design tokens, light/dark theme, AppBackground gradient, cards, type ramp, brand logo/wordmark match RN (tealCoral, clean/dark). | visual parity. Gate: Flutter screenshot beside the reference in the same state, judged visually; a functional pass does not close it. | Open (seam landed U1 2026-12-06, `uq12052311-6719`; triptychs in .sdd/evidence/ui-parity-u1/: background gradient, card fill, brand logo/wordmark/tagline match; nav bar, headers, segments, money/date formats, type scale still differ until NAV and screen rows) |
+| AC-UI-PARITY-SIGNIN | Sign-in screen matches RN LoginScreen. | visual parity. Gate: Flutter screenshot beside the reference in the same state, judged visually; a functional pass does not close it. | Open (U1: logo, wordmark, tagline, gradient background in place; Apple/Google/Email buttons, "or" divider, Sign Up row and wave missing) |
+| AC-UI-PARITY-HOME | Home dashboard matches RN. | visual parity. Gate: Flutter screenshot beside the reference in the same state, judged visually; a functional pass does not close it. | Open |
+| AC-UI-PARITY-SPENDING | Spending screen matches RN. | visual parity. Gate: Flutter screenshot beside the reference in the same state, judged visually; a functional pass does not close it. | Open |
+| AC-UI-PARITY-SAVINGS | Savings screen matches RN. | visual parity. Gate: Flutter screenshot beside the reference in the same state, judged visually; a functional pass does not close it. | Open |
+| AC-UI-PARITY-PLANNING | Planning screen matches RN. | visual parity. Gate: Flutter screenshot beside the reference in the same state, judged visually; a functional pass does not close it. | Open |
+| AC-UI-PARITY-MORE | More / settings screens match RN. | visual parity. Gate: Flutter screenshot beside the reference in the same state, judged visually; a functional pass does not close it. | Open |
+| AC-UI-PARITY-WISHES | Wishes screen matches RN. | visual parity. Gate: Flutter screenshot beside the reference in the same state, judged visually; a functional pass does not close it. | Open |
+| AC-UI-PARITY-PENSION | Pension screen matches RN. | visual parity. Gate: Flutter screenshot beside the reference in the same state, judged visually; a functional pass does not close it. | Open |
+| AC-UI-PARITY-DIALOGS | Sheets, dialogs and forms match RN. | visual parity. Gate: Flutter screenshot beside the reference in the same state, judged visually; a functional pass does not close it. | Open |
 
 ## Email sign-in and online session lifecycle
 
@@ -665,6 +676,12 @@ Gaps:
 - "Opens successfully" means the share sheet appeared and the staged file read back.
 
 ## AC-UI-01 quality pass · 2026-12-05
+
+### U1 design-system seam · 2026-12-06
+
+Theme rebuilt from generated RN tokens (`tool/gen_tokens.py` → `lib/theme/tokens.g.dart`). AC-UI-01 still holds: host gate 1164 tests pass and `ui_quality_journey` `uq12052311-6719` PASS (light + dark, font 2.0).
+To keep WCAG AA where RN does not: accent text uses #0A756C (tealCoral primaryDarkOnDark) not #14B8A6; filled buttons use primaryDark with bold labels; error text is the generated `errorText`; the sign-in tagline uses the wordmark gradient; dark inactive segments use textPrimary. Semantics labels unchanged. Notes: `.sdd/evidence/ui-parity-u1/NOTES.md` in the journal.
+
 
 Governing: SB-QUALITY-1. RN e112797 has almost no accessibility labels, so the baseline is the authority.
 
