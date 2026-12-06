@@ -10,6 +10,7 @@ import 'package:workmanager/workmanager.dart';
 import '../auth/auth.dart';
 import '../auth/auth_bootstrap.dart';
 import '../households/household_runtime.dart';
+import '../vault/encrypted_vault.dart';
 import '../vault/vault_access.dart';
 import 'background_sync.dart';
 import 'sync_scheduler.dart';
@@ -78,7 +79,10 @@ Future<bool?> backendReachable(String endpoint) async {
 /// Cold-start entry: compose the session and vault in this isolate, then run
 /// one sync wake. A vault that does not open on its own is `locked`; a missing
 /// session is `noSession`. Never signs out and never creates a household.
-Future<BackgroundSyncResult> runColdBackgroundSync(String endpoint) async {
+Future<BackgroundSyncResult> runColdBackgroundSync(
+  String endpoint, {
+  @visibleForTesting VaultLock? exclusion,
+}) async {
   WidgetsFlutterBinding.ensureInitialized();
   var rounds = 0;
   var result = const BackgroundSyncResult.failed();
@@ -103,32 +107,39 @@ Future<BackgroundSyncResult> runColdBackgroundSync(String endpoint) async {
         BackgroundSkip.offline,
       );
     }
-    access = VaultAccessController(onReauthenticate: () async {});
-    await access.restore(configuredBackend: backend);
-    if (access.phase != VaultAccessPhase.unlocked || access.budget == null) {
-      return result = const BackgroundSyncResult.skipped(
-        BackgroundSkip.locked,
+    // The foreground engine (or another wake) owns the vault: never wait or
+    // interleave with it. Held for the whole wake, so this round and its
+    // writes re-enter it and the foreground waits for the round to end.
+    final lock = exclusion ?? await EncryptedVault.productionExclusion();
+    return result = await runHoldingVault(lock, () async {
+      final opened = access = VaultAccessController(
+        onReauthenticate: () async {},
       );
-    }
-    // Attaching the unlocked budget starts the wake's single round.
-    households = HouseholdRuntime(
-      auth: runtime.controller,
-      access: access,
-      backend: backend,
-      relay: relay,
-    );
-    var last = households.scheduler.phase;
-    households.scheduler.addListener(() {
-      final now = households!.scheduler.phase;
-      if (now == SyncPhase.syncing && last != SyncPhase.syncing) rounds++;
-      last = now;
+      await opened.restore(configuredBackend: backend);
+      if (opened.phase != VaultAccessPhase.unlocked || opened.budget == null) {
+        return const BackgroundSyncResult.skipped(BackgroundSkip.locked);
+      }
+      // Attaching the unlocked budget starts the wake's single round.
+      final runtimeNow = households = HouseholdRuntime(
+        auth: runtime!.controller,
+        access: opened,
+        backend: backend,
+        relay: relay,
+      );
+      final scheduler = runtimeNow.scheduler;
+      var last = scheduler.phase;
+      scheduler.addListener(() {
+        final now = scheduler.phase;
+        if (now == SyncPhase.syncing && last != SyncPhase.syncing) rounds++;
+        last = now;
+      });
+      final task = BackgroundSyncTask(
+        scheduler: scheduler,
+        hasSession: () => runtime!.controller.status == AuthStatus.signedIn,
+        isOnline: () => backendReachable(endpoint),
+      );
+      return task.run(joinInFlight: true);
     });
-    final task = BackgroundSyncTask(
-      scheduler: households.scheduler,
-      hasSession: () => runtime!.controller.status == AuthStatus.signedIn,
-      isOnline: () => backendReachable(endpoint),
-    );
-    return result = await task.run(joinInFlight: true);
   } catch (_) {
     return result = const BackgroundSyncResult.failed();
   } finally {
@@ -136,6 +147,23 @@ Future<BackgroundSyncResult> runColdBackgroundSync(String endpoint) async {
     households?.dispose();
     access?.dispose();
     runtime?.dispose();
+  }
+}
+
+/// Skip as `busy` when another engine holds [lock]; otherwise run [wake]
+/// holding it, and release it however the wake ends.
+@visibleForTesting
+Future<BackgroundSyncResult> runHoldingVault(
+  VaultLock lock,
+  Future<BackgroundSyncResult> Function() wake,
+) async {
+  if (!await lock.tryAcquire()) {
+    return const BackgroundSyncResult.skipped(BackgroundSkip.busy);
+  }
+  try {
+    return await wake();
+  } finally {
+    await lock.release();
   }
 }
 
@@ -157,8 +185,7 @@ Future<void> _log(BackgroundSyncResult result, int rounds) async {
       'skip': result.skip?.name,
       'rounds': rounds,
     });
-    await File(
-      '${dir.path}/$backgroundLogName',
-    ).writeAsString('$line\n', mode: FileMode.append, flush: true);
+    await File('${dir.path}/$backgroundLogName')
+        .writeAsString('$line\n', mode: FileMode.append, flush: true);
   } catch (_) {}
 }

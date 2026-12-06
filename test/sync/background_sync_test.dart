@@ -159,31 +159,35 @@ void main() {
     expect(h.engine.log, ['recover', 'sync']);
   });
 
-  test('never overlaps a foreground round: skips busy, no extra round',
-      () async {
-    final h = H();
-    h.engine.holdSync = Completer<void>();
-    h.scheduler.attach(h.budget); // foreground round starts and holds
-    await pumpEventQueue();
-    expect(h.scheduler.inFlight, isTrue);
-    final r = await h.task.run();
-    expect(r.skip, BackgroundSkip.busy);
-    h.engine.holdSync!.complete();
-    await pumpEventQueue();
-    expect(h.engine.log, ['recover', 'sync']);
-  });
+  test(
+    'never overlaps a foreground round: skips busy, no extra round',
+    () async {
+      final h = H();
+      h.engine.holdSync = Completer<void>();
+      h.scheduler.attach(h.budget); // foreground round starts and holds
+      await pumpEventQueue();
+      expect(h.scheduler.inFlight, isTrue);
+      final r = await h.task.run();
+      expect(r.skip, BackgroundSkip.busy);
+      h.engine.holdSync!.complete();
+      await pumpEventQueue();
+      expect(h.engine.log, ['recover', 'sync']);
+    },
+  );
 
-  test('joinInFlight reports the already-running round without a second',
-      () async {
-    final h = H();
-    h.engine.holdSync = Completer<void>();
-    h.scheduler.attach(h.budget);
-    await pumpEventQueue();
-    final run = h.task.run(joinInFlight: true);
-    h.engine.holdSync!.complete();
-    expect((await run).status, BackgroundSyncStatus.synced);
-    expect(h.engine.log, ['recover', 'sync']);
-  });
+  test(
+    'joinInFlight reports the already-running round without a second',
+    () async {
+      final h = H();
+      h.engine.holdSync = Completer<void>();
+      h.scheduler.attach(h.budget);
+      await pumpEventQueue();
+      final run = h.task.run(joinInFlight: true);
+      h.engine.holdSync!.complete();
+      expect((await run).status, BackgroundSyncStatus.synced);
+      expect(h.engine.log, ['recover', 'sync']);
+    },
+  );
 
   test('kill mid-round then retry: next run re-runs recover+sync', () async {
     final h = H();
@@ -217,5 +221,53 @@ void main() {
     final r = await h.task.run();
     expect(r.skip, BackgroundSkip.noHousehold);
     expect(r.shouldRetry, isFalse);
+  });
+
+  group('vault exclusion around the round (AC-BG-01)', () {
+    SyncScheduler withExclusive(FakeEngine engine, SyncExclusive exclusive) {
+      final scheduler = SyncScheduler(
+        engineFor: (_) async => engine,
+        exclusive: exclusive,
+        editDelay: Duration.zero,
+      );
+      addTearDown(scheduler.dispose);
+      return scheduler;
+    }
+
+    test(
+      'the whole round (recover + sync) runs inside the exclusion',
+      () async {
+        final engine = FakeEngine();
+        final scheduler = withExclusive(engine, (round) async {
+          engine.log.add('lock');
+          await round();
+          engine.log.add('unlock');
+        });
+        final h = H();
+        scheduler.attach(h.budget);
+        await scheduler.settled;
+        expect(engine.log, ['lock', 'recover', 'sync', 'unlock']);
+        expect(scheduler.phase, SyncPhase.idle);
+      },
+    );
+
+    test('a busy vault fails the round without engine work; next trigger '
+        'retries', () async {
+      final engine = FakeEngine();
+      var busy = true;
+      final scheduler = withExclusive(engine, (round) async {
+        if (busy) throw StateError('VaultBusy');
+        await round();
+      });
+      final h = H();
+      scheduler.attach(h.budget);
+      await scheduler.settled;
+      expect(scheduler.phase, SyncPhase.failed);
+      expect(engine.log, isEmpty);
+      busy = false;
+      await scheduler.trigger();
+      expect(scheduler.phase, SyncPhase.idle);
+      expect(engine.log, ['recover', 'sync']);
+    });
   });
 }
