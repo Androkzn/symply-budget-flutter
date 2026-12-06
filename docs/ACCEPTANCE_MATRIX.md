@@ -27,7 +27,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-SYNC-01 | Two offline devices make concurrent changes and converge to byte-equivalent projected state after reconnect. | two-client integration | **Pass (Flutter)** 2026-12-05 `td12051107-aa1a`, see below |
 | AC-ZK-01 | Automated database/log scan after sync finds no amount, payee, note, category, key, or recovery phrase. | security integration | **Pass (Flutter, Android)** 2026-12-05 `zk12051310-2de5`, `zk12051321-d415` (`7b72694`), `zk12051452-4c71` at main `c8b50e9`, see below |
 | AC-PUSH-01 | Token registration/rotation/deletion works and a notification tap opens the intended object. | API + native | Open |
-| AC-BG-01 | Background execution syncs/backs up once, respects network/session state, and is safe to retry. | unit + native | Open |
+| AC-BG-01 | Background execution syncs/backs up once, respects network/session state, and is safe to retry. | unit + native | **Pass (Flutter, Android)** 2026-12-05 `bg12052029-06a5`, `bg12052033-9784` at `ab34519` and `bg12052041-4b2c` at integrated `63c5b95`; iOS not wired, see below |
 | AC-WIDGET-01 | App update reaches widget and Watch; household/currency changes replace stale snapshots. | native integration | Open |
 | AC-SUB-01 | Purchase and restore change entitlement; cancellation/expiry/offline cache behave consistently. | unit + store sandbox | Open |
 | AC-OBS-01 | Runtime error and product event arrive with release context but without secrets or financial fields. | integration | Open |
@@ -712,3 +712,31 @@ Deviations:
 Blocked:
 - `specification/openapi.yaml` has no `/ai-access`, `/ai-credentials`, `/ai-preferences`, `/ai-models` or `ai-usage` operations, so the API-integration half, key sharing and usage visibility cannot be built without inventing a contract.
 - No settings screen hosts the entry yet; the RN placement is the Settings/More row.
+
+## AC-BG-01 background sync · 2026-12-05
+
+- A WorkManager periodic task runs every 15 minutes (RN `backgroundTasks.ts:89`). Each wake runs one sync round in a background isolate.
+- A wake skips with a recorded reason: locked, noSession, offline, busy or noHousehold.
+- The device-identity channel moved into the in-repo plugin `packages/symply_device_identity`. The background engine has no main-activity channel, so before this it had no session; the plugin serves identity to every engine.
+- Cross-engine vault lock (`lib/vault/vault_lock.dart`): an exclusive-create lock file, refreshed every 5 s and treated as stale after 30 s. `RandomAccessFile.lock` was rejected because isolates in the same process both acquire it.
+- Tests: `test/vault/vault_lock_test.dart` shows 50/50 concurrent updates survive with the lock and are lost without it. `test/sync/background_sync_test.dart` covers the skip reasons.
+- Runs: `bg12052029-06a5` and `bg12052033-9784` at `ab34519`; `bg12052041-4b2c` at integrated `63c5b95`. Host suite at `63c5b95`: 1065 pass, 19 skip.
+- Gaps: the on-device busy skip is only host-proven; a killed foreground process blocks wakes for up to 30 s (stale lock); iOS background is not wired.
+
+## Revalidation after the vault lock · 2026-12-05
+
+Every device journey was run once on integrated main `63c5b95`. All passed on the first run; none was rerun.
+
+| Journey | Run | Verdict | Cases |
+|---|---|---|---|
+| background_journey | `bg12052041-4b2c` | PASS | AC-BG-01 |
+| two_device_household | `td12052046-3546` | PASS | AC-HH-01, AC-SYNC-01 |
+| wish_two_device_journey | `wd12052056-cb92` | PASS | AC-WISH-01 |
+| offline_budget_journey | `bj12052109-6e30` | PASS | AC-BUD-01, AC-BUD-02 |
+| lock_offline_journey | `lo12052112-06c3` | PASS | AC-LOCK-01 |
+| backup_restore_journey | `bk12052120-8f21` | PASS | AC-BACKUP-01 |
+| data_journey | `dt12052123-f7a2` | PASS | AC-DATA-01 |
+| planning_journey | `pj12052126-d1f2` | PASS | AC-PLAN-01 |
+| savings_journey | `sv12052129-4e59` | PASS | AC-SAVE-01 |
+| pension_journey | `pn12052133-db63` | PASS | AC-PENSION-01 |
+| ui_quality_journey | `uq12052136-a169` | PASS | AC-UI-01 |
