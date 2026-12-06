@@ -8,6 +8,140 @@ part of 'budget_home.dart';
 Future<void> _push(BuildContext context, WidgetBuilder builder) =>
     Navigator.of(context).push<void>(MaterialPageRoute(builder: builder));
 
+/// RN SettingsScreen.tsx:193-198 `handleSignOut`: a confirm alert ("Sign
+/// out" / "Are you sure you want to sign out?" / Cancel / destructive "Sign
+/// out") before [onLock] runs. Shared by the More row and the Profile
+/// button, which both call `Alert.alert` the same way in RN.
+Future<void> _confirmSignOut(BuildContext context, VoidCallback onLock) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      key: const ValueKey('sign-out-confirm-dialog'),
+      title: const Text('Sign out'),
+      content: const Text('Are you sure you want to sign out?'),
+      actions: [
+        TextButton(
+          key: const ValueKey('sign-out-confirm-cancel'),
+          onPressed: () => Navigator.of(dialog).pop(false),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          key: const ValueKey('sign-out-confirm-ok'),
+          onPressed: () => Navigator.of(dialog).pop(true),
+          child: Text(
+            'Sign out',
+            style: TextStyle(color: SbTheme.of(dialog).errorText),
+          ),
+        ),
+      ],
+    ),
+  );
+  if (confirmed ?? false) onLock();
+}
+
+/// RN SettingsScreen.tsx:351-369 / ProfileQuickSignInCard.tsx: the Face ID /
+/// biometrics row is a `Toggle` drawn inline in the row, not a drill-in
+/// page. Absent (returns an empty widget) until the platform reports a
+/// usable biometric, same as RN (`biometric.available`).
+class _BiometricInlineRow extends StatefulWidget {
+  const _BiometricInlineRow({required this.lock, required this.scope});
+
+  final BiometricLockController lock;
+  final String scope;
+
+  @override
+  State<_BiometricInlineRow> createState() => _BiometricInlineRowState();
+}
+
+class _BiometricInlineRowState extends State<_BiometricInlineRow> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(widget.lock.probe());
+    unawaited(widget.lock.load(widget.scope));
+  }
+
+  Future<void> _toggle(bool next) async {
+    final lock = widget.lock;
+    if (next) {
+      final ok = await lock.enable(widget.scope);
+      if (!ok && mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: const Text('Failed'),
+            content: Text(lock.error ?? biometricFailureMessage),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialog).pop(),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      }
+    } else {
+      await lock.disable();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: widget.lock,
+    builder: (context, _) {
+      final lock = widget.lock;
+      if (!lock.available) return const SizedBox.shrink();
+      return SbSettingRow(
+        key: const ValueKey('settings-row-biometric'),
+        icon: 'face-id',
+        title: lock.typeName,
+        subtitle: lock.enabled
+            ? 'Enabled for quick sign in'
+            : 'Enable for faster login',
+        chevron: false,
+        trailing: Switch(
+          key: const ValueKey('settings-toggle-biometric'),
+          value: lock.enabled,
+          onChanged: lock.busy ? null : (next) => unawaited(_toggle(next)),
+        ),
+      );
+    },
+  );
+}
+
+/// RN AppVersionFooter.tsx: version, build and environment under the About
+/// rows (More and Profile). `package_info_plus` reads the native bundle
+/// (already a transitive dep via other plugins, pinned in pubspec.lock at
+/// 10.2.2 — this just promotes it to a direct one, so no new resolution).
+/// RN also prints the backend target and a build timestamp from its own
+/// build pipeline (`ENV`, `app.config.ts`); neither exists on this side yet,
+/// so only the version/build line is shown.
+class _VersionFooter extends StatelessWidget {
+  const _VersionFooter();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<PackageInfo>(
+    future: PackageInfo.fromPlatform(),
+    builder: (context, snapshot) {
+      final info = snapshot.data;
+      if (info == null) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: SbSpace.md),
+        child: Center(
+          child: Text(
+            'Symply Budget v${info.version} (Build ${info.buildNumber})',
+            key: const ValueKey('settings-version-footer'),
+            style: TextStyle(
+              fontSize: 12,
+              color: SbTheme.of(context).textSecondary,
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
 /// Body of a drill-in page: RN header with back button over a padded list.
 class _DrillPage extends StatelessWidget {
   const _DrillPage({
@@ -155,14 +289,8 @@ class _MoreTab extends StatelessWidget {
               subtitle: 'Members, invites and households',
               onTap: open(households),
             ),
-          if (home.securityBuilder case final security?)
-            SbSettingRow(
-              key: const ValueKey('settings-row-biometric'),
-              icon: 'face-id',
-              title: 'Face ID',
-              subtitle: 'Enable for faster login',
-              onTap: open(security),
-            ),
+          if (home.biometricLock case final lock?)
+            _BiometricInlineRow(lock: lock, scope: home.biometricScope!),
           gap,
           const SbGroupLabel('Preferences'),
           SbSettingRow(
@@ -244,7 +372,9 @@ class _MoreTab extends StatelessWidget {
             title: 'Sign out',
             chevron: false,
             titleColor: colors.errorText,
-            onTap: home.onLock,
+            onTap: busy
+                ? null
+                : () => unawaited(_confirmSignOut(context, home.onLock)),
           ),
           gap,
           const SbGroupLabel('About'),
@@ -266,6 +396,7 @@ class _MoreTab extends StatelessWidget {
               'src/screens/settings/PrivacyPolicyScreen.tsx',
             ),
           ),
+          const _VersionFooter(),
         ],
       ),
     );
@@ -444,7 +575,9 @@ class _ProfilePage extends StatelessWidget {
             SbSecondaryButton(
               key: const ValueKey('profile-sign-out'),
               label: 'Sign out',
-              onPressed: home.onLock,
+              onPressed: busy
+                  ? null
+                  : () => unawaited(_confirmSignOut(context, home.onLock)),
             ),
             if (home.dataBuilder case final data?) ...[
               const SizedBox(height: SbSpace.xl),
@@ -466,32 +599,62 @@ class _ProfilePage extends StatelessWidget {
   }
 }
 
-/// RN src/screens/notifications/NotificationsScreen.tsx empty state. This
-/// app keeps no notification history, so the list is always empty.
+/// RN src/screens/notifications/NotificationsScreen.tsx `renderEmpty`
+/// (testID notifications-empty-state, :530-550): a 40px bell icon, "No
+/// Notifications" (title3 semibold) and the body line below. This app keeps
+/// no notification history (U2 notes), so the list is always this state —
+/// RN's Active/History segmented control and its separate
+/// "active-reminders-empty-state" copy do not apply here.
 class _NotificationsPage extends StatelessWidget {
   const _NotificationsPage();
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Column(
-      children: [
-        SbScreenHeader(
-          title: 'Notifications',
-          onBack: () => Navigator.of(context).maybePop(),
-        ),
-        Expanded(
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(SbSpace.xl),
-              child: Text(
-                "You're all caught up! New notifications will appear here.",
-                textAlign: TextAlign.center,
-                style: TextStyle(color: SbTheme.of(context).textSecondary),
+  Widget build(BuildContext context) {
+    final colors = SbTheme.of(context);
+    return Scaffold(
+      body: Column(
+        children: [
+          SbScreenHeader(
+            title: 'Notifications',
+            onBack: () => Navigator.of(context).maybePop(),
+          ),
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(SbSpace.xl),
+                key: const ValueKey('notifications-empty-state'),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.notifications_outlined,
+                      size: 40,
+                      color: colors.textSecondary,
+                    ),
+                    const SizedBox(height: SbSpace.md),
+                    Text(
+                      'No Notifications',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: SbSpace.sm),
+                    Text(
+                      "You're all caught up! New notifications will appear "
+                      'here.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: colors.textSecondary),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

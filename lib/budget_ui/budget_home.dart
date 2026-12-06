@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../domain/budget_controller.dart';
 import '../domain/money.dart';
@@ -21,6 +22,7 @@ import '../savings/savings_page.dart';
 import '../wishes/wishes_page.dart';
 import '../theme/tokens.g.dart';
 import '../ui_kit/ui_kit.dart';
+import '../lock/biometric_lock.dart';
 
 part 'budget_forms.dart';
 part 'more_pages.dart';
@@ -34,7 +36,8 @@ class BudgetHome extends StatefulWidget {
     required this.onLock,
     this.exportScope,
     this.householdsBuilder,
-    this.securityBuilder,
+    this.biometricLock,
+    this.biometricScope,
     this.onBackup,
     this.dataBuilder,
     this.appearance,
@@ -45,8 +48,11 @@ class BudgetHome extends StatefulWidget {
   final String? exportScope;
   final WidgetBuilder? householdsBuilder;
 
-  /// Biometric quick sign-in settings; absent when the app has no lock.
-  final WidgetBuilder? securityBuilder;
+  /// Biometric quick sign-in: an inline toggle row on More (RN
+  /// SettingsScreen.tsx:351-369, `Toggle` inline, not a drill-in). Absent
+  /// when the app has no lock.
+  final BiometricLockController? biometricLock;
+  final String? biometricScope;
 
   /// Opens encrypted backup and restore; absent when the app has no vault.
   final Future<void> Function(BuildContext context)? onBackup;

@@ -539,6 +539,7 @@ class SbSettingRow extends StatelessWidget {
     this.onTap,
     this.chevron = true,
     this.titleColor,
+    this.trailing,
   });
 
   final String icon;
@@ -547,6 +548,11 @@ class SbSettingRow extends StatelessWidget {
   final VoidCallback? onTap;
   final bool chevron;
   final Color? titleColor;
+
+  /// Overrides the chevron with an inline control (e.g. a toggle), for a row
+  /// that acts in place rather than navigating. RN keeps a handful of More /
+  /// Profile rows as switches inside the row (Face ID) rather than a drill-in.
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -597,7 +603,9 @@ class SbSettingRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (chevron)
+                  if (trailing case final t?)
+                    t
+                  else if (chevron)
                     Icon(
                       Icons.chevron_right,
                       size: SbMetrics.iconMd,

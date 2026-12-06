@@ -148,8 +148,6 @@ void main() {
     await tester.tap(find.byKey(const Key('settings-toggle-biometric')));
     await tester.pumpAndSettle();
     expect(find.text('Enabled for quick sign in'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
     await signOutViaMore(tester);
     expect(find.byType(QuickSignInPage), findsOneWidget);
     expect(f.revocations, 1);
@@ -163,7 +161,9 @@ void main() {
     addTearDown(access.dispose);
     f.auth.available = false;
     await _pump(tester, f, access);
-    await openMoreRow(tester, 'settings-row-biometric');
+    await tester.tap(tabFinder('More'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings-row-biometric')), findsNothing);
     expect(find.byKey(const Key('settings-toggle-biometric')), findsNothing);
   });
 }

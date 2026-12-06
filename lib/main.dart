@@ -189,9 +189,8 @@ class SymplyBudgetApp extends StatelessWidget {
       exportScope: scope,
       onLock: () => unawaited(localAccess!.signInForRecovery()),
       householdsBuilder: relay == null ? null : _householdsPage,
-      securityBuilder: lock == null
-          ? null
-          : (_) => BiometricSettingsPage(lock: lock!, scope: scope),
+      biometricLock: lock,
+      biometricScope: scope,
       onBackup: (context) =>
           openBackupPage(context, access: localAccess!, households: households),
       appearance: appearance,

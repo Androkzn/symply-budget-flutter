@@ -48,6 +48,7 @@ dependencies:
     path: packages/symply_device_identity
   sentry_flutter: ^10.7.0
   posthog_flutter: ^6.3.0
+  package_info_plus: ^10.2.2
 
 dev_dependencies:
   flutter_test:

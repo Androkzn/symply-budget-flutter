@@ -87,6 +87,18 @@ Future<void> openSettingsRow(WidgetTester tester, String key) async {
   await _tapVisible(tester, find.byKey(ValueKey(key)));
 }
 
-/// Signs out through More → Sign out.
-Future<void> signOutViaMore(WidgetTester tester) =>
-    openMoreRow(tester, 'settings-row-sign-out');
+/// Signs out through More → Sign out → the RN confirm dialog ("Are you sure
+/// you want to sign out?", SettingsScreen.tsx:193-198).
+Future<void> signOutViaMore(WidgetTester tester) async {
+  await openMoreRow(tester, 'settings-row-sign-out');
+  await confirmSignOut(tester);
+}
+
+/// Taps "Sign out" on the confirm dialog raised by the More row or the
+/// Profile button.
+Future<void> confirmSignOut(WidgetTester tester) async {
+  await _tapVisible(
+    tester,
+    find.byKey(const ValueKey('sign-out-confirm-ok')),
+  );
+}

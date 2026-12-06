@@ -9,9 +9,11 @@ import 'package:symply_budget_flutter/savings/savings_page.dart';
 import 'package:symply_budget_flutter/budget_ui/spending_list_page.dart';
 import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
+import 'package:symply_budget_flutter/lock/biometric_lock.dart';
 import 'package:symply_budget_flutter/ui_kit/ui_kit.dart';
 
 import '../support/shell_nav.dart';
+import '../lock/biometric_lock_test.dart' show ScriptedAuthenticator;
 
 String uuid(int value) =>
     '00000000-0000-4000-8000-${value.toString().padLeft(12, '0')}';
@@ -45,6 +47,8 @@ Future<void> mount(
   Future<void> Function(BuildContext context)? onBackup,
   VoidCallback? onLock,
   AppearanceController? appearance,
+  BiometricLockController? biometricLock,
+  String biometricScope = 'scope',
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -58,6 +62,8 @@ Future<void> mount(
         onLock: onLock ?? h.controller.lock,
         onBackup: onBackup,
         appearance: appearance,
+        biometricLock: biometricLock,
+        biometricScope: biometricLock == null ? null : biometricScope,
       ),
     ),
   );
@@ -577,4 +583,94 @@ void main() {
     await tapText(tester, 'Add income');
     expect(find.byType(SavingsPage), findsOneWidget);
   });
+
+  // AC-UI-PARITY-MORE (U8): Face ID inline toggle, sign-out confirm dialog,
+  // Profile section order.
+
+  testWidgets(
+    'More → Face ID row is an inline toggle, hidden until available',
+    (tester) async {
+      final auth = ScriptedAuthenticator()..available = false;
+      final lock = BiometricLockController(
+        authenticator: auth,
+        store: BiometricLockStore(MemoryBiometricLockStorage()),
+      );
+      final h = Harness();
+      await mount(tester, h, biometricLock: lock);
+      await tester.tap(tabFinder('More'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('settings-row-biometric')), findsNothing);
+
+      auth.available = true;
+      await lock.probe();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('settings-row-biometric')), findsOneWidget);
+      expect(find.text('Enable for faster login'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('settings-toggle-biometric')));
+      await tester.pumpAndSettle();
+      expect(find.text('Enabled for quick sign in'), findsOneWidget);
+      // Still on the More tab: the toggle acts in place, never navigates.
+      expect(find.byKey(const ValueKey('settings-screen')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'More → Sign out asks "Are you sure?"; Cancel keeps the session',
+    (tester) async {
+      final h = Harness();
+      var locks = 0;
+      await mount(tester, h, onLock: () => locks++);
+      await openMoreRow(tester, 'settings-row-sign-out');
+      expect(find.text('Sign out'), findsWidgets);
+      expect(
+        find.text('Are you sure you want to sign out?'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('sign-out-confirm-cancel')));
+      await tester.pumpAndSettle();
+      expect(locks, 0);
+      expect(find.byKey(const ValueKey('settings-screen')), findsOneWidget);
+
+      await signOutViaMore(tester);
+      expect(locks, 1);
+    },
+  );
+
+  testWidgets(
+    'Profile also confirms sign out before calling onLock',
+    (tester) async {
+      final h = Harness();
+      var locks = 0;
+      await mount(tester, h, onLock: () => locks++);
+      await openProfileRow(tester, 'profile-sign-out');
+      expect(
+        find.text('Are you sure you want to sign out?'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('sign-out-confirm-ok')));
+      await tester.pumpAndSettle();
+      expect(locks, 1);
+    },
+  );
+
+  testWidgets(
+    'Profile follows RN section order: sync & sharing, sign out, danger zone',
+    (tester) async {
+      final h = Harness();
+      await mount(
+        tester,
+        h,
+        onBackup: (context) async {},
+      );
+      await tester.tap(find.byKey(const ValueKey('header-profile-button')));
+      await tester.pumpAndSettle();
+      double top(Key key) => tester.getTopLeft(find.byKey(key)).dy;
+      final sync = top(const ValueKey('budget-settings-backup-link'));
+      final export = top(const ValueKey('budget-settings-export-link'));
+      final signOut = top(const ValueKey('profile-sign-out'));
+      expect(sync, lessThan(export));
+      expect(export, lessThan(signOut));
+    },
+  );
 }

@@ -165,6 +165,8 @@ void main() {
         tester.element(find.byType(BudgetHome)),
       );
       await tester.tap(await showMoreRow(tester, 'settings-row-sign-out'));
+      await tester.pumpAndSettle();
+      await confirmSignOut(tester);
       messenger.showSnackBar(const SnackBar(content: Text('Erased 3 items')));
       await tester.pumpAndSettle();
       expect(find.text('Sign in'), findsOneWidget);

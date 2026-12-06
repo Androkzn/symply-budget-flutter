@@ -212,81 +212,8 @@ class _BiometricEnrollmentGateState extends State<BiometricEnrollmentGate> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// The quick sign-in toggle (RN SettingsScreen.tsx:351-370,
-/// ProfileQuickSignInCard.tsx). The row is absent without enrolled
-/// biometrics (ProfileQuickSignInCard.tsx:30).
-class BiometricSettingsPage extends StatefulWidget {
-  const BiometricSettingsPage({
-    required this.lock,
-    required this.scope,
-    super.key,
-  });
-  final BiometricLockController lock;
-  final String scope;
-
-  @override
-  State<BiometricSettingsPage> createState() => _BiometricSettingsPageState();
-}
-
-class _BiometricSettingsPageState extends State<BiometricSettingsPage> {
-  @override
-  void initState() {
-    super.initState();
-    unawaited(widget.lock.probe());
-    unawaited(widget.lock.load(widget.scope));
-  }
-
-  Future<void> _toggle(bool next) async {
-    final lock = widget.lock;
-    if (next) {
-      final ok = await lock.enable(widget.scope);
-      if (!ok && mounted) {
-        await showDialog<void>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            title: const Text('Failed'),
-            content: Text(lock.error ?? biometricFailureMessage),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialog).pop(),
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        );
-      }
-    } else {
-      await lock.disable();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Security')),
-    body: AnimatedBuilder(
-      animation: widget.lock,
-      builder: (context, _) {
-        final lock = widget.lock;
-        return ListView(
-          children: [
-            if (lock.available)
-              SwitchListTile(
-                key: const Key('settings-toggle-biometric'),
-                secondary: Icon(_icon(lock.typeName)),
-                title: Text(lock.typeName),
-                subtitle: Text(
-                  lock.enabled
-                      ? 'Enabled for quick sign in'
-                      : 'Enable for faster login',
-                ),
-                value: lock.enabled,
-                onChanged: lock.busy
-                    ? null
-                    : (next) => unawaited(_toggle(next)),
-              ),
-          ],
-        );
-      },
-    ),
-  );
-}
+/// The quick sign-in toggle: now an inline row on the More tab
+/// ([lib/budget_ui/more_pages.dart] `_BiometricInlineRow`, RN
+/// SettingsScreen.tsx:351-370 / ProfileQuickSignInCard.tsx — both draw the
+/// `Toggle` inline in the row, not on a drill-in page), so there is no
+/// standalone settings page here any more.
