@@ -11,7 +11,6 @@ import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/export/budget_export.dart';
 import 'package:symply_budget_flutter/sync/durable_outbox.dart';
 import 'package:symply_budget_flutter/sync/crypto.dart';
-import 'package:symply_budget_flutter/vault/encrypted_vault.dart';
 
 import '../export/budget_export_test.dart' show fixture;
 import '../vault/encrypted_vault_test.dart' show Fixture;
