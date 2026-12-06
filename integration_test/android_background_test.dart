@@ -207,7 +207,6 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pump();
 }
 
-
 Future<void> _settle(WidgetTester tester, Duration duration) async {
   final end = DateTime.now().add(duration);
   while (DateTime.now().isBefore(end)) {
@@ -237,7 +236,6 @@ Future<void> _waitUntil(WidgetTester tester, bool Function() ready) async {
 }
 
 // -------------------------------------------------------------- reporting --
-
 
 class _GateFailure implements Exception {
   const _GateFailure(this.check);

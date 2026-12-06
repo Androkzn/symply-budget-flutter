@@ -121,13 +121,13 @@ enum BackgroundSyncStatus { synced, skipped, failed }
 
 class BackgroundSyncResult {
   const BackgroundSyncResult.synced()
-      : status = BackgroundSyncStatus.synced,
-        skip = null;
+    : status = BackgroundSyncStatus.synced,
+      skip = null;
   const BackgroundSyncResult.skipped(BackgroundSkip this.skip)
-      : status = BackgroundSyncStatus.skipped;
+    : status = BackgroundSyncStatus.skipped;
   const BackgroundSyncResult.failed()
-      : status = BackgroundSyncStatus.failed,
-        skip = null;
+    : status = BackgroundSyncStatus.failed,
+      skip = null;
 
   final BackgroundSyncStatus status;
   final BackgroundSkip? skip;

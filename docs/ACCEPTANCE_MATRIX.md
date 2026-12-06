@@ -21,7 +21,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-MORT-01 | Shared golden vectors cover zero-rate, Canadian fixed, variable, accelerated, renewal, and trigger-rate mortgages. | golden-vector unit | **Pass (Flutter)** 2026-12-05, see below |
 | AC-WISH-01 | Wish lifecycle and collaboration converge across two devices. | domain + journey | **Pass (Flutter, Android)** 2026-12-05 `wd12051550-f455`, `wd12051603-9b56` (`9579bc9`), `wd12051620-4932` at main `5e23041`, see below |
 | AC-AI-01 | BYOK consent/key lifecycle and entitlement gates fail closed and never leak provider keys. | unit + API integration | Local layer Pass (Flutter) 2026-12-05 at merge; **API half blocked: openapi has no AI/entitlement operations**, see below |
-| AC-AI-02 | Receipt/document extraction remains a draft until confirmation; cancellation persists nothing. | integration + journey | Open |
+| AC-AI-02 | Receipt/document extraction remains a draft until confirmation; cancellation persists nothing. | integration + journey | **Partial: local draft layer pass** 2026-12-05 at the AC-AI-02 merge commit; real extractor and picker open, see below |
 | AC-BACKUP-01 | Backup/restore round-trips supported data; wrong phrase, corrupt header, and unsupported version fail cleanly. | integration + native | **Pass (Flutter, Android)** 2026-12-05 `bk12051233-71ab`, `bk12051237-6dd0` (branch `d19b1a5`), `bk12051251-6f7b` (integrated main `f9691d1`), see below |
 | AC-BACKUP-02 | Drive backup upload/list/restore and offline/error fallback preserve the local recovery path. | integration + native | Open |
 | AC-SYNC-01 | Two offline devices make concurrent changes and converge to byte-equivalent projected state after reconnect. | two-client integration | **Pass (Flutter)** 2026-12-05 `td12051107-aa1a`, see below |
@@ -749,3 +749,14 @@ Every device journey was run once on integrated main `63c5b95`. All passed on th
 - Gate: `dart analyze --fatal-infos lib test integration_test` clean; `flutter test --no-pub` 1077 pass, 19 skip, 0 fail; `flutter build apk --debug` built.
 - Evidence: `~/.codex/project-journals/symply-budget-flutter/.sdd/evidence/flutter-obs-notes.md`.
 - Gaps: no real DSN or PostHog project, so nothing was sent over the network; `PostHogSink` and the `SentryFlutter.init` native path are untested; unkeyed integer amounts and unregistered payees cannot be caught by pattern.
+
+## AC-AI-02 receipt draft (local layer) · 2026-12-05
+
+- `lib/ai/receipts/` (draft model, session, extractor and image-picker interfaces, `ReceiptDraftPage`). A scan is a draft; cancel, back and process kill persist nothing; confirm writes exactly the expense ops once (a double tap closes the page once). Extractor and picker are deterministic fakes injected by the tests.
+- Tests: `test/ai/receipt_draft_test.dart`; `integration_test/android_receipt_draft_test.dart`; journey `scripts/e2e/receipt_draft_journey.py` (Budget-B, offline, three phases).
+- Gate at integrated main: `dart analyze --fatal-infos lib test integration_test` clean; `flutter test --no-pub` 1095 pass, 19 skip, 0 fail; `flutter build apk --debug` built.
+- Journey PASS runs: rd12052201-dca8 and rd12052204-927f (branch `sdd/w28-ai-drafts`), rd12052209-1932 (integrated main).
+- Earlier failed runs: rd12052150-9256 (test bug: BudgetHome lookup), rd12052152-07a3 (real double-tap bug, popped the page twice; fixed in 5955a9b with a `_confirming` guard and a widget test).
+- Why Partial: the real extractor and provider need the AI API, which `openapi.yaml` does not have (contract gap); image picking needs plugins.
+- Gaps: no picker plugins (camera, gallery, Drive; SB-NATIVE-1); no real extractor or prompt; unported tax/fee attribution, purchase-date day/month rules, aliases, name suggestions and foreign-currency rate (confirm rejects a receipt currency different from the budget currency); no production entry point for `ReceiptDraftPage` (the journey pushes it over BudgetHome); category edit is a label only.
+- Evidence: `~/.codex/project-journals/symply-budget-flutter/.sdd/evidence/flutter-ai-drafts-notes.md` and `flutter-receipt-draft-rd12052209-1932/`.
