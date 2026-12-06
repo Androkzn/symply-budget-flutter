@@ -39,6 +39,7 @@ import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
 import 'package:symply_budget_flutter/budget_ui/spending_list_page.dart';
 import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
+import 'package:symply_budget_flutter/ui_kit/format.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/vault/encrypted_vault.dart';
 
@@ -284,7 +285,7 @@ Future<void> _offlineDetail(WidgetTester tester) async {
   );
   await _waitFor(tester, find.byKey(const ValueKey('spending-search')));
   await _enter(tester, find.byKey(const ValueKey('spending-search')), 'pets');
-  _require('step5-filterClaimWords', _visibleRows() == ['$_vet · CAD 30.00']);
+  _require('step5-filterClaimWords', _visibleRows() == ['$_vet · \$30']);
   await _enter(tester, find.byKey(const ValueKey('spending-search')), '');
   _reach('step5-bulk-tags');
   await _tap(tester, find.byKey(const ValueKey('toggle-select')));
@@ -423,16 +424,22 @@ Future<Map<String, Object?>> _expectValues(
   final state = await _persistedState();
   final summary = monthSummary(state.view, budget.currentMonth);
   final extras = spendingExtras(state.view, budget.currentMonth);
+  // Exact amounts are checked on the persisted summary; the UI shows them in
+  // the RN whole-unit format (budgetFormat.ts).
+  _require('persisted-spent-$step', summary.totals.spent.toString() == spent);
   final persisted = <String, Object?>{
-    'spent': summary.totals.spent.toString(),
-    'remaining': summary.totals.remaining.toString(),
-    'chequing': accountBalance(state.view, chequing).toString(),
+    'spent': formatMoney(summary.totals.spent),
+    'remaining': formatMoney(summary.totals.remaining),
+    'chequing': formatMoney(accountBalance(state.view, chequing)),
   };
   _require(
     'controllerMatchesPersisted-$step',
     state.fingerprint == BudgetState.fold(budget.operations).fingerprint,
   );
-  _require('ui-spent-$step', ui['spent'] == spent);
+  _require(
+    'ui-spent-$step',
+    ui['spent'] == formatMoney(Money.parse(spent.substring(4), 'CAD')),
+  );
   for (final key in ui.keys) {
     _require('uiEqualsPersisted-$key-$step', ui[key] == persisted[key]);
   }

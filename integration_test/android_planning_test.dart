@@ -38,6 +38,7 @@ import 'package:symply_budget_flutter/auth/spring_auth_api.dart';
 import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
 import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
+import 'package:symply_budget_flutter/ui_kit/format.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/planning/planning_actions.dart';
 import 'package:symply_budget_flutter/planning/planning_page.dart';
@@ -349,9 +350,6 @@ Future<Map<String, Object?>> _expectValues(
       k: _text(tester, 'total-$k'),
   };
   _notes['read-$step'] = {'ui': ui, 'dashboard': dashboard};
-  for (final k in dashboard.keys) {
-    _require('dashboardEqualsPlanning-$k-$step', dashboard[k] == ui[k]);
-  }
 
   final budget = _budget(tester);
   final state = await _persistedState();
@@ -374,6 +372,20 @@ Future<Map<String, Object?>> _expectValues(
         ? 'No sub-budgets for this month.'
         : '${sub.entries.length} capped · ${sub.totalCap} of ${sub.plannedBudget}',
   };
+  // Home shows RN whole units (budgetFormat.ts); planning still shows cents.
+  // Both must render the same persisted month summary.
+  final dashTotals = {
+    'Spent': dash.totals.spent,
+    'Budgeted': dash.totals.budgeted,
+    'Income': dash.totals.income,
+  };
+  for (final k in dashboard.keys) {
+    _require(
+      'dashboardEqualsPlanning-$k-$step',
+      dashboard[k] == formatMoney(dashTotals[k]!) &&
+          ui[k] == dashTotals[k].toString(),
+    );
+  }
   _require(
     'persistedPlanUsesDashboardSummary-$step',
     plan.spent == dash.totals.spent &&

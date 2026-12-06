@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/budget_controller.dart';
+import '../domain/money.dart';
 import '../domain/operations.dart';
 import '../domain/state.dart';
 import '../domain/validation.dart';
+import '../ui_kit/format.dart';
 
 /// Spent list with search, category/tag/claim filters, sort and bulk
 /// edit/delete (RN e112797 BudgetSpendingsView Spent tab, spendingFilters.ts,
@@ -44,6 +46,14 @@ class _SpendingListPageState extends State<SpendingListPage> {
   }
 
   BudgetController get _budget => widget.controller;
+
+  /// RN budgetFormat.ts formatBudgetCurrency (whole units).
+  String _money(Money m) =>
+      formatMoney(m, displayCurrency: _budget.view.currency);
+
+  /// RN formatMoney(cents, {decimals: 2}) for extras and claims.
+  String _cents(Money m) =>
+      formatMoney(m, decimals: 2, displayCurrency: _budget.view.currency);
 
   List<BudgetEntity> _rows(BudgetView view) {
     final known = {for (final c in view.categories) c.id};
@@ -351,9 +361,11 @@ class _SpendingListPageState extends State<SpendingListPage> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Text(
         [
-          if (extras != null) 'Saved on discounts ${extras.saved}',
-          if (extras != null) 'Tax ${extras.tax}',
-          if (claims.count > 0) 'Claims outstanding ${claims.outstanding}',
+          // RN BudgetSpendingExtraBanner.tsx / BudgetClaimsScreen.tsx: cents.
+          if (extras != null) 'Saved on discounts ${_cents(extras.saved)}',
+          if (extras != null) 'Tax ${_cents(extras.tax)}',
+          if (claims.count > 0)
+            'Claims outstanding ${_cents(claims.outstanding)}',
         ].join(' · '),
         key: const ValueKey('spending-summary'),
       ),
@@ -366,11 +378,12 @@ class _SpendingListPageState extends State<SpendingListPage> {
         'No category';
     final payee = t.fields['payee'] as String? ?? 'Expense';
     final details = [
-      t.date,
+      // RN BudgetAllSpendingScreen.tsx rows: "Nov 30, 2026".
+      formatIsoMonthDay(t.date, withYear: true),
       category,
       if (t.tags.isNotEmpty) t.tags.map((tag) => '#$tag').join(' '),
       if (t.isClaim) claimStatusLabels[claimStatus(t)]!,
-      if (t.saved.minor > 0) 'Saved ${t.saved}',
+      if (t.saved.minor > 0) 'Saved ${_cents(t.saved)}',
     ].join(' · ');
     final selected = _selected.contains(t.id);
     if (_selecting) {
@@ -384,14 +397,14 @@ class _SpendingListPageState extends State<SpendingListPage> {
                     ? _selected.add(t.id)
                     : _selected.remove(t.id),
               ),
-        title: Text('$payee · ${t.netAmount}'),
+        title: Text('$payee · ${_money(t.netAmount)}'),
         subtitle: Text(details),
       );
     }
     return Card(
       child: ListTile(
         key: ValueKey('spending-${t.id}'),
-        title: Text('$payee · ${t.netAmount}'),
+        title: Text('$payee · ${_money(t.netAmount)}'),
         subtitle: Text(details),
         onTap: widget.onOpen == null || _budget.saving
             ? null

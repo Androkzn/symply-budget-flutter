@@ -208,6 +208,11 @@ class _BudgetHomeState extends State<BudgetHome> {
     );
   }
 
+  /// RN screens/budget/budgetFormat.ts formatBudgetCurrency: whole units,
+  /// grouped, sign before the symbol ("-\$2,334"), in the household currency.
+  String _money(Money m) =>
+      formatMoney(m, displayCurrency: widget.controller.view.currency);
+
   List<Widget> _dashboard(BudgetView view, MonthSummary summary) => [
     _totals(summary),
     const _Heading('Accounts'),
@@ -223,7 +228,7 @@ class _BudgetHomeState extends State<BudgetHome> {
             '${account.type}${account.archived ? ' · Archived' : ''}',
           ),
           trailing: Text(
-            accountBalance(view, account.id).toString(),
+            _money(accountBalance(view, account.id)),
             key: ValueKey('balance-${account.id}'),
           ),
         ),
@@ -261,14 +266,14 @@ class _BudgetHomeState extends State<BudgetHome> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(entry.key),
+                    Text(entry.key, style: SbText.label(context)),
                     const SizedBox(height: 8),
                     Text(
-                      entry.value.toString(),
+                      _money(entry.value),
                       key: ValueKey('total-${entry.key}'),
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
+                      style: SbText.value(
+                        context,
+                        color: SbText.signed(context, entry.value.minor),
                       ),
                     ),
                   ],
@@ -296,7 +301,9 @@ class _BudgetHomeState extends State<BudgetHome> {
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
-            Text('Spent ${line.spent} · Planned ${line.budgeted}'),
+            Text(
+              'Spent ${_money(line.spent)} · Planned ${_money(line.budgeted)}',
+            ),
             const SizedBox(height: 8),
             LinearProgressIndicator(
               value: progress,
@@ -309,7 +316,7 @@ class _BudgetHomeState extends State<BudgetHome> {
             const SizedBox(height: 8),
             Text(
               '${line.overBudget ? 'Over budget' : 'Remaining'}: '
-              '${line.overBudget ? line.remaining.absolute : line.remaining}',
+              '${_money(line.overBudget ? line.remaining.absolute : line.remaining)}',
             ),
             if (editable)
               Align(
@@ -414,10 +421,10 @@ class _BudgetHomeState extends State<BudgetHome> {
                   : Icons.north_east,
             ),
             title: Text(
-              '${t.fields['payee'] ?? _titleCase(t.kind)} · ${t.amount}',
+              '${t.fields['payee'] ?? _titleCase(t.kind)} · ${_money(t.amount)}',
             ),
             subtitle: Text(
-              '${t.date} · ${accountName(t.accountId)}\n${t.kind == 'transfer' ? 'To ${accountName(t.toAccountId)} · Excluded from totals' : view.categories.where((c) => c.id == t.categoryId).firstOrNull?.name ?? 'Unavailable category'}',
+              '${formatIsoMonthDay(t.date)} · ${accountName(t.accountId)}\n${t.kind == 'transfer' ? 'To ${accountName(t.toAccountId)} · Excluded from totals' : view.categories.where((c) => c.id == t.categoryId).firstOrNull?.name ?? 'Unavailable category'}',
             ),
             trailing: IconButton(
               tooltip: 'Edit ${t.fields['payee'] ?? t.kind} on ${t.date}',

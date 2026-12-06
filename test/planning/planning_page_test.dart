@@ -7,6 +7,7 @@ import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
 import 'package:symply_budget_flutter/planning/planning_actions.dart';
 import 'package:symply_budget_flutter/planning/planning_page.dart';
+import 'package:symply_budget_flutter/ui_kit/format.dart';
 
 String _id(int v) => '00000000-0000-4000-8000-${v.toString().padLeft(12, '0')}';
 
@@ -88,11 +89,17 @@ void main() {
       for (final k in ['Spent', 'Budgeted', 'Income'])
         k: _text(tester, 'total-$k'),
     };
+    // Home shows RN whole units (U3); the planning page still shows cents
+    // until its screen packet. Both render the same month summary.
+    final totals = c.summary('2026-07').totals;
     await _mount(tester, PlanningPage(controller: c));
     expect(_text(tester, 'planning-month'), 'July 2026');
-    expect(_text(tester, 'plan-Spent'), dashboard['Spent']);
-    expect(_text(tester, 'plan-Budgeted'), dashboard['Budgeted']);
-    expect(_text(tester, 'plan-Income'), dashboard['Income']);
+    expect(dashboard['Spent'], formatMoney(totals.spent));
+    expect(dashboard['Budgeted'], formatMoney(totals.budgeted));
+    expect(dashboard['Income'], formatMoney(totals.income));
+    expect(_text(tester, 'plan-Spent'), totals.spent.toString());
+    expect(_text(tester, 'plan-Budgeted'), totals.budgeted.toString());
+    expect(_text(tester, 'plan-Income'), totals.income.toString());
     expect(_text(tester, 'plan-Spent'), 'CAD 45.00');
     expect(_text(tester, 'plan-Cap'), 'CAD 500.00');
     expect(_text(tester, 'plan-Remaining'), 'CAD 455.00');

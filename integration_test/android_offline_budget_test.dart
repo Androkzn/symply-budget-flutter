@@ -38,6 +38,7 @@ import 'package:symply_budget_flutter/auth/spring_auth_api.dart';
 import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
 import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
+import 'package:symply_budget_flutter/ui_kit/format.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/vault/encrypted_vault.dart';
 
@@ -345,7 +346,7 @@ Future<void> _offlineRestart(WidgetTester tester) async {
   await _tab(tester, 'Spending');
   _require(
     'expenseVisibleAfterRestart',
-    find.textContaining('$_expensePayee · CAD 40.00').evaluate().isNotEmpty,
+    find.textContaining('$_expensePayee · \$40').evaluate().isNotEmpty,
   );
   _require(
     'incomeStillDeleted',
@@ -437,14 +438,12 @@ Future<Map<String, Object?>> _expectValues(
     'chequing': _text(tester, 'balance-$chequing'),
     'savings': _text(tester, 'balance-$savings'),
   };
-  final categoryLine = find.textContaining('Spent CAD ');
+  final categoryLine = find.textContaining(r'Spent $');
   ui['category'] = categoryLine.evaluate().length == 1
       ? tester.widget<Text>(categoryLine).data
       : null;
   final budget = _budget(tester);
   ui['transactions'] = budget.view.transactions.length;
-  final uiMinor = _minors(ui);
-  ui.addAll(uiMinor);
 
   final state = await _persistedState();
   final view = state.view;
@@ -463,20 +462,38 @@ Future<Map<String, Object?>> _expectValues(
     'transactions': view.transactions.length,
     'transfers': summary.transfers.toString(),
   };
+  // The UI renders each persisted value in the RN format (whole units).
+  final shown = <String, Object?>{
+    for (final key in [
+      'spent',
+      'income',
+      'budgeted',
+      'remaining',
+      'chequing',
+      'savings',
+    ])
+      key: formatMoney(
+        Money.parse((persisted[key]! as String).substring(4), 'CAD'),
+      ),
+    'category': line == null
+        ? null
+        : 'Spent ${formatMoney(line.spent)} · '
+              'Planned ${formatMoney(line.budgeted)}',
+    'transactions': persisted['transactions'],
+  };
   persisted.addAll(_minors(persisted));
   _require(
     'controllerMatchesPersisted-$step',
     state.fingerprint == BudgetState.fold(budget.operations).fingerprint,
   );
   for (final entry in expected.entries) {
-    _require('ui-${entry.key}-$step', ui[entry.key] == entry.value);
     _require(
       'persisted-${entry.key}-$step',
       persisted[entry.key] == entry.value,
     );
   }
   for (final key in ui.keys) {
-    _require('uiEqualsPersisted-$key-$step', ui[key] == persisted[key]);
+    _require('uiShowsPersisted-$key-$step', ui[key] == shown[key]);
   }
   final record = {
     'ui': ui,

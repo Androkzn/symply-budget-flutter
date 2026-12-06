@@ -148,7 +148,7 @@ void main() {
       h.restored.fingerprint,
       BudgetState.fold(h.controller.operations).fingerprint,
     );
-    expect(find.textContaining('Hardware · CAD 113.00'), findsOneWidget);
+    expect(find.textContaining(r'Hardware · $113'), findsOneWidget);
 
     // Reopened, the row shows its pre-tax subtotal and an amount tax line;
     // saving it unchanged does not drift.
@@ -240,8 +240,15 @@ void main() {
     expect(h.only.claimType, 'pet');
     expect(h.only.claimFollowUpDate, followUp);
     await goTo(tester, 'Home');
-    expect(text(tester, 'total-Spent'), 'CAD 37.50');
-    expect(text(tester, 'balance-$accountId'), 'CAD 962.50');
+    // RN whole-unit summaries round half away from zero; the exact net
+    // cost and balance are the controller's.
+    expect(text(tester, 'total-Spent'), r'$38');
+    expect(text(tester, 'balance-$accountId'), r'$963');
+    expect(
+      h.controller.summary(h.controller.currentMonth).totals.spent.minor,
+      3750,
+    );
+    expect(accountBalance(h.controller.view, accountId).minor, 96250);
     await tapText(tester, 'Spending');
     await openEditor(tester, 'Vet');
     expect(
@@ -313,7 +320,7 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(h.only.amount.minor, 5650);
     expect(h.only.tax.minor, 650);
-    expect(find.textContaining('Lamps · CAD 56.50'), findsOneWidget);
+    expect(find.textContaining(r'Lamps · $57'), findsOneWidget);
 
     await openEditor(tester, 'Lamps');
     await tapText(tester, 'Return purchase');

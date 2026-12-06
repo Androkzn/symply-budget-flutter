@@ -130,11 +130,20 @@ void main() {
       expect(find.byKey(const ValueKey('total-Spent')), findsOneWidget);
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('total-Spent'))).data,
-        'CAD 12.34',
+        r'$12',
       );
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('total-Remaining'))).data,
-        'CAD 237.91',
+        r'$238',
+      );
+      // The RN summaries drop cents (budgetFormat.ts); the exact amounts are
+      // the controller's.
+      final totals = h.controller.summary('2026-11').totals;
+      expect(totals.spent, Money.parse('12.34', 'CAD'));
+      expect(totals.remaining, Money.parse('237.91', 'CAD'));
+      expect(
+        accountBalance(h.controller.view, h.controller.view.accounts.single.id),
+        Money.parse('987.76', 'CAD'),
       );
       expect(
         tester
@@ -144,7 +153,7 @@ void main() {
               ),
             )
             .data,
-        'CAD 987.76',
+        r'$988',
       );
       final persisted = monthSummary(h.restored.view, '2026-11');
       expect(
@@ -251,13 +260,17 @@ void main() {
       await goTo(tester, 'Home');
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('total-Income'))).data,
-        'CAD 20.01',
+        r'$20',
+      );
+      expect(
+        h.controller.summary('2026-11').totals.income,
+        Money.parse('20.01', 'CAD'),
       );
       await tester.tap(find.byTooltip('Next month'));
       await tester.pumpAndSettle();
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('total-Income'))).data,
-        'CAD 0.00',
+        r'$0',
       );
       await tester.tap(find.byTooltip('Previous month'));
       await tester.pumpAndSettle();

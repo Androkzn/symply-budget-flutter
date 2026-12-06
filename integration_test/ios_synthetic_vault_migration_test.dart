@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
+import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/vault/encrypted_vault.dart';
 import 'package:symply_budget_flutter/vault/local_account.dart';
@@ -109,8 +110,20 @@ void main() {
             find.text('Confirm PIN').evaluate().isEmpty,
       );
       _require(find.text('Unlock your budget').evaluate().isEmpty);
-      _require(find.textContaining('CAD 87.66').evaluate().isNotEmpty);
-      _require(find.textContaining('CAD 12.34').evaluate().isNotEmpty);
+      // RN whole units on screen (\$88 balance, \$12 spent); exact cents on
+      // the controller.
+      _require(find.text(r'$88').evaluate().isNotEmpty);
+      _require(find.text(r'$12').evaluate().isNotEmpty);
+      final shownBudget = tester
+          .widget<BudgetHome>(find.byType(BudgetHome))
+          .controller
+          .view;
+      _require(
+        shownBudget.accounts.any(
+          (a) => accountBalance(shownBudget, a.id).minor == 8766,
+        ),
+      );
+      _require(shownBudget.transactions.any((t) => t.amount.minor == 1234));
       _check('normalAppRetainsBalanceAndExpenseWithoutPin');
       _stage = 'assertions-complete';
     } catch (error, stack) {

@@ -199,11 +199,11 @@ void main() {
   ) async {
     final (h, opened) = await mount(tester);
     expect(listed(tester), ['Vet', 'Mirror', 'Costco']);
-    expect(find.text('Vet · CAD 10.00'), findsOneWidget);
+    expect(find.text(r'Vet · $10'), findsOneWidget);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('spending-summary'))).data,
-      'Saved on discounts CAD 5.00 · Tax CAD 0.00 · '
-      'Claims outstanding CAD 10.00',
+      r'Saved on discounts $5.00 · Tax $0.00 · '
+      r'Claims outstanding $10.00',
     );
     await tester.tap(find.byKey(ValueKey('spending-${h.ids['Costco']}')));
     expect(opened.single.id, h.ids['Costco']);

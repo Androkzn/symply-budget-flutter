@@ -31,6 +31,8 @@ import 'package:symply_budget_flutter/auth/native_device_identity.dart';
 import 'package:symply_budget_flutter/auth/session_store.dart';
 import 'package:symply_budget_flutter/auth/spring_auth_api.dart';
 import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
+import 'package:symply_budget_flutter/domain/budget.dart';
+import 'package:symply_budget_flutter/ui_kit/format.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/vault/encrypted_vault.dart';
 import 'package:symply_budget_flutter/vault/local_account.dart';
@@ -179,7 +181,7 @@ void main() {
           await _tap(tester, find.byTooltip('Lock budget'));
           await _waitFor(tester, find.text('Unlock your budget'));
           _require(find.byType(BudgetHome).evaluate().isEmpty);
-          _require(find.text('CAD 87.66').evaluate().isEmpty);
+          _require(find.text(r'$88').evaluate().isEmpty);
           await _unlock(tester);
           _checkBudget(
             tester,
@@ -367,9 +369,22 @@ void _checkBudget(
     view.categories.length == 1 && view.categories.single.name == _categoryName,
   );
   _require(view.transactions.length == transactions);
+  // Exact amounts on the controller; the UI shows them in the RN whole-unit
+  // format (budgetFormat.ts).
+  _require(
+    home.controller
+            .summary(home.controller.currentMonth)
+            .totals
+            .spent
+            .toString() ==
+        spent,
+  );
+  _require(accountBalance(view, view.accounts.single.id).toString() == balance);
+  String shown(String exact) =>
+      formatMoney(Money.parse(exact.substring(4), 'CAD'));
   _require(
     tester.widget<Text>(find.byKey(const ValueKey('total-Spent'))).data ==
-        spent,
+        shown(spent),
   );
   _require(
     tester
@@ -377,7 +392,7 @@ void _checkBudget(
               find.byKey(ValueKey('balance-${view.accounts.single.id}')),
             )
             .data ==
-        balance,
+        shown(balance),
   );
   if (transactions == 1) {
     final transaction = view.transactions.single;
