@@ -79,10 +79,15 @@ Widget _line(String label, String value, {Key? key, bool strong = false}) =>
       child: Row(
         children: [
           Expanded(child: Text(label)),
-          Text(
-            value,
-            key: key,
-            style: strong ? const TextStyle(fontWeight: FontWeight.w600) : null,
+          Flexible(
+            child: Text(
+              value,
+              key: key,
+              textAlign: TextAlign.end,
+              style: strong
+                  ? const TextStyle(fontWeight: FontWeight.w600)
+                  : null,
+            ),
           ),
         ],
       ),
@@ -102,10 +107,13 @@ Widget _stepper({
       onPressed: onPrev,
       icon: const Icon(Icons.chevron_left),
     ),
-    Text(
-      label,
-      key: ValueKey('$prefix-period-label'),
-      style: const TextStyle(fontWeight: FontWeight.w600),
+    Flexible(
+      child: Text(
+        label,
+        key: ValueKey('$prefix-period-label'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
     ),
     IconButton(
       key: ValueKey('$prefix-period-next'),

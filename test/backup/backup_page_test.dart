@@ -23,7 +23,7 @@ const _counts = LedgerCounts(
   operations: 12,
 );
 
-class _Ops implements BackupOperations {
+class FakeBackupOps implements BackupOperations {
   final calls = <String>[];
   bool phraseCreated = true;
   BackupFailure? previewFailure, applyFailure;
@@ -95,7 +95,7 @@ class _Ops implements BackupOperations {
   }
 }
 
-class _Folder implements BackupDestination, BackupLibrary {
+class FakeBackupFolder implements BackupDestination, BackupLibrary {
   final files = <String, String>{};
 
   @override
@@ -132,13 +132,13 @@ class _Folder implements BackupDestination, BackupLibrary {
 }
 
 void main() {
-  late _Ops ops;
-  late _Folder folder;
+  late FakeBackupOps ops;
+  late FakeBackupFolder folder;
   late List<String> hooks;
 
   setUp(() {
-    ops = _Ops();
-    folder = _Folder();
+    ops = FakeBackupOps();
+    folder = FakeBackupFolder();
     hooks = [];
   });
 

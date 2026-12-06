@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'app_theme.dart';
 import 'auth/auth.dart';
 import 'auth/auth_bootstrap.dart';
 import 'auth/auth_page.dart';
@@ -118,17 +119,8 @@ class SymplyBudgetApp extends StatelessWidget {
         key: ValueKey(localAccess?.phase),
         scaffoldMessengerKey: messenger,
         title: 'Symply Budget',
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1F766C)),
-          useMaterial3: true,
-        ),
-        darkTheme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF1F766C),
-            brightness: Brightness.dark,
-          ),
-          useMaterial3: true,
-        ),
+        theme: symplyTheme(Brightness.light),
+        darkTheme: symplyTheme(Brightness.dark),
         home: switch (localAccess?.phase) {
           VaultAccessPhase.loading => const _SplashPage(),
           VaultAccessPhase.unlocked => _home(),

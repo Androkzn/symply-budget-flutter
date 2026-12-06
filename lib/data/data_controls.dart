@@ -77,6 +77,22 @@ class _DataControlsPageState extends State<DataControlsPage> {
   _Pending? _confirm;
   bool _busy = false;
   String? _error;
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// The error sits at the top of the page; bring it into view when it
+  /// appears (a long page at large font sizes is scrolled past it).
+  void _showError(String message) {
+    setState(() => _error = message);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+    });
+  }
 
   Future<void> _run(
     Future<LocalWipeReport> Function() action,
@@ -102,9 +118,9 @@ class _DataControlsPageState extends State<DataControlsPage> {
         navigator.popUntil((route) => route.isFirst);
         return;
       }
-      if (mounted) setState(() => _error = report.summary);
+      if (mounted) _showError(report.summary);
     } catch (error) {
-      if (mounted) setState(() => _error = failure(error));
+      if (mounted) _showError(failure(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -128,8 +144,11 @@ class _DataControlsPageState extends State<DataControlsPage> {
           const SizedBox(height: 6),
           Text(detail),
           const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          // Stacks the buttons when they do not fit (narrow or large text).
+          OverflowBar(
+            alignment: MainAxisAlignment.end,
+            overflowAlignment: OverflowBarAlignment.end,
+            spacing: 8,
             children: [
               TextButton(
                 key: ValueKey('$keyPrefix-cancel'),
@@ -155,16 +174,20 @@ class _DataControlsPageState extends State<DataControlsPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Data & privacy')),
     body: ListView(
+      controller: _scroll,
       padding: const EdgeInsets.all(16),
       children: [
         if (_busy) const LinearProgressIndicator(key: ValueKey('data-busy')),
         if (_error case final error?)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              error,
-              key: const ValueKey('data-error'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+          Semantics(
+            liveRegion: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                error,
+                key: const ValueKey('data-error'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
           ),
         Text(

@@ -180,10 +180,13 @@ class _PlanningPageState extends State<PlanningPage> {
                     onPressed: _c.saving ? null : () => _shift(-1),
                     icon: const Icon(Icons.chevron_left),
                   ),
-                  Text(
-                    '${_monthNames[_m - 1]} $_year',
-                    key: const Key('planning-month'),
-                    style: Theme.of(context).textTheme.titleMedium,
+                  Flexible(
+                    child: Text(
+                      '${_monthNames[_m - 1]} $_year',
+                      key: const Key('planning-month'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                   ),
                   IconButton(
                     tooltip: 'Next month',
@@ -581,6 +584,7 @@ class _PlanningPageState extends State<PlanningPage> {
       DropdownButtonFormField<String>(
         key: ValueKey('Category filter-$_category'),
         initialValue: _category,
+        isExpanded: true,
         decoration: const InputDecoration(labelText: 'Category filter'),
         items: [
           const DropdownMenuItem(value: 'all', child: Text('All categories')),

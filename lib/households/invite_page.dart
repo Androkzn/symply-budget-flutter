@@ -152,9 +152,15 @@ class _InvitePageState extends State<InvitePage> {
                       ),
                       const SizedBox(height: 12),
                       const Text('Invite key'),
-                      SelectableText(
-                        ticket.secret,
-                        key: const Key('invite-secret'),
+                      // Named like the code above; a bare selectable field is
+                      // announced without a name and is a 20 dp target.
+                      Semantics(
+                        label: 'Invite key ${ticket.secret}',
+                        excludeSemantics: true,
+                        child: SelectableText(
+                          ticket.secret,
+                          key: const Key('invite-secret'),
+                        ),
                       ),
                       const SizedBox(height: 12),
                       Text(
