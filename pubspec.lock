@@ -452,6 +452,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.0"
+  package_info_plus:
+    dependency: transitive
+    description:
+      name: package_info_plus
+      sha256: "73ef2cd5c11a7548f9b7f6fc2a4f6113de2e64aa2a70de63feede95548822908"
+      url: "https://pub.dev"
+    source: hosted
+    version: "10.2.2"
+  package_info_plus_platform_interface:
+    dependency: transitive
+    description:
+      name: package_info_plus_platform_interface
+      sha256: db762cb2f4f25ee60fb6359773861b0f199e00b90d237bd85a76a1e806b46ef4
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.1.0"
   path:
     dependency: transitive
     description:
@@ -524,6 +540,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.8"
+  posthog_flutter:
+    dependency: "direct main"
+    description:
+      name: posthog_flutter
+      sha256: "800b1b757363f49e1e422d0f7fcdc1f6740e14d96730f62da8274ffd38c736b7"
+      url: "https://pub.dev"
+    source: hosted
+    version: "6.3.0"
   process:
     dependency: transitive
     description:
@@ -548,6 +572,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.1"
+  sentry:
+    dependency: transitive
+    description:
+      name: sentry
+      sha256: e992b628e44525d906bb7407e13742997de1e4e38cd6f587bd36ae011f9aa5ed
+      url: "https://pub.dev"
+    source: hosted
+    version: "10.7.0"
+  sentry_flutter:
+    dependency: "direct main"
+    description:
+      name: sentry_flutter
+      sha256: d1ee60a20f38f12c8138ee2565c47e927c07f448b2105391f64c92debb53dd0c
+      url: "https://pub.dev"
+    source: hosted
+    version: "10.7.0"
   share_plus:
     dependency: "direct main"
     description:
