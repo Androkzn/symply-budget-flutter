@@ -15,8 +15,11 @@ import '../pension/pension_page.dart';
 import '../planning/planning_page.dart';
 import '../savings/savings_page.dart';
 import '../wishes/wishes_page.dart';
+import '../theme/tokens.g.dart';
+import '../ui_kit/ui_kit.dart';
 
 part 'budget_forms.dart';
+part 'more_pages.dart';
 
 /// Budget surface for an unlocked controller. The owner handles lock/startup and
 /// removes the entire route stack on [onLock], including any open editor.
@@ -91,273 +94,110 @@ class _BudgetHomeState extends State<BudgetHome> {
     );
   }
 
+  /// RN brand.cjs `tabs` as pinned on the user's reference phone: Home,
+  /// Savings, Spending, Planning and More. Pension, Wishes and Mortgage are
+  /// the overflow tabs listed at the top of More.
+  static const _tabs = [
+    SbTabItem(route: 'index', label: 'Home', icon: 'home'),
+    SbTabItem(route: 'savings', label: 'Savings', icon: 'savings'),
+    SbTabItem(route: 'spending', label: 'Spending', icon: 'spendings'),
+    SbTabItem(route: 'planning', label: 'Planning', icon: 'planned'),
+    SbTabItem(route: 'settings', label: 'More', icon: 'more'),
+  ];
+
+  void _openSettings() => unawaited(
+    _push(context, (_) => _BudgetSettingsPage(home: widget, month: _month)),
+  );
+
+  void _openNotifications() =>
+      unawaited(_push(context, (_) => const _NotificationsPage()));
+
+  void _openProfile() => unawaited(
+    _push(context, (_) => _ProfilePage(home: widget, month: _month)),
+  );
+
+  /// RN ScreenHeader for a tab root: the gear on Home, Savings, Spending and
+  /// Planning (BudgetScreen.tsx rightElement); the bell and the avatar on Home
+  /// and More (showNotificationBell / showAvatar).
+  Widget _header(int tab) => SbScreenHeader(
+    title: _tabs[tab].label,
+    onSettings: tab == 4 ? null : _openSettings,
+    onNotifications: tab == 0 || tab == 4 ? _openNotifications : null,
+    onProfile: tab == 0 || tab == 4 ? _openProfile : null,
+  );
+
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
-    return Theme(
-      data: ThemeData(
-        useMaterial3: true,
-        brightness: brightness,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xff14b8a6),
-          brightness: brightness,
-        ),
-        scaffoldBackgroundColor: brightness == Brightness.light
-            ? const Color(0xfff8fdfc)
-            : const Color(0xff101817),
-        cardTheme: const CardThemeData(
-          elevation: 0,
-          margin: EdgeInsets.symmetric(vertical: 6),
-        ),
-        inputDecorationTheme: const InputDecorationTheme(
-          border: OutlineInputBorder(),
-        ),
-      ),
-      child: AnimatedBuilder(
-        animation: widget.controller,
-        builder: (context, _) {
-          if (widget.controller.locked) {
-            return const Scaffold(body: Center(child: Text('Budget locked')));
-          }
-          final view = widget.controller.view;
-          final summary = widget.controller.summary(_month);
-          final busy = widget.controller.saving;
-          if (_tab == 3) {
-            return Scaffold(
-              body: WishesPage(controller: widget.controller),
-              bottomNavigationBar: _navigation(),
-            );
-          }
-          if (_tab == 4) {
-            return Scaffold(
-              body: SavingsPage(controller: widget.controller),
-              bottomNavigationBar: _navigation(),
-            );
-          }
-          if (_tab == 5) {
-            return Scaffold(
-              body: PensionPage(controller: widget.controller),
-              bottomNavigationBar: _navigation(),
-            );
-          }
-          return Scaffold(
-            drawer: widget.householdsBuilder == null
-                ? null
-                : Drawer(
-                    child: SafeArea(
-                      child: ListView(
-                        children: [
-                          ListTile(
-                            leading: const Icon(Icons.group_outlined),
-                            title: const Text('Households'),
-                            onTap: () {
-                              Navigator.of(context).pop();
-                              Navigator.of(context).push<void>(
-                                MaterialPageRoute(
-                                  builder: widget.householdsBuilder!,
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-            appBar: AppBar(
-              title: Text(['Dashboard', 'Planning', 'Spending'][_tab]),
-              actions: [
-                IconButton(
-                  tooltip: 'Export budget',
-                  onPressed: busy
-                      ? null
-                      : () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => BudgetExportPage(
-                              controller: widget.controller,
-                              onSignOut: widget.onLock,
-                              preferences: widget.exportScope == null
-                                  ? null
-                                  : ScopedExportPreferences(
-                                      widget.exportScope!,
-                                    ),
-                            ),
-                          ),
-                        ),
-                  icon: const Icon(Icons.ios_share),
-                ),
-                IconButton(
-                  tooltip: 'Mortgage calculator',
-                  onPressed: busy
-                      ? null
-                      : () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => MortgagePage(onLock: widget.onLock),
-                          ),
-                        ),
-                  icon: const Icon(Icons.home_work_outlined),
-                ),
-                IconButton(
-                  tooltip: 'Planning tools',
-                  onPressed: busy
-                      ? null
-                      : () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => PlanningPage(
-                              controller: widget.controller,
-                              initialMonth: _month,
-                            ),
-                          ),
-                        ),
-                  icon: const Icon(Icons.event_note_outlined),
-                ),
-                if (widget.onBackup case final backup?)
-                  IconButton(
-                    tooltip: 'Backup & restore',
-                    onPressed: busy ? null : () => unawaited(backup(context)),
-                    icon: const Icon(Icons.settings_backup_restore),
-                  ),
-                if (widget.securityBuilder case final security?)
-                  IconButton(
-                    tooltip: 'Security',
-                    onPressed: busy
-                        ? null
-                        : () => Navigator.of(context)
-                              .push<void>(MaterialPageRoute(builder: security)),
-                    icon: const Icon(Icons.fingerprint),
-                  ),
-                if (widget.dataBuilder case final data?)
-                  IconButton(
-                    tooltip: 'Data & privacy',
-                    onPressed: busy
-                        ? null
-                        : () =>
-                              Navigator.of(context)
-                                  .push<void>(MaterialPageRoute(builder: data)),
-                    icon: const Icon(Icons.privacy_tip_outlined),
-                  ),
-                IconButton(
-                  tooltip: 'Sign out',
-                  onPressed: widget.onLock,
-                  icon: const Icon(Icons.logout),
+    return AnimatedBuilder(
+      animation: widget.controller,
+      builder: (context, _) {
+        if (widget.controller.locked) {
+          return const Scaffold(body: Center(child: Text('Budget locked')));
+        }
+        return Scaffold(
+          extendBody: true,
+          body: switch (_tab) {
+            1 => SavingsPage(controller: widget.controller, header: _header(1)),
+            4 => Column(
+              children: [
+                _header(4),
+                Expanded(
+                  child: _MoreTab(home: widget, month: _month),
                 ),
               ],
             ),
-            body: SafeArea(
-              child: Column(
-                children: [
-                  if (busy)
-                    const LinearProgressIndicator(
-                      semanticsLabel: 'Saving budget',
-                    ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      IconButton(
-                        tooltip: 'Previous month',
-                        onPressed: busy ? null : () => _shift(-1),
-                        icon: const Icon(Icons.chevron_left),
-                      ),
-                      Flexible(
-                        child: Semantics(
-                          liveRegion: true,
-                          header: true,
-                          child: Text(
-                            _monthLabel(context, _month),
-                            key: const Key('selected-month'),
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Next month',
-                        onPressed: busy ? null : () => _shift(1),
-                        icon: const Icon(Icons.chevron_right),
-                      ),
-                    ],
-                  ),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 960),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (view.invalid.isNotEmpty)
-                                const _Notice(
-                                  'Some stored records are invalid and are excluded. '
-                                  'Review or restore your vault before relying on totals.',
-                                  error: true,
-                                ),
-                              if (_tab == 0) ..._dashboard(view, summary),
-                              if (_tab == 1) ..._planning(view, summary),
-                              if (_tab == 2) ..._spending(view),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            bottomNavigationBar: _navigation(),
-          );
-        },
-      ),
+            _ => _budgetTab(),
+          },
+          bottomNavigationBar: SbTabBar(
+            items: _tabs,
+            currentIndex: _tab,
+            onSelected: (index) => setState(() => _tab = index),
+          ),
+        );
+      },
     );
   }
 
-  Widget _navigation() => Builder(builder: _navigationBar);
-
-  Widget _navigationBar(BuildContext context) {
-    // Six labels share the width. When the longest no longer fits its slot
-    // at the member's font size it would break mid-word ("Dashboa rd"), so
-    // the bar shows icons only; each destination keeps its label for screen
-    // readers.
-    final label = TextPainter(
-      text: TextSpan(
-        text: 'Dashboard',
-        style: Theme.of(context).textTheme.labelMedium,
-      ),
-      textScaler: MediaQuery.textScalerOf(context),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final fits = label.width <= MediaQuery.sizeOf(context).width / 6;
-    label.dispose();
-    return NavigationBar(
-      labelBehavior: fits
-          ? null
-          : NavigationDestinationLabelBehavior.alwaysHide,
-      selectedIndex: _tab,
-      onDestinationSelected: (index) => setState(() => _tab = index),
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.dashboard_outlined),
-          label: 'Dashboard',
+  Widget _budgetTab() {
+    final view = widget.controller.view;
+    final summary = widget.controller.summary(_month);
+    final busy = widget.controller.saving;
+    return Column(
+      children: [
+        _header(_tab),
+        if (busy)
+          const LinearProgressIndicator(semanticsLabel: 'Saving budget'),
+        SbMonthHeader(
+          label: _monthLabel(context, _month),
+          labelKey: const Key('selected-month'),
+          announce: true,
+          onPrev: busy ? null : () => _shift(-1),
+          onNext: busy ? null : () => _shift(1),
         ),
-        NavigationDestination(
-          icon: Icon(Icons.calendar_month_outlined),
-          label: 'Planning',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.receipt_long_outlined),
-          label: 'Spending',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.auto_awesome_outlined),
-          label: 'Wishes',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.savings_outlined),
-          label: 'Savings',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.account_balance_outlined),
-          label: 'Pension',
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, sbTabBarClearance),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 960),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (view.invalid.isNotEmpty)
+                      const _Notice(
+                        'Some stored records are invalid and are excluded. '
+                        'Review or restore your vault before relying on totals.',
+                        error: true,
+                      ),
+                    if (_tab == 0) ..._dashboard(view, summary),
+                    if (_tab == 3) ..._planning(view, summary),
+                    if (_tab == 2) ..._spending(view),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ],
     );

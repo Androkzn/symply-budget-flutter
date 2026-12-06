@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/budget.dart';
 import '../domain/budget_controller.dart';
+import '../ui_kit/ui_kit.dart';
 import 'savings_actions.dart';
 
 /// Savings section (SB-SAVE-1). Layout follows RN `e112797`
@@ -10,8 +11,12 @@ import 'savings_actions.dart';
 /// year history and import open as their own screens. The parent owns
 /// navigation and the controller.
 class SavingsPage extends StatefulWidget {
-  const SavingsPage({required this.controller, super.key});
+  const SavingsPage({required this.controller, this.header, super.key});
   final BudgetController controller;
+
+  /// The RN tab header (ScreenHeader) when Savings is shown as a tab; the
+  /// page then has no app bar and pads for the floating tab bar.
+  final Widget? header;
 
   @override
   State<SavingsPage> createState() => _SavingsPageState();
@@ -93,35 +98,21 @@ Widget _line(String label, String value, {Key? key, bool strong = false}) =>
       ),
     );
 
+/// RN BudgetMonthHeader.tsx band; keys and tooltips stay as before.
 Widget _stepper({
   required String label,
   required VoidCallback onPrev,
   required VoidCallback onNext,
   String prefix = 'savings',
-}) => Row(
-  mainAxisAlignment: MainAxisAlignment.center,
-  children: [
-    IconButton(
-      key: ValueKey('$prefix-period-prev'),
-      tooltip: 'Previous',
-      onPressed: onPrev,
-      icon: const Icon(Icons.chevron_left),
-    ),
-    Flexible(
-      child: Text(
-        label,
-        key: ValueKey('$prefix-period-label'),
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontWeight: FontWeight.w600),
-      ),
-    ),
-    IconButton(
-      key: ValueKey('$prefix-period-next'),
-      tooltip: 'Next',
-      onPressed: onNext,
-      icon: const Icon(Icons.chevron_right),
-    ),
-  ],
+}) => SbMonthHeader(
+  label: label,
+  onPrev: onPrev,
+  onNext: onNext,
+  prevTooltip: 'Previous',
+  nextTooltip: 'Next',
+  prevKey: ValueKey('$prefix-period-prev'),
+  nextKey: ValueKey('$prefix-period-next'),
+  labelKey: ValueKey('$prefix-period-label'),
 );
 
 class _SavingsPageState extends State<SavingsPage> {
@@ -148,86 +139,107 @@ class _SavingsPageState extends State<SavingsPage> {
     final c = widget.controller;
     return ListenableBuilder(
       listenable: c,
-      builder: (context, _) => Scaffold(
-        appBar: AppBar(
-          title: const Text('Savings'),
-          actions: [
-            IconButton(
-              tooltip: 'Monthly payments',
-              icon: const Icon(Icons.event_repeat),
-              onPressed: c.locked
-                  ? null
-                  : () => _open(
-                      RecurringPaymentsPage(
-                        controller: c,
-                        year: _year,
-                        month: _month,
+      builder: (context, _) {
+        final actions = [
+          IconButton(
+            tooltip: 'Monthly payments',
+            icon: const Icon(Icons.event_repeat),
+            onPressed: c.locked
+                ? null
+                : () => _open(
+                    RecurringPaymentsPage(
+                      controller: c,
+                      year: _year,
+                      month: _month,
+                    ),
+                  ),
+          ),
+          IconButton(
+            tooltip: 'History',
+            icon: const Icon(Icons.history),
+            onPressed: c.locked
+                ? null
+                : () => _open(SavingsHistoryPage(controller: c, year: _year)),
+          ),
+          IconButton(
+            tooltip: 'Import',
+            icon: const Icon(Icons.upload_file),
+            onPressed: c.locked
+                ? null
+                : () => _open(SavingsImportPage(controller: c)),
+          ),
+        ];
+        final header = widget.header;
+        return Scaffold(
+          appBar: header == null
+              ? AppBar(title: const Text('Savings'), actions: actions)
+              : null,
+          body: c.locked
+              ? const Center(child: Text('Budget locked'))
+              : Column(
+                  children: [
+                    ?header,
+                    _stepper(
+                      label: _tab == _Tab.projection
+                          ? '$_year'
+                          : '${_monthNames[_month - 1]} $_year',
+                      onPrev: () => _shift(-1),
+                      onNext: () => _shift(1),
+                    ),
+                    // Scrolls sideways at large font sizes instead of
+                    // breaking the segment labels mid-word.
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: SegmentedButton<_Tab>(
+                        showSelectedIcon: false,
+                        segments: [
+                          for (final t in _Tab.values)
+                            ButtonSegment(
+                              value: t,
+                              label: Text(
+                                _tabLabels[t]!,
+                                key: ValueKey('savings-tab-${t.name}'),
+                              ),
+                            ),
+                        ],
+                        selected: {_tab},
+                        onSelectionChanged: (s) =>
+                            setState(() => _tab = s.first),
                       ),
                     ),
-            ),
-            IconButton(
-              tooltip: 'History',
-              icon: const Icon(Icons.history),
-              onPressed: c.locked
-                  ? null
-                  : () => _open(SavingsHistoryPage(controller: c, year: _year)),
-            ),
-            IconButton(
-              tooltip: 'Import',
-              icon: const Icon(Icons.upload_file),
-              onPressed: c.locked
-                  ? null
-                  : () => _open(SavingsImportPage(controller: c)),
-            ),
-          ],
-        ),
-        body: c.locked
-            ? const Center(child: Text('Budget locked'))
-            : Column(
-                children: [
-                  _stepper(
-                    label: _tab == _Tab.projection
-                        ? '$_year'
-                        : '${_monthNames[_month - 1]} $_year',
-                    onPrev: () => _shift(-1),
-                    onNext: () => _shift(1),
-                  ),
-                  // Scrolls sideways at large font sizes instead of
-                  // breaking the segment labels mid-word.
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: SegmentedButton<_Tab>(
-                      showSelectedIcon: false,
-                      segments: [
-                        for (final t in _Tab.values)
-                          ButtonSegment(
-                            value: t,
-                            label: Text(
-                              _tabLabels[t]!,
-                              key: ValueKey('savings-tab-${t.name}'),
-                            ),
-                          ),
-                      ],
-                      selected: {_tab},
-                      onSelectionChanged: (s) => setState(() => _tab = s.first),
+                    // Tab mode: the former app-bar actions sit under the
+                    // segments until the SAVINGS packet ports RN's in-view
+                    // entries (SavingsMonthlyView / SavingsIncomeView).
+                    if (header != null)
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Wrap(children: actions),
+                        ),
+                      ),
+                    Expanded(
+                      child: ListView(
+                        key: const ValueKey('savings-list'),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          8,
+                          16,
+                          header == null ? 96 : sbTabBarClearance,
+                        ),
+                        children: switch (_tab) {
+                          _Tab.overview => _overview(c),
+                          _Tab.income => _income(c),
+                          _Tab.projection => _projection(c),
+                          _Tab.goals => _goals(c),
+                        },
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: ListView(
-                      key: const ValueKey('savings-list'),
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                      children: switch (_tab) {
-                        _Tab.overview => _overview(c),
-                        _Tab.income => _income(c),
-                        _Tab.projection => _projection(c),
-                        _Tab.goals => _goals(c),
-                      },
-                    ),
-                  ),
-                ],
-              ),
-      ),
+                  ],
+                ),
+        );
+      },
     );
   }
 

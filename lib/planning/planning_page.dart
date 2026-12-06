@@ -9,8 +9,17 @@ import 'planning_actions.dart';
 /// from [planningMonth] / [yearPlan] / [planningTimeline], which share the
 /// dashboard's `monthSummary`. The parent owns navigation and the controller.
 class PlanningPage extends StatefulWidget {
-  const PlanningPage({required this.controller, this.initialMonth, super.key});
+  const PlanningPage({
+    required this.controller,
+    this.initialMonth,
+    this.initialTab = 0,
+    super.key,
+  });
   final BudgetController controller;
+
+  /// Tab opened first: 0 Overview, 1 Year (monthly caps), 2 Sub-budgets,
+  /// 3 Timeline, 4 All planned.
+  final int initialTab;
 
   /// `YYYY-MM`; defaults to the controller's current month.
   final String? initialMonth;
@@ -154,6 +163,7 @@ class _PlanningPageState extends State<PlanningPage> {
       _syncCaps(plan);
       return DefaultTabController(
         length: 5,
+        initialIndex: widget.initialTab,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Planning tools'),

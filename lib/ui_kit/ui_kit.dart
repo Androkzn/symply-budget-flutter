@@ -6,6 +6,7 @@ import '../theme/sb_theme.dart';
 
 export '../theme/sb_theme.dart' show SbAppBackground, SbTheme;
 export 'format.dart';
+export 'shell.dart';
 
 enum SbCardVariant { elevated, outlined, filled }
 

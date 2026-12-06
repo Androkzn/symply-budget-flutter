@@ -1,0 +1,316 @@
+part of 'budget_home.dart';
+
+// The "More" hub, the gear's Settings, the avatar's Profile and the bell's
+// Notifications, ported from the reference RN app (e112797). Only rows whose
+// destination exists in this app are shown; every function the old toolbar
+// and drawer reached has a row here (see the U2 notes for the RN file map).
+
+Future<void> _push(BuildContext context, WidgetBuilder builder) =>
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: builder));
+
+/// Body of a drill-in page: RN header with back button over a padded list.
+class _DrillPage extends StatelessWidget {
+  const _DrillPage({
+    required this.title,
+    required this.children,
+    this.onSettings,
+  });
+
+  final String title;
+  final List<Widget> children;
+  final VoidCallback? onSettings;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Column(
+      children: [
+        SbScreenHeader(
+          title: title,
+          onBack: () => Navigator.of(context).maybePop(),
+          onSettings: onSettings,
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              SbSpace.base,
+              SbSpace.base,
+              SbSpace.base,
+              SbMetrics.layoutBottomSafeArea,
+            ),
+            children: children,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// RN src/screens/main/SettingsScreen.tsx (the More tab) with
+/// src/components/navigation/TabOverflowSection.tsx at the top.
+class _MoreTab extends StatelessWidget {
+  const _MoreTab({required this.home, required this.month});
+
+  final BudgetHome home;
+  final String month;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = home.controller;
+    final busy = c.saving;
+    VoidCallback? open(WidgetBuilder builder) =>
+        busy ? null : () => unawaited(_push(context, builder));
+    final year = int.parse(month.substring(0, 4));
+    return ListView(
+      key: const ValueKey('settings-screen'),
+      padding: const EdgeInsets.fromLTRB(
+        SbSpace.base,
+        SbSpace.base,
+        SbSpace.base,
+        sbTabBarClearance,
+      ),
+      children: [
+        // TabOverflowSection: brand.cjs tabs that are not pinned.
+        const SbGroupLabel('More tabs'),
+        SbSettingRow(
+          key: const ValueKey('more-tab-pension'),
+          icon: 'registered-account',
+          title: 'Pension',
+          onTap: open((_) => PensionPage(controller: c)),
+        ),
+        SbSettingRow(
+          key: const ValueKey('more-tab-wishes'),
+          icon: 'goal',
+          title: 'Wishes',
+          onTap: open((_) => WishesPage(controller: c)),
+        ),
+        SbSettingRow(
+          key: const ValueKey('more-tab-mortgage'),
+          icon: 'housing',
+          title: 'Mortgage',
+          onTap: open((_) => MortgagePage(onLock: home.onLock)),
+        ),
+        const SizedBox(height: SbSpace.md),
+        // INSIGHTS: Budget's year-scale views.
+        const SbGroupLabel('Insights'),
+        SbSettingRow(
+          key: const ValueKey('settings-row-budget-timeline'),
+          icon: 'trends',
+          title: 'Long-term plan',
+          subtitle: '1–10 year timeline',
+          onTap: open(
+            (_) =>
+                PlanningPage(controller: c, initialMonth: month, initialTab: 3),
+          ),
+        ),
+        SbSettingRow(
+          key: const ValueKey('settings-row-budget-year-history'),
+          icon: 'calendar',
+          title: 'Previous years',
+          subtitle: 'Import & monthly history',
+          onTap: open((_) => SavingsHistoryPage(controller: c, year: year)),
+        ),
+        const SizedBox(height: SbSpace.md),
+        const SbGroupLabel('Account'),
+        if (home.householdsBuilder case final households?)
+          SbSettingRow(
+            key: const ValueKey('settings-row-household-members'),
+            icon: 'home',
+            title: 'Invite & Household',
+            subtitle: 'Members, invites and households',
+            onTap: open(households),
+          ),
+        if (home.securityBuilder case final security?)
+          SbSettingRow(
+            key: const ValueKey('settings-row-biometric'),
+            icon: 'fingerprint',
+            title: 'Biometrics',
+            subtitle: 'Quick sign in',
+            onTap: open(security),
+          ),
+        SbSettingRow(
+          key: const ValueKey('settings-row-sign-out'),
+          icon: 'sign-out',
+          title: 'Sign out',
+          chevron: false,
+          titleColor: SbTheme.of(context).errorText,
+          onTap: home.onLock,
+        ),
+      ],
+    );
+  }
+}
+
+/// RN src/screens/budget/BudgetSettingsScreen.tsx (the header gear):
+/// MANAGE BUDGET. Monthly caps and sub-budgets live in the planning tools.
+class _BudgetSettingsPage extends StatelessWidget {
+  const _BudgetSettingsPage({required this.home, required this.month});
+
+  final BudgetHome home;
+  final String month;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = home.controller;
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
+        VoidCallback? planning(int tab) => c.saving
+            ? null
+            : () => unawaited(
+                _push(
+                  context,
+                  (_) => PlanningPage(
+                    controller: c,
+                    initialMonth: month,
+                    initialTab: tab,
+                  ),
+                ),
+              );
+        return _DrillPage(
+          title: 'Settings',
+          children: [
+            const SbGroupLabel('Manage budget'),
+            SbSettingRow(
+              key: const ValueKey('budget-settings-monthly-caps-link'),
+              icon: 'calendar',
+              title: 'Monthly Budget',
+              subtitle: 'Set the budget for each month of the year',
+              onTap: planning(1),
+            ),
+            SbSettingRow(
+              key: const ValueKey('budget-settings-sub-budgets-link'),
+              icon: 'categories',
+              title: 'Sub-budgets',
+              subtitle: 'Cap categories by amount or % of the total',
+              onTap: planning(2),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// RN src/screens/main/ProfileScreen.tsx (the header avatar) with
+/// src/features/budget/components/BudgetSyncSharingSection.tsx.
+class _ProfilePage extends StatelessWidget {
+  const _ProfilePage({required this.home, required this.month});
+
+  final BudgetHome home;
+  final String month;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = home.controller;
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
+        final busy = c.saving;
+        final colors = SbTheme.of(context);
+        VoidCallback? open(WidgetBuilder builder) =>
+            busy ? null : () => unawaited(_push(context, builder));
+        return _DrillPage(
+          title: 'Profile',
+          onSettings: () => unawaited(
+            _push(
+              context,
+              (_) => _BudgetSettingsPage(home: home, month: month),
+            ),
+          ),
+          children: [
+            const SbGroupLabel('Sync & sharing'),
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: SbSpace.md),
+              child: Text(
+                'Your budget lives on this device. Everyone in the household '
+                'keeps their own copy, and the copies update each other — '
+                'encrypted, so nothing readable is ever stored on our servers.',
+                style: TextStyle(fontSize: 12, color: colors.textSecondary),
+              ),
+            ),
+            if (home.onBackup case final backup?)
+              SbSettingRow(
+                key: const ValueKey('budget-settings-backup-link'),
+                icon: 'sync',
+                title: 'Backup & Restore',
+                subtitle: 'Encrypted backup and recovery phrase',
+                onTap: busy ? null : () => unawaited(backup(context)),
+              ),
+            if (home.householdsBuilder case final households?)
+              SbSettingRow(
+                key: const ValueKey('budget-settings-households-link'),
+                icon: 'home',
+                title: 'Households',
+                subtitle: 'Create or switch which budget this phone opens',
+                onTap: open(households),
+              ),
+            SbSettingRow(
+              key: const ValueKey('budget-settings-export-link'),
+              icon: 'export',
+              title: 'Export',
+              subtitle: 'Download your budget as a spreadsheet',
+              onTap: open(
+                (_) => BudgetExportPage(
+                  controller: c,
+                  onSignOut: home.onLock,
+                  preferences: home.exportScope == null
+                      ? null
+                      : ScopedExportPreferences(home.exportScope!),
+                ),
+              ),
+            ),
+            const SizedBox(height: SbSpace.base),
+            SbSecondaryButton(
+              key: const ValueKey('profile-sign-out'),
+              label: 'Sign out',
+              onPressed: home.onLock,
+            ),
+            if (home.dataBuilder case final data?) ...[
+              const SizedBox(height: SbSpace.xl),
+              Divider(color: colors.error.withValues(alpha: 0.2)),
+              const SizedBox(height: SbSpace.base),
+              SbGroupLabel('Danger zone', color: colors.errorText),
+              SbSettingRow(
+                key: const ValueKey('profile-delete-account'),
+                icon: 'privacy',
+                title: 'Data & privacy',
+                subtitle: 'Erase this device or delete your account',
+                onTap: open(data),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// RN src/screens/notifications/NotificationsScreen.tsx empty state. This
+/// app keeps no notification history, so the list is always empty.
+class _NotificationsPage extends StatelessWidget {
+  const _NotificationsPage();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Column(
+      children: [
+        SbScreenHeader(
+          title: 'Notifications',
+          onBack: () => Navigator.of(context).maybePop(),
+        ),
+        Expanded(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(SbSpace.xl),
+              child: Text(
+                "You're all caught up! New notifications will appear here.",
+                textAlign: TextAlign.center,
+                style: TextStyle(color: SbTheme.of(context).textSecondary),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
