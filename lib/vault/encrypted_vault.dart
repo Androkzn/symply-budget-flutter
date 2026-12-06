@@ -8,6 +8,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'vault_lock.dart';
+
+export 'vault_lock.dart' show VaultBusy, VaultLock;
+
 enum VaultStatus { missing, locked, unlocked, destroyed }
 
 sealed class VaultException implements Exception {
@@ -143,7 +147,8 @@ class _SharedVault {
 /// normal v2 records use a random key in OS secure storage, without an app PIN.
 ///
 /// All handles for the same secure-store instance and scope serialize operations
-/// and share a key. Use one app isolate (not multiple processes/isolates).
+/// and share a key. Other isolates/processes (the background wake) are
+/// excluded from writes and rounds by [exclusion], not by this queue.
 /// No plaintext snapshots are retained here. The caller must discard returned
 /// plaintext and its own UI state when locking/backgrounding/signing out.
 class EncryptedVault {
@@ -152,11 +157,12 @@ class EncryptedVault {
     this._name,
     this._secure,
     this._snapshots,
-    this._iterations,
-  ) : _shared = (_scopes[_secure] ??= <String, _SharedVault>{}).putIfAbsent(
-        _name,
-        _SharedVault.new,
-      );
+    this._iterations, [
+    this.exclusion,
+  ]) : _shared = (_scopes[_secure] ??= <String, _SharedVault>{}).putIfAbsent(
+         _name,
+         _SharedVault.new,
+       );
 
   static const productionIterations = 600000;
   static final _nativeSecure = _NativeSecureStore();
@@ -178,6 +184,14 @@ class EncryptedVault {
   final VaultSnapshotStore _snapshots;
   final int _iterations;
   final _SharedVault _shared;
+
+  /// Cross-isolate/process exclusion for this vault's directory (AC-BG-01):
+  /// every write holds it, and a sync round holds it for the whole round. Null
+  /// for injected in-memory stores.
+  final VaultLock? exclusion;
+
+  /// How long a write waits for another engine's round before [VaultBusy].
+  static const writeWait = Duration(seconds: 30);
   String get _key => 'symply.vault.v1.$_name';
 
   static Future<EncryptedVault> open({
@@ -186,15 +200,24 @@ class EncryptedVault {
   }) async {
     final scope = _scopeFor(backend, userId);
     final name = await _hash(scope);
-    final directory = await getApplicationSupportDirectory();
+    final vaults = await _productionDirectory();
     return EncryptedVault._(
       scope,
       name,
       _nativeSecure,
-      FileVaultSnapshotStore(Directory('${directory.path}/encrypted-vaults')),
+      FileVaultSnapshotStore(vaults),
       productionIterations,
+      VaultLock.forDirectory(vaults),
     );
   }
+
+  static Future<Directory> _productionDirectory() async => Directory(
+    '${(await getApplicationSupportDirectory()).path}/encrypted-vaults',
+  );
+
+  /// The exclusion every production vault handle uses (one per directory).
+  static Future<VaultLock> productionExclusion() async =>
+      VaultLock.forDirectory(await _productionDirectory());
 
   /// Real cryptography with injected I/O/clock; production never accepts a KDF
   /// override or trusts an iteration count supplied by a stored record.
@@ -206,6 +229,7 @@ class EncryptedVault {
     required VaultSnapshotStore snapshotStore,
     int iterations = productionIterations,
     DateTime Function()? now,
+    VaultLock? exclusion,
   }) async {
     if (iterations < 1 || iterations > 10000000) {
       throw ArgumentError.value(iterations, 'iterations');
@@ -217,6 +241,7 @@ class EncryptedVault {
       secureStore,
       snapshotStore,
       iterations,
+      exclusion,
     );
   }
 
@@ -242,6 +267,9 @@ class EncryptedVault {
     final result = _shared.tail.then((_) async {
       try {
         return await action();
+      } on VaultBusy {
+        // Nothing was read or written: keep the key, the caller retries.
+        rethrow;
       } catch (_) {
         _shared.clear();
         rethrow;
@@ -253,6 +281,12 @@ class EncryptedVault {
     );
     return result;
   }
+
+  /// A serialized write that also excludes other isolates/processes.
+  Future<T> _write<T>(Future<T> Function() action) => _serial(() {
+    final held = exclusion;
+    return held == null ? action() : held.guard(action, wait: writeWait);
+  });
 
   Future<bool> exists() async => await status() != VaultStatus.missing;
 
@@ -270,7 +304,7 @@ class EncryptedVault {
 
   /// New normal flow: the OS protects this random key at rest. No custom PIN
   /// or mandatory biometric prompt is introduced by the application.
-  Future<void> createDevice(Map<String, dynamic> initial) => _serial(() async {
+  Future<void> createDevice(Map<String, dynamic> initial) => _write(() async {
     final previous = await _readRecord();
     if (previous != null &&
         !(previous['v'] == 2 &&
@@ -484,7 +518,7 @@ class EncryptedVault {
     }
   });
 
-  Future<void> save(Map<String, dynamic> snapshot) => _serial(() async {
+  Future<void> save(Map<String, dynamic> snapshot) => _write(() async {
     await _requiredRecord();
     final dek = _shared.dek;
     if (dek == null) throw const VaultLocked();
@@ -519,7 +553,7 @@ class EncryptedVault {
   /// this app isolate share the same queue, including key clearing on lock.
   Future<void> updateDevice(
     Map<String, dynamic> Function(Map<String, dynamic> current) transform,
-  ) => _serial(() async {
+  ) => _write(() async {
     final record = await _requiredRecord();
     if (record['v'] != 2) throw const VaultLegacyFormat();
     final dek = _shared.dek;

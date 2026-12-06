@@ -34,6 +34,7 @@ class HouseholdRuntime with WidgetsBindingObserver {
       engineFor: _engineFor,
       prepare: _prepare,
       onFailure: _recoverFrom,
+      exclusive: _exclusive,
     );
     access.addListener(_accessChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -103,6 +104,19 @@ class HouseholdRuntime with WidgetsBindingObserver {
     final households = service();
     if (households == null || !identical(access.budget, budget)) return null;
     return (await households.localState()).activeHouseholdId;
+  }
+
+  /// A round holds the vault lock end to end, so a background wake and this
+  /// engine never interleave rounds or writes (AC-BG-01). Under the lock the
+  /// budget first adopts operations another engine wrote to the vault, so the
+  /// round and later edits start from the durable ledger, never an older view.
+  Future<void> _exclusive(Future<void> Function() round) async {
+    final lock = access.vault?.exclusion;
+    if (lock == null) return round();
+    await lock.guard(() async {
+      await access.adoptExternalChanges();
+      await round();
+    }, wait: EncryptedVault.writeWait);
   }
 
   /// Finish an interrupted owner removal/rotation before the round, then (on

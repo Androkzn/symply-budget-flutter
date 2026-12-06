@@ -184,7 +184,13 @@ class VaultAccessController extends ChangeNotifier {
       memberId: account!.userId,
       persist: (value) async {
         try {
-          await vault.updateDevice((current) => {...current, ...value});
+          await vault.updateDevice(
+            (current) => {
+              ...current,
+              ...value,
+              ...mergeDiskLedger(current, value),
+            },
+          );
         } catch (_) {
           await lock();
           error = 'Your change could not be saved. Reopen your budget to try again.';
@@ -199,6 +205,27 @@ class VaultAccessController extends ChangeNotifier {
     } catch (_) {
       // A stale marker only shows the sign-in screen again next launch.
     }
+  }
+
+  /// Merge into the in-memory budget the operations another engine (a
+  /// background wake) committed to the vault since it was opened. Call while
+  /// holding the vault lock. A no-op when nothing is new.
+  Future<void> adoptExternalChanges() async {
+    final vault = this.vault;
+    final budget = this.budget;
+    if (vault == null || budget == null || budget.locked) return;
+    final ledger = (await vault.readDevice())['ledger'];
+    if (ledger is! Map || budget.locked) return;
+    final known = {
+      for (final op in budget.operations) canonicalJson(op.toJson()),
+    };
+    final missing = [
+      for (final op in BudgetState.fromJson(
+        Map<String, Object?>.from(ledger),
+      ).operations)
+        if (!known.contains(canonicalJson(op.toJson()))) op,
+    ];
+    if (missing.isNotEmpty) await budget.mergeRemote(missing);
   }
 
   /// The open vault while unlocked, for composing household/sync services.
@@ -383,4 +410,28 @@ class VaultAccessController extends ChangeNotifier {
     _vault?.lock();
     super.dispose();
   }
+}
+
+/// The `ledger` to write when [next] replaces [current] in the vault: [next]'s
+/// ledger plus any operation only the durable copy has (written by another
+/// engine since this one loaded it). The ledger is an operation set, so the
+/// union never rolls back a merge another engine already committed (AC-BG-01).
+@visibleForTesting
+Map<String, dynamic> mergeDiskLedger(
+  Map<String, dynamic> current,
+  Map<String, Object?> next,
+) {
+  final disk = current['ledger'];
+  final mine = next['ledger'];
+  if (disk is! Map || mine is! Map) return const {};
+  final ours = BudgetState.fromJson(Map<String, Object?>.from(mine));
+  final known = {for (final op in ours.operations) canonicalJson(op.toJson())};
+  final extra = [
+    for (final op in BudgetState.fromJson(
+      Map<String, Object?>.from(disk),
+    ).operations)
+      if (!known.contains(canonicalJson(op.toJson()))) op,
+  ];
+  if (extra.isEmpty) return const {};
+  return {'ledger': BudgetState.fold(extra, base: ours).toJson()};
 }

@@ -1,4 +1,4 @@
-package com.andreitekhtelev.symply_budget_flutter
+package com.andreitekhtelev.symply_device_identity
 
 import android.annotation.TargetApi
 import android.content.Context

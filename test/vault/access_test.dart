@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:symply_budget_flutter/domain/money.dart';
+import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/vault/encrypted_vault.dart';
 import 'package:symply_budget_flutter/vault/local_account.dart';
 import 'package:symply_budget_flutter/vault/vault_access.dart';
@@ -148,6 +148,57 @@ class _AccessFixture {
 }
 
 void main() {
+  test('AC-BG-01: another engine\'s committed ops are never rolled back by a '
+      'stale foreground write, and are adopted into the view', () async {
+    final f = await _AccessFixture.prepare();
+    await f.access.createDevice('Household', 'CAD');
+    final budget = f.access.budget!;
+    // A background wake (other engine) merged a remote op into the vault.
+    final remote = BudgetOp(
+      opId: '00000000-0000-4000-8000-000000000077',
+      hlc: HlcClock(device, wallMs: 1700000000000).stamp,
+      deviceId: device,
+      memberId: member,
+      entity: EntityKind.settings,
+      entityId: 'settings',
+      action: OpAction.upsert,
+      fields: {'name': 'From background'},
+    );
+    await f.vault.updateDevice((root) {
+      final ledger = BudgetState.fromJson(
+        Map<String, Object?>.from(root['ledger'] as Map),
+      );
+      return {
+        ...root,
+        'ledger': BudgetState.fold([remote], base: ledger).toJson(),
+      };
+    });
+    expect(budget.operations.map((o) => o.opId), isNot(contains(remote.opId)));
+
+    // The foreground edits from its older view: the write keeps the op.
+    await budget.edit(
+      entity: EntityKind.settings,
+      id: 'settings',
+      fields: {'name': 'From foreground'},
+    );
+    List<String> diskOps(Map<String, dynamic> root) =>
+        BudgetState.fromJson(Map<String, Object?>.from(root['ledger'] as Map))
+            .operations
+            .map((o) => o.opId)
+            .toList();
+    final disk = diskOps(await f.vault.readDevice());
+    expect(disk, contains(remote.opId));
+    expect(disk.length, budget.operations.length + 1);
+
+    // Under the round lock the view adopts it; a second call is a no-op.
+    await f.access.adoptExternalChanges();
+    expect(budget.operations.map((o) => o.opId), contains(remote.opId));
+    final count = budget.operations.length;
+    await f.access.adoptExternalChanges();
+    expect(budget.operations.length, count);
+    expect(diskOps(await f.vault.readDevice()).length, count);
+  });
+
   for (final creating in [true, false]) {
     test(
       'active-pointer failure after ${creating ? 'create' : 'unlock'} clears key and retains snapshot',

@@ -40,6 +40,11 @@ enum SyncRecovery {
 /// Best effort: a failure here never blocks the round.
 typedef SyncPrepare = Future<void> Function(BudgetController budget);
 
+/// Runs one whole round (prepare + recover + synchronize) under an exclusion
+/// shared with other engines on the same vault (AC-BG-01). Throws (for example
+/// `VaultBusy`) when the round could not start; the failure path handles it.
+typedef SyncExclusive = Future<void> Function(Future<void> Function() round);
+
 /// Classifies a failed round. Called at most once per round.
 typedef SyncFailureHandler = Future<SyncRecovery> Function(
   BudgetController budget,
@@ -64,6 +69,7 @@ class SyncScheduler extends ChangeNotifier {
     required this.engineFor,
     this.prepare,
     this.onFailure,
+    this.exclusive,
     this.maxRounds = 4,
     this.editDelay = const Duration(milliseconds: 300),
   }) : assert(maxRounds > 0);
@@ -71,6 +77,7 @@ class SyncScheduler extends ChangeNotifier {
   final SyncEngineFactory engineFor;
   final SyncPrepare? prepare;
   final SyncFailureHandler? onFailure;
+  final SyncExclusive? exclusive;
   final int maxRounds;
   final Duration editDelay;
 
@@ -92,6 +99,12 @@ class SyncScheduler extends ChangeNotifier {
   /// The last trigger stopped at [maxRounds] with work left.
   bool _moreWork = false;
   bool get moreWork => _moreWork;
+
+  /// Whether a round is in flight right now (foreground or background).
+  bool get inFlight => _flight != null;
+
+  /// Completes when the current round (if any) has finished.
+  Future<void> get settled => _flight ?? Future<void>.value();
   BudgetController? get budget => _budget;
 
   void attach(BudgetController? budget) {
@@ -183,7 +196,12 @@ class SyncScheduler extends ChangeNotifier {
     var retried = false;
     while (true) {
       try {
-        await _round(generation, budget);
+        final guard = exclusive;
+        if (guard == null) {
+          await _round(generation, budget);
+        } else {
+          await guard(() => _round(generation, budget));
+        }
         return;
       } catch (error) {
         if (_stale(generation, budget)) return;
