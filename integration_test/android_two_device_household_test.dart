@@ -49,6 +49,8 @@ import 'package:symply_budget_flutter/wishes/wish_actions.dart';
 
 import 'support/shell_nav.dart';
 
+import 'package:symply_budget_flutter/ui_kit/format.dart';
+
 import 'package:symply_budget_flutter/wishes/wishes_page.dart';
 
 const _runId = String.fromEnvironment('SYMPLY_E2E_RUN_ID');
@@ -355,7 +357,7 @@ Future<void> _inviteeComplete(WidgetTester tester) async {
   _require(
     'spentTotalShown',
     _text(tester, 'total-Spent') ==
-        Money(_expenseMinor, currency: 'CAD').toString(),
+        formatMoney(Money(_expenseMinor, currency: 'CAD')),
   );
 }
 
@@ -486,7 +488,7 @@ Future<void> _syncTwo(WidgetTester tester) async {
   await _tab(tester, 'Dashboard');
   _require(
     'dashboardSpent',
-    _text(tester, 'total-Spent') == Money(spent, currency: 'CAD').toString(),
+    _text(tester, 'total-Spent') == formatMoney(Money(spent, currency: 'CAD')),
   );
   if (_input['peerLedgerSha256'] case final String peer) {
     _require('convergedLedger', ledger == peer);
