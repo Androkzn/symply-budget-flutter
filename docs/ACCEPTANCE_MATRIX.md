@@ -30,7 +30,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-BG-01 | Background execution syncs/backs up once, respects network/session state, and is safe to retry. | unit + native | **Pass (Flutter, Android)** 2026-12-05 `bg12052029-06a5`, `bg12052033-9784` at `ab34519` and `bg12052041-4b2c` at integrated `63c5b95`; iOS not wired, see below |
 | AC-WIDGET-01 | App update reaches widget and Watch; household/currency changes replace stale snapshots. | native integration | Open |
 | AC-SUB-01 | Purchase and restore change entitlement; cancellation/expiry/offline cache behave consistently. | unit + store sandbox | Open |
-| AC-OBS-01 | Runtime error and product event arrive with release context but without secrets or financial fields. | integration | Open |
+| AC-OBS-01 | Runtime error and product event arrive with release context but without secrets or financial fields. | integration | **Pass (Flutter, host)** 2026-12-05 at the AC-OBS-01 merge commit; no network send, see below |
 | AC-DATA-01 | Export opens successfully and local/account deletion removes every owned record and key. | integration + journey | **Pass (Flutter, Android)** 2026-12-05 stand `da1205174259-r1`, `da1205174404-r2`; journey `dt12051831-f2cc`, `dt12051846-9579` at `1165678` (app code identical to main), see below |
 | AC-UI-01 | Critical flows pass phone/tablet responsive, keyboard, screen-reader labels, dark mode, and offline/error checks. | component + visual/native | **Pass (Flutter, Android + host tablet)** 2026-12-05 journey `uq12051935-47b1`, `uq12051939-3646` at main `7abfbf3`; no iPad simulator pass, see below |
 
@@ -740,3 +740,12 @@ Every device journey was run once on integrated main `63c5b95`. All passed on th
 | savings_journey | `sv12052129-4e59` | PASS | AC-SAVE-01 |
 | pension_journey | `pn12052133-db63` | PASS | AC-PENSION-01 |
 | ui_quality_journey | `uq12052136-a169` | PASS | AC-UI-01 |
+
+## AC-OBS-01 observability · 2026-12-05
+
+- `lib/observability/` scrubs Sentry events and PostHog properties (scrubber, allowlisted events, release context `budget@version+build`, environment, dist). Error hooks (`FlutterError.onError`, `PlatformDispatcher.onError`) report each error once.
+- App start: `lib/main.dart` calls `startObservability` (`lib/observability/observability_bootstrap.dart`) with `--dart-define` values `SYMPLY_SENTRY_DSN`, `SYMPLY_POSTHOG_KEY`, `SYMPLY_POSTHOG_HOST`, `SYMPLY_ENVIRONMENT`, `SYMPLY_RELEASE`, `SYMPLY_DIST`. An empty DSN or key is a silent no-op and installs no hooks; that is the default.
+- Tests: `test/observability/` (scrubber, integration with a capturing transport and memory sink, and `observability_bootstrap_test.dart` for the default no-DSN startup).
+- Gate: `dart analyze --fatal-infos lib test integration_test` clean; `flutter test --no-pub` 1077 pass, 19 skip, 0 fail; `flutter build apk --debug` built.
+- Evidence: `~/.codex/project-journals/symply-budget-flutter/.sdd/evidence/flutter-obs-notes.md`.
+- Gaps: no real DSN or PostHog project, so nothing was sent over the network; `PostHogSink` and the `SentryFlutter.init` native path are untested; unkeyed integer amounts and unregistered payees cannot be caught by pattern.

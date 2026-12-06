@@ -1,0 +1,23 @@
+{
+  "pins" : [
+    {
+      "identity" : "posthog-ios",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PostHog/posthog-ios",
+      "state" : {
+        "revision" : "d129c025b52c1d7eb0b25a1785aa96c17fa28956",
+        "version" : "4.2.9"
+      }
+    },
+    {
+      "identity" : "sentry-apple-binaries",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/getsentry/sentry-apple-binaries",
+      "state" : {
+        "revision" : "9c878c9f292022e8f06890890e367572046216f6",
+        "version" : "9.36.0"
+      }
+    }
+  ],
+  "version" : 2
+}

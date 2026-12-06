@@ -16,12 +16,27 @@ import 'households/household_runtime.dart';
 import 'households/households_page.dart';
 import 'lock/biometric_lock.dart';
 import 'lock/lock_pages.dart';
+import 'observability/observability_bootstrap.dart';
 import 'sync/background_entry.dart';
 import 'vault/vault_access.dart';
 import 'vault/vault_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await startObservability(
+    sentryDsn: const String.fromEnvironment('SYMPLY_SENTRY_DSN'),
+    posthogKey: const String.fromEnvironment('SYMPLY_POSTHOG_KEY'),
+    posthogHost: const String.fromEnvironment('SYMPLY_POSTHOG_HOST'),
+    environment: const String.fromEnvironment(
+      'SYMPLY_ENVIRONMENT',
+      defaultValue: 'development',
+    ),
+    version: const String.fromEnvironment(
+      'SYMPLY_RELEASE',
+      defaultValue: '1.0.0',
+    ),
+    dist: const String.fromEnvironment('SYMPLY_DIST'),
+  );
   const endpoint = String.fromEnvironment('SYMPLY_AUTH_API_BASE_URL');
   final runtime = await openAuthRuntime(endpoint);
   final lock = BiometricLockController(authenticator: LocalAuthAuthenticator());
