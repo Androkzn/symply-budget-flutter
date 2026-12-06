@@ -1555,6 +1555,7 @@ Future<void> _drained(WidgetTester tester, String householdId) async {
         return;
       }
       _require('noQuarantine', quarantined.isEmpty);
+      _recordSyncState(tester);
     }
     if (DateTime.now().difference(nudged) > const Duration(seconds: 20)) {
       nudged = DateTime.now();
@@ -1563,6 +1564,29 @@ Future<void> _drained(WidgetTester tester, String householdId) async {
     await _settle(tester, const Duration(milliseconds: 500));
   }
   _require('drained-$_stage', false);
+}
+
+/// The foreground scheduler's phase and last round error, so a drain that
+/// never completes says why (evidence only, never a verdict).
+void _recordSyncState(WidgetTester tester) {
+  final found = find.byType(app.SymplyBudgetApp, skipOffstage: false);
+  if (found.evaluate().isEmpty) return;
+  final scheduler = tester
+      .widget<app.SymplyBudgetApp>(found)
+      .households
+      ?.scheduler;
+  if (scheduler == null) return;
+  final auth = tester.widget<app.SymplyBudgetApp>(found).controller;
+  _out['authStatus'] = auth.status.name;
+  _out['authFailure'] = auth.failure?.name;
+  _out['authUser'] = auth.user != null;
+  _out['syncPhase'] = scheduler.phase.name;
+  _out['syncMoreWork'] = scheduler.moreWork;
+  final error = scheduler.lastError;
+  final text = error == null ? null : '${error.runtimeType}: $error';
+  _out['syncLastError'] = text == null || text.length <= 300
+      ? text
+      : text.substring(0, 300);
 }
 
 Future<void> _waitForOps(WidgetTester tester, List<String> opIds) async {

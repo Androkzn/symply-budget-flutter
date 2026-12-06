@@ -204,7 +204,11 @@ class AuthController extends ChangeNotifier {
       return !_disposed;
     } on AuthFailure catch (failure) {
       if (!_owns(intent)) return false;
-      if (failure.kind == AuthFailureKind.throttled) {
+      if (failure is AuthUndelivered) {
+        // Offline: the refresh token was never sent. Keep the session (its
+        // access token stays expired) so the next online request retries.
+        if (_status != AuthStatus.signedIn) _activate(previous);
+      } else if (failure.kind == AuthFailureKind.throttled) {
         _set(AuthStatus.recoveryRequired, failure.kind);
       } else {
         // A failed reply may hide rotation. Never retry the consumed credential.

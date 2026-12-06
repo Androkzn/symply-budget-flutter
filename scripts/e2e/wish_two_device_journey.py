@@ -45,6 +45,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import re
 import secrets
 import subprocess
 import sys
@@ -228,6 +229,8 @@ def command_run(args: argparse.Namespace) -> int:
             info = td.boot(rec, devices[role], devices, run_dir)
             journey.serial[role] = info["serial"]
             journey.summary["devices"][role] = info
+            power = rec.run(td.adb(info["serial"], "shell", "dumpsys", "power"), label=f"{role}-power", check=False).stdout
+            info["power"] = sorted(set(re.findall(r"(?:mStayOn|mIsPowered|mPlugType|mWakefulness|mScreenOffTimeoutSetting)=\S+", power)))
         journey.save_summary()
         for role in ("owner", "invitee"):
             td.set_online(rec, journey.serial[role], True)

@@ -177,6 +177,34 @@ void main() {
     );
   }
 
+  test(
+    'an undelivered refresh (offline) keeps the session and retries online',
+    () async {
+      var offline = true;
+      final api = FixtureTransport()
+        ..onRefresh = (_) {
+          if (offline) throw const AuthUndelivered();
+          return session(refresh: 'rotated');
+        };
+      final store = MemorySessionStore(StoredSession(session(expired: true)));
+      final controller = controllerFor(api, store);
+      addTearDown(controller.dispose);
+      await controller.restore();
+      expect(controller.status, AuthStatus.signedIn);
+      expect(controller.user, isNotNull);
+      expect(store.session?.session.refreshToken, 'fixture-refresh');
+      expect(await controller.ensureOnlineSession(), isFalse);
+      offline = false;
+      expect(await controller.ensureOnlineSession(), isTrue);
+      expect(api.refreshes, [
+        'fixture-refresh',
+        'fixture-refresh',
+        'fixture-refresh',
+      ]);
+      expect(store.session?.session.refreshToken, 'rotated');
+    },
+  );
+
   test('refresh refuses a different account', () async {
     const other = AuthUser(
       id: 'other',

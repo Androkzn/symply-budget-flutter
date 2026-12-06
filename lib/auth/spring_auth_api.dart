@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show SocketException;
 
 import 'package:http/http.dart' as http;
 
@@ -143,8 +144,11 @@ class SpringAuthApi
               throw const AuthFailure(AuthFailureKind.unavailable);
             },
           );
-    } catch (_) {
+    } on AuthFailure {
+      rethrow;
+    } catch (error) {
       // Client exceptions can include a URL, headers, or response details.
+      if (connectionNotMade(error)) throw const AuthUndelivered();
       throw const AuthFailure(AuthFailureKind.unavailable);
     }
 
@@ -155,6 +159,16 @@ class SpringAuthApi
       throw _failureFrom(operation, response);
     }
     return response;
+  }
+
+  /// Whether [error] proves no connection was made, so nothing was sent:
+  /// refused, unreachable network or host (Linux/Android and Darwin errno),
+  /// or a failed host lookup. Anything else may have reached the server.
+  static bool connectionNotMade(Object error) {
+    if (error is! SocketException) return false;
+    if (error.message.startsWith('Failed host lookup')) return true;
+    const refusedOrUnreachable = {111, 101, 113, 61, 51, 65};
+    return refusedOrUnreachable.contains(error.osError?.errorCode);
   }
 
   static Uri _versionedBaseUri(Uri uri) {

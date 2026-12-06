@@ -63,6 +63,7 @@ class Device:
         self.ui_dir = run_dir / "ui"
         self.ui_dir.mkdir(exist_ok=True)
         self.shots = 0
+        self.keyguard_notes: list[dict] = []
 
     def adb(self, *args: str, label: str, check: bool = True) -> subprocess.CompletedProcess:
         return self.rec.run(td.adb(self.serial, *args), label=label, check=check)
@@ -141,12 +142,28 @@ class Device:
         time.sleep(1.5)
         if self.keyguard_showing():
             self.enter_pin(f"{tag}-keyguard")
-        deadline = time.time() + 20
+        if self._await_keyguard_gone(20):
+            return True
+        # Record why the keyguard stayed up (power, wakefulness, focus).
+        nodes = self.dump(f"{tag}-keyguard-after-pin")
+        self.keyguard_notes.append({"tag": tag, "afterPin": Device.texts(nodes), "state": self.keyguard_state()})
+        raise td.JourneyError(f"Keyguard still showing after PIN ({tag}): {self.keyguard_notes[-1]}")
+
+    def keyguard_state(self) -> dict:
+        window = self.quiet("shell", "dumpsys", "window")
+        power = self.quiet("shell", "dumpsys", "power")
+        return {
+            "window": sorted({m for m in re.findall(r"(?:isKeyguard\w*|mKeyguard\w*|isDreaming|keyguardGoingAway)=\w+", window)}),
+            "wakefulness": (re.findall(r"mWakefulness=\w+", power) or ["?"])[0],
+            "focus": (re.findall(r"mCurrentFocus=\S+ \S+ \S+", window) or ["?"])[0],
+            "power": sorted(set(re.findall(r"(?:mStayOn|mIsPowered|mPlugType|mScreenOffTimeoutSetting|mUserActivityTimeoutOverrideFromWindowManager|mLastSleepReason|mLastWakeReason)=\S+", power))),
+        }
+
+    def _await_keyguard_gone(self, timeout: float) -> bool:
+        deadline = time.time() + timeout
         while time.time() < deadline and self.keyguard_showing():
             time.sleep(1)
-        if self.keyguard_showing():
-            raise td.JourneyError(f"Keyguard still showing after PIN ({tag}).")
-        return True
+        return not self.keyguard_showing()
 
     def wait_prompt(self, tag: str, timeout: float = 60) -> list[dict]:
         deadline = time.time() + timeout
@@ -220,6 +237,7 @@ def answer(device: Device, action: str, tag: str) -> dict:
         if device.keyguard_showing():
             seen["osLockedDevice"] = True
             seen["keyguardUnlockedWithDevicePin"] = device.unlock_keyguard(tag)
+            seen["keyguardNotes"] = device.keyguard_notes
         else:
             nodes = device.dump(f"{tag}-before-pin")
             if not Device.pin_pad(nodes):
@@ -379,6 +397,11 @@ def prepare_security(rec: td.Recorder, serial: str, run_dir: Path) -> dict:
     device = Device(rec, serial, run_dir)
     # Keep the screen on for the whole run so the OS lock screen only appears
     # when the OS itself locks the device.
+    # stayon only holds while the device is powered; a booted emulator can
+    # report its battery unplugged (mIsPowered=false), and then the keyguard's
+    # 10 s user-activity timeout puts it to sleep under the PIN bouncer.
+    rec.run([td.ADB, "-s", serial, "emu", "power", "ac", "on"], label="power-ac-on")
+    rec.run(td.adb(serial, "shell", "dumpsys", "battery", "set", "ac", "1"), label="battery-ac")
     rec.run(td.adb(serial, "shell", "svc", "power", "stayon", "true"), label="stay-on")
     rec.run(td.adb(serial, "shell", "input", "keyevent", "224"), label="wake")
     device.unlock_keyguard("prepare-start")
@@ -417,7 +440,7 @@ def prepare_security(rec: td.Recorder, serial: str, run_dir: Path) -> dict:
     enrolled = (after.get("prints") or [{}])[0].get("count", 0)
     if enrolled < 1:
         raise td.JourneyError("No fingerprint enrolled on the emulator.")
-    return {"devicePinSetByRun": not pin_set, "fingerprintsEnrolled": enrolled, "enrolledByRun": count == 0}
+    return {"devicePinSetByRun": not pin_set, "fingerprintsEnrolled": enrolled, "enrolledByRun": count == 0, "power": device.keyguard_state()["power"]}
 
 
 def new_run_id() -> str:

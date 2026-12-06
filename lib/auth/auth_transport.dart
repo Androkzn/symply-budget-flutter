@@ -57,6 +57,17 @@ class AuthFailure implements Exception {
   final AuthFailureKind kind;
 }
 
+/// The request never reached the server: no connection could be made
+/// (offline, connection refused, unreachable network, failed host lookup).
+/// A refresh token it carried was not judged, so the session is kept and the
+/// next online request retries the refresh (RN e112797 src/api/client.ts
+/// refresh: "no response ... the session stays"). An uncertain result (a
+/// timeout, a reset after sending) stays a plain [AuthFailureKind.unavailable]
+/// and ends the session (AUTH_CONTRACT: reauthenticate before resuming sync).
+class AuthUndelivered extends AuthFailure {
+  const AuthUndelivered() : super(AuthFailureKind.unavailable);
+}
+
 abstract interface class AuthTransport {
   Future<Session> signIn({
     required String email,

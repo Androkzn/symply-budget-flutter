@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show OSError, SocketException;
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -290,6 +291,39 @@ void main() {
         throwsA(_failure(AuthFailureKind.invalidResponse)),
       );
     });
+  });
+
+  test('a connection that was never made is undelivered, not uncertain', () {
+    expect(
+      SpringAuthApi.connectionNotMade(
+        const SocketException('x', osError: OSError('refused', 111)),
+      ),
+      isTrue,
+    );
+    expect(
+      SpringAuthApi.connectionNotMade(
+        const SocketException('Failed host lookup: x'),
+      ),
+      isTrue,
+    );
+    expect(
+      SpringAuthApi.connectionNotMade(
+        const SocketException('x', osError: OSError('reset', 104)),
+      ),
+      isFalse,
+    );
+    expect(SpringAuthApi.connectionNotMade(http.ClientException('x')), isFalse);
+  });
+
+  test('a refused connection maps to AuthUndelivered', () async {
+    final api = _api(
+      (_) async =>
+          throw const SocketException('x', osError: OSError('refused', 111)),
+    );
+    await expectLater(
+      api.refresh(_refreshToken),
+      throwsA(isA<AuthUndelivered>()),
+    );
   });
 
   test('maps client exceptions without exposing the cause', () async {
