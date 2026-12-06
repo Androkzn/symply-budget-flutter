@@ -3,8 +3,8 @@
 //
 // No spreadsheet reader package is in pubspec, so the XLSX is read back with
 // `archive` (already a dependency) and the cell grammar the writer emits; the
-// independent reader stays scripts/validate_export (SYMPLY_EXPORT_VALIDATION_DIR
-// in budget_export_test.dart).
+// independent readers are the SYMPLY_EXPORT_VALIDATION_DIR artifacts in
+// budget_export_test.dart and the host check in scripts/e2e/data_journey.py.
 import 'dart:convert';
 
 import 'package:archive/archive.dart';
