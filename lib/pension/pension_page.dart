@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/budget.dart';
 import '../domain/budget_controller.dart';
+import '../ui_kit/ui_kit.dart';
 import 'pension_actions.dart';
 
 /// Pension section (SB-PENSION-1). Layout follows RN `e112797`
@@ -178,32 +179,18 @@ class _PensionPageState extends State<PensionPage> {
     ),
   );
 
+  /// RN BudgetMonthHeader `unit="year"` `pinned={false}` (Pension shares
+  /// its parent's scroll and background).
   Widget _yearRow() {
     final years = pensionYears;
-    return Row(
-      children: [
-        IconButton(
-          key: const ValueKey('pension-year-prev'),
-          tooltip: 'Previous year',
-          icon: const Icon(Icons.chevron_left),
-          onPressed: _year > years.first ? () => setState(() => _year--) : null,
-        ),
-        Expanded(
-          child: Center(
-            child: Text(
-              '$_year',
-              key: const ValueKey('pension-year-label'),
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ),
-        ),
-        IconButton(
-          key: const ValueKey('pension-year-next'),
-          tooltip: 'Next year',
-          icon: const Icon(Icons.chevron_right),
-          onPressed: _year < years.last ? () => setState(() => _year++) : null,
-        ),
-      ],
+    return SbMonthHeader.year(
+      label: '$_year',
+      pinned: false,
+      prevKey: const ValueKey('pension-year-prev'),
+      nextKey: const ValueKey('pension-year-next'),
+      labelKey: const ValueKey('pension-year-label'),
+      onPrev: _year > years.first ? () => setState(() => _year--) : null,
+      onNext: _year < years.last ? () => setState(() => _year++) : null,
     );
   }
 

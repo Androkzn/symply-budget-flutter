@@ -403,9 +403,12 @@ class _HeaderCircle extends StatelessWidget {
   }
 }
 
-/// RN src/screens/budget/BudgetMonthHeader.tsx: the pinned month band, a
-/// card-surface strip with chevrons either side of a 17 pt semibold
-/// label, 24 pt apart.
+/// RN src/screens/budget/BudgetMonthHeader.tsx: the one period stepper
+/// ("November 2026" for months, "2026" for years, as on RN Savings
+/// Projection): a card-surface strip with chevrons either side of a 17 pt
+/// semibold label. [pinned] false is RN's `pinned={false}` bare row
+/// (Pension), which keeps the host's background and only restates the gap
+/// below. Use [SbMonthHeader.year] for the year variant.
 class SbMonthHeader extends StatelessWidget {
   const SbMonthHeader({
     super.key,
@@ -418,7 +421,23 @@ class SbMonthHeader extends StatelessWidget {
     this.nextKey,
     this.labelKey,
     this.announce = false,
+    this.pinned = true,
   });
+
+  /// RN BudgetMonthHeader with `unit="year"`: arrows read "Previous year" /
+  /// "Next year".
+  const SbMonthHeader.year({
+    super.key,
+    required this.label,
+    required this.onPrev,
+    required this.onNext,
+    this.prevKey,
+    this.nextKey,
+    this.labelKey,
+    this.pinned = true,
+  }) : prevTooltip = 'Previous year',
+       nextTooltip = 'Next year',
+       announce = false;
 
   final String label;
   final VoidCallback? onPrev;
@@ -431,6 +450,9 @@ class SbMonthHeader extends StatelessWidget {
 
   /// Announce the label as a live header (the budget month).
   final bool announce;
+
+  /// RN `pinned`: the opaque band (true) or the bare row (false).
+  final bool pinned;
 
   @override
   Widget build(BuildContext context) {
@@ -461,9 +483,11 @@ class SbMonthHeader extends StatelessWidget {
     // which reads as a hole in the navy gradient on the user's phone, so the
     // band uses the card surface (white in light, as in the reference).
     return Container(
-      color: c.backgroundSecondary,
+      color: pinned ? c.backgroundSecondary : null,
       margin: const EdgeInsets.only(bottom: SbSpace.base),
-      padding: const EdgeInsets.symmetric(vertical: SbSpace.xs),
+      padding: pinned
+          ? const EdgeInsets.symmetric(vertical: SbSpace.xs)
+          : const EdgeInsets.only(bottom: SbSpace.sm),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
