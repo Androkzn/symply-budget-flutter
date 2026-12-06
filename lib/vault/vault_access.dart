@@ -314,6 +314,34 @@ class VaultAccessController extends ChangeNotifier {
     _notify();
   }
 
+  /// SB-DATA-1: close everything that holds the budget open, run [erase]
+  /// (lib/data/data_controls.dart), and land signed out with no account,
+  /// as RN does after erasing (localDataReset.ts:68-91 closes the engine
+  /// before deleting). Whatever [erase] returns or throws is passed on; the
+  /// budget is never reopened over a half-erased store.
+  Future<T> eraseDevice<T>(Future<T> Function() erase) async {
+    if (busy) throw StateError('Another vault operation is running.');
+    busy = true;
+    error = null;
+    budget?.lock();
+    budget?.dispose();
+    budget = null;
+    phase = VaultAccessPhase.loading;
+    _notify();
+    try {
+      await _vault?.lock();
+      _vault = null;
+      return await erase();
+    } finally {
+      account = null;
+      _newDeviceId = null;
+      _lockOnReady = false;
+      phase = VaultAccessPhase.online;
+      busy = false;
+      _notify();
+    }
+  }
+
   Future<void> _perform(Future<void> Function() action) async {
     if (busy) return;
     busy = true;

@@ -46,6 +46,7 @@ internal class DeviceIdentity(private val context: Context) : MethodChannel.Meth
                 "loadOrCreate" -> handleLoadOrCreate(call.arguments, reply)
                 "sign", "agree" -> handleCrypto(call, reply)
                 "verify" -> handleVerify(call.arguments, reply)
+                "deleteAll" -> handleDeleteAll(reply)
                 else -> reply.notImplemented()
             }
         }
@@ -260,13 +261,41 @@ internal class DeviceIdentity(private val context: Context) : MethodChannel.Meth
         )
     }
 
+    // Local wipe (lib/data/local_wipe.dart): every account's key pair and commit
+    // marker on this device. Returns how many entries were removed.
+    private fun handleDeleteAll(result: MethodChannel.Result) {
+        try {
+            result.success(deleteAll())
+        } catch (_: Exception) {
+            result.error("storage", "Device identity operation is unavailable.", null)
+        }
+    }
+
+    private fun deleteAll(): Int = synchronized(lock) {
+        var removed = 0
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        for (alias in keyStore.aliases().toList()) {
+            if (alias.startsWith(ALIAS_ROOT)) {
+                keyStore.deleteEntry(alias)
+                removed++
+            }
+        }
+        context.noBackupFilesDir?.listFiles()?.forEach { file ->
+            if (file.name.startsWith(ALIAS_ROOT) && file.name.endsWith(".committed")) {
+                if (!file.delete()) throw IOException()
+                removed++
+            }
+        }
+        removed
+    }
+
     private fun aliasPrefix(backend: String, email: String): String {
         val hash = MessageDigest.getInstance("SHA-256").apply {
             update(backend.toByteArray(Charsets.UTF_8))
             update(0)
         }
         val scopeHash = encode(hash.digest(email.lowercase(Locale.ROOT).toByteArray(Charsets.UTF_8)))
-        return "symply_budget.device_identity.v1.$scopeHash"
+        return "$ALIAS_ROOT$scopeHash"
 
     }
 
@@ -326,6 +355,7 @@ internal class DeviceIdentity(private val context: Context) : MethodChannel.Meth
 
     private companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        const val ALIAS_ROOT = "symply_budget.device_identity.v1."
         val lock = Any()
         val worker = Executors.newSingleThreadExecutor()
         val main = Handler(Looper.getMainLooper())

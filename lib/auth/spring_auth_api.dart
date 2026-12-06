@@ -10,6 +10,7 @@ class SpringAuthApi
     implements
         AuthTransport,
         RegistrationTransport,
+        AccountDeletionTransport,
         BackendScopedAuthTransport {
   SpringAuthApi({required Uri baseUri, required this._client})
     : baseUri = _versionedBaseUri(baseUri);
@@ -96,6 +97,16 @@ class SpringAuthApi
     await _post(_AuthOperation.logout, accessToken: accessToken);
   }
 
+  /// openapi `deleteAccount` (DELETE /me): 204 or a mapped [AuthFailure]
+  /// (401 -> expired; 429 -> throttled; 5xx/timeout -> unavailable).
+  @override
+  Future<void> deleteAccount(String accessToken) async {
+    if (!_isBearerToken(accessToken)) {
+      throw const AuthFailure(AuthFailureKind.invalidInput);
+    }
+    await _post(_AuthOperation.deleteAccount, accessToken: accessToken);
+  }
+
   Future<http.Response> _post(
     _AuthOperation operation, {
     Map<String, Object>? body,
@@ -103,8 +114,12 @@ class SpringAuthApi
   }) async {
     final abort = Completer<void>();
     final request = http.AbortableRequest(
-      'POST',
-      baseUri.replace(path: '${baseUri.path}/auth/${operation.name}'),
+      operation == _AuthOperation.deleteAccount ? 'DELETE' : 'POST',
+      baseUri.replace(
+        path: operation == _AuthOperation.deleteAccount
+            ? '${baseUri.path}/me'
+            : '${baseUri.path}/auth/${operation.name}',
+      ),
       abortTrigger: abort.future,
     )..followRedirects = false;
     request.headers['accept'] = 'application/json, application/problem+json';
@@ -257,7 +272,8 @@ enum _AuthOperation {
   register(201),
   login(200),
   refresh(200),
-  logout(204);
+  logout(204),
+  deleteAccount(204);
 
   const _AuthOperation(this.successStatus);
 

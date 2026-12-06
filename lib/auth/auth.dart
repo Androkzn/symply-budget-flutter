@@ -375,6 +375,44 @@ class AuthController extends ChangeNotifier {
     if (session != null) await _revoke(session);
   }
 
+  /// SB-DATA-1 account deletion, openapi `deleteAccount` (DELETE /me: 204,
+  /// 401). The server goes first; only its 204 clears the local session, and
+  /// no logout follows because the account's sessions are already gone. Any
+  /// failure throws an [AuthFailure] and leaves this device unchanged. A 401
+  /// is retried once after a forced refresh: an access token that expired a
+  /// moment ago is not a refusal.
+  /// RN e112797 ProfileScreen.tsx:158-189: confirm, `authApi.deleteAccount()`,
+  /// then `logout()`; on error "Failed to delete account. Please try again."
+  Future<void> deleteAccount() async {
+    final transport = _transport;
+    if (transport is! AccountDeletionTransport) {
+      throw const AuthFailure(AuthFailureKind.notConfigured);
+    }
+    if (!await ensureOnlineSession()) {
+      throw AuthFailure(_failure ?? AuthFailureKind.expired);
+    }
+    for (var attempt = 0; ; attempt++) {
+      final session = _session;
+      if (_disposed || session == null || _status != AuthStatus.signedIn) {
+        throw const AuthFailure(AuthFailureKind.expired);
+      }
+      try {
+        await (transport as AccountDeletionTransport).deleteAccount(
+          session.accessToken,
+        );
+        break;
+      } on AuthFailure catch (failure) {
+        if (failure.kind != AuthFailureKind.expired || attempt > 0) rethrow;
+        if (!await ensureOnlineSession(forceRefresh: true)) {
+          throw AuthFailure(_failure ?? AuthFailureKind.expired);
+        }
+      }
+    }
+    final intent = ++_intent;
+    _session = null;
+    await _clearSession(null, intent);
+  }
+
   bool _owns(int intent) => intent == _intent;
 
   Future<T> _storage<T>(Future<T> Function() action) {

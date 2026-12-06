@@ -8,6 +8,8 @@ import 'auth/auth_page.dart';
 import 'auth/onboarding_page.dart';
 import 'backup/backup_composition.dart';
 import 'budget_ui/budget_home.dart';
+import 'data/data_controls.dart';
+import 'data/local_wipe.dart';
 import 'households/household_directory_page.dart';
 import 'households/household_runtime.dart';
 import 'households/households_page.dart';
@@ -153,6 +155,14 @@ class SymplyBudgetApp extends StatelessWidget {
           : (_) => BiometricSettingsPage(lock: lock!, scope: scope),
       onBackup: (context) =>
           openBackupPage(context, access: localAccess!, households: households),
+      dataBuilder: (_) => DataControlsPage(
+        controls: DataControls(
+          auth: controller,
+          access: localAccess!,
+          wiper: LocalDataWiper.production,
+          stopSync: households?.stopSync,
+        ),
+      ),
     );
     final quick = lock;
     if (quick == null) return home;

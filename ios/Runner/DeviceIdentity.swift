@@ -38,6 +38,31 @@ enum DeviceIdentity {
           reply(Failure.storage.channelError)
         }
       }
+    case "deleteAll":
+      // Local wipe (lib/data/local_wipe.dart): every account's keys on this device.
+      queue.async {
+        var removed = 0
+        let query: [String: Any] = [
+          kSecClass as String: kSecClassGenericPassword,
+          kSecAttrService as String: service,
+          kSecAttrSynchronizable as String: false,
+          kSecMatchLimit as String: kSecMatchLimitAll,
+          kSecReturnAttributes as String: true,
+        ]
+        var items: CFTypeRef?
+        if SecItemCopyMatching(query as CFDictionary, &items) == errSecSuccess {
+          removed = (items as? [[String: Any]])?.count ?? 0
+        }
+        let delete: [String: Any] = [
+          kSecClass as String: kSecClassGenericPassword,
+          kSecAttrService as String: service,
+          kSecAttrSynchronizable as String: false,
+        ]
+        switch SecItemDelete(delete as CFDictionary) {
+        case errSecSuccess, errSecItemNotFound: reply(removed)
+        default: reply(Failure.storage.channelError)
+        }
+      }
     case "loadOrCreate", "sign", "agree":
       let arguments = call.arguments as? [String: String]
       queue.async {

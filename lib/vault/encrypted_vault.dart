@@ -161,6 +161,15 @@ class EncryptedVault {
   static const productionIterations = 600000;
   static final _nativeSecure = _NativeSecureStore();
   static final _scopes = Expando<Map<String, _SharedVault>>();
+
+  /// Local wipe (lib/data/local_wipe.dart): drop every DEK cached in memory
+  /// for the OS secure store, so nothing survives the erased Keychain entry.
+  static void forgetNativeKeys() {
+    for (final shared in _scopes[_nativeSecure]?.values ?? <_SharedVault>[]) {
+      shared.clear();
+    }
+  }
+
   static final _aes = AesGcm.with256bits();
 
   final String _scope;

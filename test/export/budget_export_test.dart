@@ -73,7 +73,10 @@ void main() {
     final c = await fixture();
     final tables = budgetExportTables(
       c.view,
-      selected: ExportSection.values.toSet(),
+      // Newer kinds: export_completeness_test.dart.
+      selected: ExportSection.values
+          .where((s) => s.index <= ExportSection.monthlyBudgets.index)
+          .toSet(),
       exportedAt: at,
     );
     expect(tables.map((t) => t.name), [

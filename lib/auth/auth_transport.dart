@@ -69,6 +69,12 @@ abstract interface class AuthTransport {
   Future<void> signOut(String accessToken);
 }
 
+/// openapi `deleteAccount`: `DELETE /me` -> 204 "Deletes the account, its
+/// devices, sessions and memberships"; 401 Problem. Optional capability.
+abstract interface class AccountDeletionTransport {
+  Future<void> deleteAccount(String accessToken);
+}
+
 abstract interface class RegistrationTransport {
   Future<AuthUser> register({
     required String email,

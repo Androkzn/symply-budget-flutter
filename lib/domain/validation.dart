@@ -323,6 +323,14 @@ const _schemas = <EntityKind, Map<String, String>>{
     'importBatchId': 'uuid',
   },
 };
+
+/// Persisted field names of [kind] in schema order, each mapped to whether it
+/// holds a Money value. Lets export prove it covers every field (SB-DATA-1).
+Map<String, bool> entityFieldSchema(EntityKind kind) => {
+  for (final field in _schemas[kind]!.entries)
+    field.key: const {'money', 'positive', 'nonNegative'}.contains(field.value),
+};
+
 const _optional = <EntityKind, Set<String>>{
   EntityKind.transaction: {
     'toAccountId',
