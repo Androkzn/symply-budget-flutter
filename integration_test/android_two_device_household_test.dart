@@ -1473,8 +1473,15 @@ Future<void> _openHouseholds(
 
 Future<void> _back(WidgetTester tester) async {
   if (_onHome()) return;
-  await _tap(tester, find.byTooltip('Back'));
-  await _waitUntil(tester, () => _onHome());
+  // Wishes, Profile and Backup are pushed routes since U2 (More / avatar), so
+  // one Back can land on another pushed page where BudgetHome is offstage:
+  // wait for the popped route itself to leave, not for Home.
+  final back = find.byTooltip('Back');
+  await _waitUntil(tester, () => back.evaluate().isNotEmpty);
+  final route = ModalRoute.of(tester.element(back));
+  await _tap(tester, back);
+  await _waitUntil(tester, () => _onHome() || !(route?.isActive ?? false));
+  await _settle(tester, const Duration(milliseconds: 400));
 }
 
 bool _onHome() =>
