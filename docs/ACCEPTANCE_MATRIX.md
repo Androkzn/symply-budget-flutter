@@ -799,6 +799,7 @@ Governing source: user request 2026-12-06 (UI comparison with RN needs the same 
 
 - Seed: `lib/demo/demo_seed.dart` ports `demoSeed.ts` row for row and writes through the controller's own feature actions (`editBatch`, `addSavingsIncome`, `setMonthCap`, `upsertSubBudget`, `addPlannedItem`, `addRecurringPayment`, `applyRecurringPayments`, `setMemberLine`, `addMemberContribution`, `addWish`, `addWishNote`, `completeWish`). Expense vendor is the payee and the RN title the note, as receipts write them.
 - Gate: `test/demo/demo_seed_test.dart` compares the Flutter ledger with what RN `demoSeed.ts` itself writes under Bun with Date fixed (`tool/rn_demo_seed/`, fixtures `test/demo/fixtures/rn_demo_seed_2026-12-06.json` and `_2026-01-03.json`): every expense row (172 / 26 rows; totals 2,616,779 / 286,414 cents) and per-month spent, income (9,676,900 / 1,498,000 cents), month plans, caps, planned items, monthly payments and applied months, RRSP/TFSA totals, wishes and notes. The flag defaults off (`budgetDemoLedgerEnabled` false), and a widget test opens `BudgetDemoApp` on the seeded home.
+- iPhone: `flutter build ios --release --dart-define=SYMPLY_BUDGET_DEMO_LEDGER=1` at main `6e6cad0`, `devicectl` install and launch exit 0 on 2026-12-06; screens not yet reviewed beside RN.
 - Flag off: `main()` takes the demo branch only when the const is true, so ordinary builds start exactly as before.
 
 Deviations (documented, accepted for the demo build):
