@@ -611,7 +611,7 @@ Gaps (nothing invented):
 1. openapi does not list 401 on pull, push or envelopes.
 2. The status for an envelope sent to a revoked recipient is unstated; the stand returns 400.
 3. Login is silent about revoked devices.
-4. **Nothing triggers the epoch rotation that SB-HH-5 requires after a device revocation.** Today `HouseholdService` rotates only inside `removeMember`. This is a follow-up slice. The revoked device is still cut off by its ended sessions.
+4. ~~Nothing triggers the epoch rotation after a device revocation.~~ **Resolved at `0b23d4b`.** The owner device detects an active device that disappeared from `listMembers` (snapshot per epoch) and rotates once. It wraps only the remaining devices, and is durable and race-safe across owner devices, per SPRING_TRD §8 and openapi `advanceKeyEpoch`. RN instead rotates on its server, a contract difference. Stand runs `w21-1206003855-r1` and `w21-1206003902-r2` pass (40/41, 1 observed). Residual risks: a stale baseline after an upgrade, and the server's first-wins envelope storage under a truly simultaneous owner race.
 5. The scheduler ends `idle`/detached rather than `stopped` on membership loss.
 
 
