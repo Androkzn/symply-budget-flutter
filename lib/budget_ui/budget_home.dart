@@ -311,36 +311,57 @@ class _BudgetHomeState extends State<BudgetHome> {
     );
   }
 
-  Widget _navigation() => NavigationBar(
-    selectedIndex: _tab,
-    onDestinationSelected: (index) => setState(() => _tab = index),
-    destinations: const [
-      NavigationDestination(
-        icon: Icon(Icons.dashboard_outlined),
-        label: 'Dashboard',
+  Widget _navigation() => Builder(builder: _navigationBar);
+
+  Widget _navigationBar(BuildContext context) {
+    // Six labels share the width. When the longest no longer fits its slot
+    // at the member's font size it would break mid-word ("Dashboa rd"), so
+    // the bar shows icons only; each destination keeps its label for screen
+    // readers.
+    final label = TextPainter(
+      text: TextSpan(
+        text: 'Dashboard',
+        style: Theme.of(context).textTheme.labelMedium,
       ),
-      NavigationDestination(
-        icon: Icon(Icons.calendar_month_outlined),
-        label: 'Planning',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.receipt_long_outlined),
-        label: 'Spending',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.auto_awesome_outlined),
-        label: 'Wishes',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.savings_outlined),
-        label: 'Savings',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.account_balance_outlined),
-        label: 'Pension',
-      ),
-    ],
-  );
+      textScaler: MediaQuery.textScalerOf(context),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final fits = label.width <= MediaQuery.sizeOf(context).width / 6;
+    label.dispose();
+    return NavigationBar(
+      labelBehavior: fits
+          ? null
+          : NavigationDestinationLabelBehavior.alwaysHide,
+      selectedIndex: _tab,
+      onDestinationSelected: (index) => setState(() => _tab = index),
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.dashboard_outlined),
+          label: 'Dashboard',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.calendar_month_outlined),
+          label: 'Planning',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.receipt_long_outlined),
+          label: 'Spending',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.auto_awesome_outlined),
+          label: 'Wishes',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.savings_outlined),
+          label: 'Savings',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.account_balance_outlined),
+          label: 'Pension',
+        ),
+      ],
+    );
+  }
 
   List<Widget> _dashboard(BudgetView view, MonthSummary summary) => [
     _totals(summary),

@@ -28,7 +28,7 @@ Future<Harness> _home(WidgetTester tester, {bool seed = true}) async {
 }
 
 Future<void> _destination(WidgetTester tester, String label) =>
-    _tap(tester, find.widgetWithText(NavigationDestination, label));
+    _tap(tester, destination(label));
 
 Future<void> _planning(WidgetTester tester, String tab) async {
   await _home(tester);

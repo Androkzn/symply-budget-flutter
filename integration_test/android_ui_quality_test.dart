@@ -404,7 +404,10 @@ Future<void> _back(WidgetTester tester, Finder Function() gone) async {
 
 Future<void> _homeTab(WidgetTester tester, String name) => _tap(
   tester,
-  find.descendant(of: find.byType(NavigationBar), matching: find.text(name)),
+  find.byWidgetPredicate(
+    (w) => w is NavigationDestination && w.label == name,
+    description: 'destination $name',
+  ),
 );
 
 Future<void> _choose(WidgetTester tester, String label, String choice) async {

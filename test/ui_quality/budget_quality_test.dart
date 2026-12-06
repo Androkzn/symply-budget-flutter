@@ -28,7 +28,7 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 Future<void> _spendingTab(WidgetTester tester) =>
-    _tap(tester, find.widgetWithText(NavigationDestination, 'Spending'));
+    _tap(tester, destination('Spending'));
 
 Future<void> _addTransaction(WidgetTester tester) async {
   await _home(tester);
@@ -125,7 +125,7 @@ void main() {
     await _home(tester);
     await expectKeyboardActivation(
       tester,
-      find.widgetWithText(NavigationDestination, 'Spending'),
+      destination('Spending'),
       key: LogicalKeyboardKey.space,
       activated: () => find
           .widgetWithText(OutlinedButton, 'Add transaction')
@@ -149,5 +149,26 @@ void main() {
       key: LogicalKeyboardKey.enter,
       activated: () => h.writes.length > before,
     );
+  });
+
+  testWidgets('navigation at font scale 2.0 on a phone: icons only, every '
+      'destination still named', (tester) async {
+    applySurface(tester, phoneLargeText);
+    await _home(tester);
+    final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(bar.labelBehavior, NavigationDestinationLabelBehavior.alwaysHide);
+    final handle = tester.ensureSemantics();
+    await tester.pump();
+    for (final name in [
+      'Dashboard',
+      'Planning',
+      'Spending',
+      'Wishes',
+      'Savings',
+      'Pension',
+    ]) {
+      expect(find.bySemanticsLabel(RegExp("^$name\nTab")), findsWidgets);
+    }
+    handle.dispose();
   });
 }

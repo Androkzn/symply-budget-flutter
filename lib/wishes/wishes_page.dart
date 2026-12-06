@@ -114,7 +114,10 @@ class _WishesPageState extends State<WishesPage> {
           ),
           body: Column(
             children: [
-              Padding(
+              // Scrolls sideways at large font sizes instead of breaking
+              // the segment labels mid-word.
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.all(12),
                 child: SegmentedButton<WishStatus>(
                   segments: [

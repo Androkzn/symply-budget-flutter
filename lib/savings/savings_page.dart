@@ -192,7 +192,10 @@ class _SavingsPageState extends State<SavingsPage> {
                     onPrev: () => _shift(-1),
                     onNext: () => _shift(1),
                   ),
-                  Padding(
+                  // Scrolls sideways at large font sizes instead of
+                  // breaking the segment labels mid-word.
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: SegmentedButton<_Tab>(
                       showSelectedIcon: false,

@@ -273,3 +273,10 @@ Future<void> expectMessage(WidgetTester tester, Pattern text) async {
   final box = tester.renderObject<RenderBox>(matches.first);
   expect(box.hasSize && box.size.height > 0, isTrue);
 }
+
+/// A bottom navigation destination by its label (also when the bar shows
+/// icons only at large font sizes).
+Finder destination(String label) => find.byWidgetPredicate(
+  (w) => w is NavigationDestination && w.label == label,
+  description: 'destination $label',
+);

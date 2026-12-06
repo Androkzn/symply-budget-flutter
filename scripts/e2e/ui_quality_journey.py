@@ -90,7 +90,7 @@ class UiQualityJourney(obj.BudgetJourney):
             label=f"{label}-night-read",
         ).stdout.strip()
         observed = {"at": label, "fontScale": scale, "night": night}
-        if abs(float(scale) - font_scale) > 0.01 or (("yes" in night) != dark):
+        if abs(float(scale) - font_scale) > 0.01 or night != f"Night mode: {'yes' if dark else 'no'}":
             raise td.JourneyError(f"Display settings did not apply: {observed}")
         self.summary["display"].append(observed)
         self.save_summary()
