@@ -1,0 +1,19 @@
+name: symply_device_identity
+description: "In-repo Android plugin: hardware-backed device identity channel (symply_budget/device_identity) for every FlutterEngine, including WorkManager's background engine."
+publish_to: 'none'
+version: 0.0.1
+
+environment:
+  sdk: ^3.14.0
+  flutter: '>=3.3.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.andreitekhtelev.symply_device_identity
+        pluginClass: DeviceIdentityPlugin
