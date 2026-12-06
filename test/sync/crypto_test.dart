@@ -522,6 +522,23 @@ void main() {
                 'fields': {'currency': 'invalid'},
               }),
             ),
+            // Mixed builds: an op from a newer build carries an envelope key
+            // or an entity field this build does not know. It is rejected
+            // whole (never applied with the field dropped), so the caller
+            // quarantines the exact bytes (PRODUCT_BASELINE: unknown
+            // version rejects; RN UnsupportedBatchVersionError).
+            utf8.encode(
+              jsonEncode({...sampleOp().toJson(), 'schemaVersion': 2}),
+            ),
+            utf8.encode(
+              jsonEncode({
+                ...sampleOp().toJson(),
+                'fields': {
+                  ...(sampleOp().toJson()['fields'] as Map),
+                  'futureField': 'x',
+                },
+              }),
+            ),
           ]) {
             await expectLater(
               open(await rawSeal(plaintext)),

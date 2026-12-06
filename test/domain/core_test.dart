@@ -421,6 +421,30 @@ void main() {
           () => BudgetState.fromJson({'schemaVersion': 2, 'ops': []}),
           throwsFormatException,
         );
+        // A ledger written by a newer build (op with a field this build does
+        // not know) is rejected whole, never loaded with the field dropped.
+        final future = {
+          'schemaVersion': 1,
+          'ops': [
+            {
+              ...op.toJson(),
+              'fields': {...?op.fields, 'futureField': 1},
+            },
+          ],
+        };
+        expect(
+          () => BudgetState.fromJson(future),
+          throwsA(isA<DomainException>()),
+        );
+        expect(
+          () => BudgetState.fromJson({
+            'schemaVersion': 1,
+            'ops': [
+              {...op.toJson(), 'futureEnvelope': 1},
+            ],
+          }),
+          throwsFormatException,
+        );
       },
     );
   });
