@@ -32,6 +32,7 @@ class ReceiptDraftPage extends StatefulWidget {
 class _ReceiptDraftPageState extends State<ReceiptDraftPage> {
   late final ReceiptDraftSession _session;
   String? _message;
+  bool _confirming = false;
   final _controllers = <String, TextEditingController>{};
 
   @override
@@ -76,12 +77,16 @@ class _ReceiptDraftPageState extends State<ReceiptDraftPage> {
   }
 
   Future<void> _confirm() async {
+    // A double tap shares one confirm; only the first may close the page.
+    if (_confirming) return;
+    _confirming = true;
     try {
       final r = await _session.confirm();
       if (!mounted) return;
       _message = 'Added ${r.written} item${r.written == 1 ? '' : 's'}';
       Navigator.of(context).pop(r);
     } catch (e) {
+      _confirming = false;
       if (mounted) setState(() => _message = 'Could not add items: $e');
     }
   }

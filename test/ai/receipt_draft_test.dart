@@ -473,6 +473,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(r.persists, hasLength(1));
+      // The double tap closed the page once: the route below is still there.
+      expect(find.byKey(const ValueKey('open')), findsOneWidget);
       expect(
         r.controller.view.transactions.where((t) => t.kind == 'expense'),
         hasLength(2),
