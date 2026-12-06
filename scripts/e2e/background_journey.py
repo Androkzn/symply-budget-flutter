@@ -55,7 +55,7 @@ class BackgroundJourney(ob.BudgetJourney):
             capture_output=True, text=True,
         ).stdout
         ids = re.findall(
-            r"JOB #\w+/(\d+): \S+ " + re.escape(td.PACKAGE) + r"/\S*SystemJobService", dump
+            r"JOB \S*:u\d+a\d+/(\d+): \S+ @\S*@" + re.escape(td.PACKAGE) + r"/\S*SystemJobService", dump
         )
         if not ids:
             raise td.JourneyError("No WorkManager job registered for the app.")
