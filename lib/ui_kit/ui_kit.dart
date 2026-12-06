@@ -6,6 +6,7 @@ import '../theme/sb_theme.dart';
 
 export '../theme/sb_theme.dart' show SbAppBackground, SbTheme, sbHairline;
 export 'appearance.dart';
+export 'charts.dart';
 export 'format.dart';
 export 'shell.dart';
 
@@ -188,7 +189,6 @@ class SbSegmentControl<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SbTheme.of(context);
     return Container(
-      padding: const EdgeInsets.all(SbSpace.inset3),
       decoration: BoxDecoration(
         color: c.secondaryButtonBackground,
         borderRadius: BorderRadius.circular(SbSpace.smd),
@@ -203,44 +203,50 @@ class SbSegmentControl<T> extends StatelessWidget {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onChanged(entry.key),
-                  child: Container(
-                    constraints: const BoxConstraints(
-                      minHeight: SbMetrics.buttonMinTapTarget - 6,
-                    ),
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: SbSpace.smd,
-                      vertical: SbSpace.sm,
-                    ),
-                    decoration: entry.key == selected
-                        ? BoxDecoration(
-                            color: c.segmentActiveBackground,
-                            borderRadius: BorderRadius.circular(SbRadius.sm),
-                            boxShadow: [
-                              BoxShadow(
-                                color: c.black.withValues(
-                                  alpha: SbMetrics.opacityTabThumb,
+                  // The track inset sits inside each segment's tap area, so
+                  // a segment is a full 48 pt target (AC-UI-01, Android).
+                  child: Padding(
+                    padding: const EdgeInsets.all(SbSpace.inset3),
+                    child: Container(
+                      constraints: const BoxConstraints(
+                        minHeight: 48 - 2 * SbSpace.inset3,
+                      ),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: SbSpace.smd,
+                        vertical: SbSpace.sm,
+                      ),
+                      decoration: entry.key == selected
+                          ? BoxDecoration(
+                              color: c.segmentActiveBackground,
+                              borderRadius: BorderRadius.circular(SbRadius.sm),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: c.black.withValues(
+                                    alpha: SbMetrics.opacityTabThumb,
+                                  ),
+                                  offset: const Offset(0, 1),
+                                  blurRadius: 4,
                                 ),
-                                offset: const Offset(0, 1),
-                                blurRadius: 4,
-                              ),
-                            ],
-                          )
-                        : null,
-                    child: Text(
-                      entry.value,
-                      textAlign: TextAlign.center,
-                      style: SbType.caption1.style.copyWith(
-                        // Dark inactive textSecondary misses 4.5:1 on the
-                        // track (AC-UI-01), so dark uses textPrimary.
-                        color:
-                            entry.key == selected ||
-                                Theme.of(context).brightness == Brightness.dark
-                            ? c.textPrimary
-                            : c.textSecondary,
-                        fontWeight: entry.key == selected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
+                              ],
+                            )
+                          : null,
+                      child: Text(
+                        entry.value,
+                        textAlign: TextAlign.center,
+                        style: SbType.caption1.style.copyWith(
+                          // Dark inactive textSecondary misses 4.5:1 on the
+                          // track (AC-UI-01), so dark uses textPrimary.
+                          color:
+                              entry.key == selected ||
+                                  Theme.of(context).brightness ==
+                                      Brightness.dark
+                              ? c.textPrimary
+                              : c.textSecondary,
+                          fontWeight: entry.key == selected
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                        ),
                       ),
                     ),
                   ),
