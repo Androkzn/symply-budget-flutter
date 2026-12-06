@@ -1408,7 +1408,10 @@ Future<void> _backUpWithPhrase(WidgetTester tester) async {
   await _tapKey(tester, 'recovery-phrase-done');
   await _waitFor(tester, find.textContaining('Backed up '));
   _out['recoveryPhrase'] = phrase; // Synthetic; searched for by the scan.
-  await _back(tester);
+  // Backup is reached through Profile (U2), so one Back lands on the pushed
+  // Profile page, where BudgetHome is offstage and `_back` would wait forever.
+  await _shell.backToTabs(tester);
+  await _waitUntil(tester, _onHome);
 }
 
 /// AC-ZK-01: raw household data keys from this device's keyring (synthetic
