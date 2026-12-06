@@ -385,13 +385,16 @@ Future<Directory> _evidenceDir() async {
 
 // ---------------------------------------------------------------- helpers --
 
-/// System back (Android back button) until [gone] no longer finds anything.
+/// Back once (the route's own back handling, like the Android back button
+/// inside the app) and wait until [gone] finds nothing. `maybePop` never
+/// leaves the app from its first route.
 Future<void> _back(WidgetTester tester, Finder Function() gone) async {
-  for (var i = 0; i < 3 && gone().evaluate().isNotEmpty; i++) {
-    await tester.binding.handlePopRoute();
-    await _settle(tester, const Duration(milliseconds: 600));
-  }
-  _require('back-$_stage', gone().evaluate().isEmpty);
+  _require(
+    'back-$_stage',
+    await tester.state<NavigatorState>(find.byType(Navigator).last).maybePop(),
+  );
+  await _waitUntil(tester, () => gone().evaluate().isEmpty);
+  await _settle(tester, const Duration(milliseconds: 300));
 }
 
 Future<void> _homeTab(WidgetTester tester, String name) => _tap(
