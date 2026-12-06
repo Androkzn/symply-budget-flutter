@@ -6,9 +6,19 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/sb_theme.dart';
 import 'ui_kit.dart' show SbHeaderLogo, SbWordmark;
 
-/// RN `Layout.bottomTabBarClearance` (designTokens.ts): bottom scroll padding
-/// that keeps the last row clear of the floating tab bar.
+/// RN `Layout.bottomTabBarClearance` (designTokens.ts, 116): bottom scroll
+/// padding that keeps the last row clear of the floating tab bar.
 const double sbTabBarClearance = 116;
+
+/// Bottom padding for a tab body: the floating bar's full height (10 + 68 +
+/// 6 above the safe area) plus the safe area plus a 16 pt gap, never less
+/// than RN's [sbTabBarClearance].
+double sbTabBarInset(BuildContext context) {
+  final inset = 10 + 68 + 6 + MediaQuery.viewPaddingOf(context).bottom + 16;
+  return inset < sbTabBarClearance ? sbTabBarClearance : inset;
+}
+
+const double _tapSlot = 48;
 
 /// A brand icon from brands/symply-budget/src/assets/icons/png (RN
 /// src/brand/icons.generated.ts): `selected` when active, otherwise the
@@ -76,65 +86,81 @@ class SbTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SbTheme.of(context);
     final bottom = MediaQuery.viewPaddingOf(context).bottom;
-    return Padding(
-      // container: paddingTop 10, paddingBottom insets.bottom + 6,
-      // paddingHorizontal content padding (16) + 4.
-      padding: EdgeInsets.fromLTRB(20, 10, 20, bottom + 6),
-      child: Center(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600),
-          child: Container(
-            height: _height,
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(_height / 2),
-              border: Border.all(color: c.tabBarBorder),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x1A000000),
-                  offset: Offset(0, 4),
-                  blurRadius: 12,
-                ),
-              ],
-            ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final cell = (constraints.maxWidth - _inset * 2) / items.length;
-                return Stack(
-                  children: [
-                    AnimatedPositioned(
-                      duration: const Duration(milliseconds: 260),
-                      curve: Curves.easeOutBack,
-                      left: _inset + currentIndex * cell,
-                      top: _inset - 1,
-                      width: cell,
-                      height: 60,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: c.tabBarIndicator,
-                          borderRadius: BorderRadius.circular(30),
+    // RN NATIVE_BACKDROP_TINT_STOPS: a surface-tinted scrim under the
+    // capsule so content scrolling past it fades out instead of colliding.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0, 0.3, 0.55, 0.8, 1],
+          colors: [
+            for (final a in const [0.0, 0.03, 0.12, 0.35, 0.6])
+              c.surface.withValues(alpha: a),
+          ],
+        ),
+      ),
+      child: Padding(
+        // container: paddingTop 10, paddingBottom insets.bottom + 6,
+        // paddingHorizontal content padding (16) + 4.
+        padding: EdgeInsets.fromLTRB(20, 10, 20, bottom + 6),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: Container(
+              height: _height,
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(_height / 2),
+                border: Border.all(color: c.tabBarBorder),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x1A000000),
+                    offset: Offset(0, 4),
+                    blurRadius: 12,
+                  ),
+                ],
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final cell =
+                      (constraints.maxWidth - _inset * 2) / items.length;
+                  return Stack(
+                    children: [
+                      AnimatedPositioned(
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOutBack,
+                        left: _inset + currentIndex * cell,
+                        top: _inset - 1,
+                        width: cell,
+                        height: 60,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: c.tabBarIndicator,
+                            borderRadius: BorderRadius.circular(30),
+                          ),
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: _inset),
-                      child: Row(
-                        children: [
-                          for (var i = 0; i < items.length; i++)
-                            Expanded(
-                              child: _TabButton(
-                                item: items[i],
-                                focused: i == currentIndex,
-                                onTap: () => onSelected(i),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: _inset),
+                        child: Row(
+                          children: [
+                            for (var i = 0; i < items.length; i++)
+                              Expanded(
+                                child: _TabButton(
+                                  item: items[i],
+                                  focused: i == currentIndex,
+                                  onTap: () => onSelected(i),
+                                ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                );
-              },
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -166,6 +192,7 @@ class _TabButton extends StatelessWidget {
       button: true,
       selected: focused,
       label: item.label,
+      onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(30),
@@ -191,8 +218,11 @@ class _TabButton extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                     letterSpacing: -0.2,
                     height: 1.2,
+                    // RN tabBarActive (#0D9488) is 3.0:1 on the active pill,
+                    // under AC-UI-01's 4.5:1, so the label uses the theme's
+                    // accessible accent text colour (as U1 did for links).
                     color: focused
-                        ? c.tabBarActive
+                        ? Theme.of(context).colorScheme.primary
                         : c.tabBarLabel.withValues(alpha: 0.88),
                   ),
                 ),
@@ -266,12 +296,13 @@ class SbScreenHeader extends StatelessWidget {
         SbMetrics.headerPaddingBottom,
       ),
       child: SizedBox(
-        height: SbMetrics.buttonMinTapTarget,
+        height: _tapSlot,
         child: back == null
             ? Row(
                 children: [
                   Expanded(
-                    child: Align(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
                       alignment: AlignmentDirectional.centerStart,
                       child: SbHeaderLogo(height: 36, title: title),
                     ),
@@ -312,7 +343,7 @@ class SbScreenHeader extends StatelessWidget {
 }
 
 /// RN HeaderActionButton circle / the ScreenHeader bell: a 40 pt disc in
-/// primary at 20 % with a hairline light edge, inside a 44 pt tap target.
+/// primary at 20 % with a hairline light edge, inside a 48 dp tap target.
 class _HeaderCircle extends StatelessWidget {
   const _HeaderCircle({
     super.key,
@@ -333,9 +364,12 @@ class _HeaderCircle extends StatelessWidget {
       child: Semantics(
         button: true,
         label: label,
+        onTap: onTap,
         excludeSemantics: true,
+        // 48 dp slot: the Android tap-target minimum (AC-UI-01); the visible
+        // disc keeps RN's 40 pt.
         child: SizedBox.square(
-          dimension: SbMetrics.buttonMinTapTarget,
+          dimension: _tapSlot,
           child: Center(
             child: Container(
               width: SbMetrics.headerCircleButtonSize,
@@ -370,7 +404,7 @@ class _HeaderCircle extends StatelessWidget {
 }
 
 /// RN src/screens/budget/BudgetMonthHeader.tsx: the pinned month band, a
-/// `backgroundMain` strip with chevrons either side of a 17 pt semibold
+/// card-surface strip with chevrons either side of a 17 pt semibold
 /// label, 24 pt apart.
 class SbMonthHeader extends StatelessWidget {
   const SbMonthHeader({
@@ -423,8 +457,11 @@ class SbMonthHeader extends StatelessWidget {
     if (announce) {
       text = Semantics(liveRegion: true, header: true, child: text);
     }
+    // RN pins the band in backgroundMain; dark backgroundMain is pure black,
+    // which reads as a hole in the navy gradient on the user's phone, so the
+    // band uses the card surface (white in light, as in the reference).
     return Container(
-      color: c.backgroundMain,
+      color: c.backgroundSecondary,
       margin: const EdgeInsets.only(bottom: SbSpace.base),
       padding: const EdgeInsets.symmetric(vertical: SbSpace.xs),
       child: Row(

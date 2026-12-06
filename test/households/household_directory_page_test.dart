@@ -7,6 +7,9 @@ import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
 import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
 import 'package:symply_budget_flutter/households/household_directory_page.dart';
+
+import '../support/shell_nav.dart';
+
 import 'package:symply_budget_flutter/sync/relay_api.dart';
 
 const household = RelayHousehold(
@@ -223,10 +226,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.byTooltip('Open navigation menu'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Households'));
-      await tester.pumpAndSettle();
+      await openMoreRow(tester, 'settings-row-household-members');
       expect(find.byKey(ValueKey(household.id)), findsOneWidget);
     },
   );

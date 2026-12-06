@@ -186,20 +186,25 @@ class _SavingsPageState extends State<SavingsPage> {
                       onPrev: () => _shift(-1),
                       onNext: () => _shift(1),
                     ),
-                    // Scrolls sideways at large font sizes instead of
-                    // breaking the segment labels mid-word.
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    // Fills the width like RN FilterTabs; at large font
+                    // sizes a label scales down instead of being clipped or
+                    // breaking mid-word.
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: SegmentedButton<_Tab>(
                         showSelectedIcon: false,
+                        expandedInsets: EdgeInsets.zero,
                         segments: [
                           for (final t in _Tab.values)
                             ButtonSegment(
                               value: t,
-                              label: Text(
-                                _tabLabels[t]!,
-                                key: ValueKey('savings-tab-${t.name}'),
+                              label: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  _tabLabels[t]!,
+                                  key: ValueKey('savings-tab-${t.name}'),
+                                  maxLines: 1,
+                                ),
                               ),
                             ),
                         ],
@@ -226,7 +231,7 @@ class _SavingsPageState extends State<SavingsPage> {
                           16,
                           8,
                           16,
-                          header == null ? 96 : sbTabBarClearance,
+                          header == null ? 96 : sbTabBarInset(context),
                         ),
                         children: switch (_tab) {
                           _Tab.overview => _overview(c),

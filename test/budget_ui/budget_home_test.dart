@@ -9,6 +9,9 @@ import 'package:symply_budget_flutter/savings/savings_page.dart';
 import 'package:symply_budget_flutter/budget_ui/spending_list_page.dart';
 import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
+import 'package:symply_budget_flutter/ui_kit/ui_kit.dart';
+
+import '../support/shell_nav.dart';
 
 String uuid(int value) =>
     '00000000-0000-4000-8000-${value.toString().padLeft(12, '0')}';
@@ -40,6 +43,7 @@ Future<void> mount(
   Harness h, {
   Size size = const Size(1000, 1400),
   Future<void> Function(BuildContext context)? onBackup,
+  VoidCallback? onLock,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -50,7 +54,7 @@ Future<void> mount(
     MaterialApp(
       home: BudgetHome(
         controller: h.controller,
-        onLock: h.controller.lock,
+        onLock: onLock ?? h.controller.lock,
         onBackup: onBackup,
       ),
     ),
@@ -120,7 +124,7 @@ void main() {
         h.restored.view.transactions.single.amount,
         Money.parse('12.34', 'CAD'),
       );
-      await tapText(tester, 'Dashboard');
+      await goTo(tester, 'Home');
       expect(find.byKey(const ValueKey('total-Spent')), findsOneWidget);
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('total-Spent'))).data,
@@ -242,7 +246,7 @@ void main() {
       await select(tester, 'Transaction type', 'Income');
       await enter(tester, 'amount', '20.01');
       await tapText(tester, 'Save');
-      await tapText(tester, 'Dashboard');
+      await goTo(tester, 'Home');
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('total-Income'))).data,
         'CAD 20.01',
@@ -316,25 +320,27 @@ void main() {
           .text,
       '2026-12-01',
     );
-    await tester.tap(find.byTooltip('Sign out').last);
+    // The editor sheet covers the shell, so the lock arrives from outside
+    // (the owner's onLock, as More → Sign out calls it).
+    h.controller.lock();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('field-date')), findsNothing);
     expect(find.text('Budget locked'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Wishes tab opens the wish board and returns to dashboard', (
+  testWidgets('More → Wishes opens the wish board and Back returns to More', (
     tester,
   ) async {
     final h = Harness();
     await mount(tester, h);
-    await tester.tap(find.text('Wishes'));
-    await tester.pumpAndSettle();
+    await goTo(tester, 'Wishes');
     expect(find.text('Dream a little'), findsOneWidget);
-    expect(find.byType(NavigationBar), findsOneWidget);
-    await tester.tap(find.text('Dashboard'));
+    await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Dream a little'), findsNothing);
+    expect(find.byKey(const ValueKey('more-tab-wishes')), findsOneWidget);
+    await goTo(tester, 'Home');
     expect(find.text('Accounts'), findsWidgets);
   });
 
@@ -343,7 +349,14 @@ void main() {
   ) async {
     final plain = Harness();
     await mount(tester, plain);
-    expect(find.byTooltip('Backup & restore'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('header-profile-button')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('budget-settings-backup-link')),
+      findsNothing,
+    );
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
 
     final h = Harness();
     var opened = 0;
@@ -354,28 +367,69 @@ void main() {
         opened++;
       },
     );
-    await tester.tap(find.byTooltip('Backup & restore'));
-    await tester.pumpAndSettle();
+    await openProfileRow(tester, 'budget-settings-backup-link');
     expect(opened, 1);
   });
 
-  testWidgets('Planning tools opens the planning page', (tester) async {
+  testWidgets('the gear opens Settings, whose rows open the planning page', (
+    tester,
+  ) async {
     final h = Harness();
     await mount(tester, h);
-    await tester.tap(find.byTooltip('Planning tools'));
-    await tester.pumpAndSettle();
+    await openSettingsRow(tester, 'budget-settings-sub-budgets-link');
     expect(find.byType(PlanningPage), findsOneWidget);
+  });
+
+  testWidgets('More → Long-term plan opens the planning page', (tester) async {
+    final h = Harness();
+    await mount(tester, h);
+    await openMoreRow(tester, 'settings-row-budget-timeline');
+    expect(find.byType(PlanningPage), findsOneWidget);
+  });
+
+  testWidgets('More → Sign out calls onLock', (tester) async {
+    final h = Harness();
+    var locks = 0;
+    await mount(
+      tester,
+      h,
+      onLock: () {
+        locks++;
+        h.controller.lock();
+      },
+    );
+    await signOutViaMore(tester);
+    expect(locks, 1);
+    expect(find.text('Budget locked'), findsOneWidget);
+  });
+
+  testWidgets('the floating tab bar names the five RN tabs and marks the '
+      'current one', (tester) async {
+    final h = Harness();
+    await mount(tester, h);
+    final handle = tester.ensureSemantics();
+    for (final name in ['Home', 'Savings', 'Spending', 'Planning', 'More']) {
+      expect(find.text(name), findsWidgets);
+    }
+    expect(
+      tester.getSemantics(tabFinder('Home')),
+      isSemantics(
+        label: 'Home',
+        isButton: true,
+        isSelected: true,
+        hasTapAction: true,
+      ),
+    );
+    handle.dispose();
   });
 
   testWidgets('Savings tab opens the savings page and returns', (tester) async {
     final h = Harness();
     await mount(tester, h);
-    await tester.tap(find.text('Savings').last);
-    await tester.pumpAndSettle();
+    await goTo(tester, 'Savings');
     expect(find.byType(SavingsPage), findsOneWidget);
-    expect(find.byType(NavigationBar), findsOneWidget);
-    await tester.tap(find.text('Dashboard').last);
-    await tester.pumpAndSettle();
+    expect(find.byType(SbTabBar), findsOneWidget);
+    await goTo(tester, 'Home');
     expect(find.byType(SavingsPage), findsNothing);
   });
 
@@ -388,12 +442,10 @@ void main() {
     expect(find.byType(SpendingListPage), findsOneWidget);
   });
 
-  testWidgets('Pension tab opens the pension page', (tester) async {
+  testWidgets('More → Pension opens the pension page', (tester) async {
     final h = Harness();
     await mount(tester, h);
-    await tester.tap(find.text('Pension').last);
-    await tester.pumpAndSettle();
+    await goTo(tester, 'Pension');
     expect(find.byType(PensionPage), findsOneWidget);
-    expect(find.byType(NavigationBar), findsOneWidget);
   });
 }

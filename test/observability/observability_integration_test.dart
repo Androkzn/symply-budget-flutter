@@ -50,7 +50,9 @@ const _ctx = ReleaseContext(
 // Canaries: every value must be absent in plain, URL-encoded and JSON forms.
 const _canaries = <String, String>{
   // Split so secret scanners do not flag this fake canary as a real key.
-  'token': 'sk_' 'live_9F8e7D6c5B4a3921aAbBcCdDeEfF00112233',
+  'token':
+      'sk_'
+      'live_9F8e7D6c5B4a3921aAbBcCdDeEfF00112233',
   'jwt': 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiJ9.c2lnbmF0dXJlMTIzNDU',
   'phrase': 'abandon ability able about above absent absorb abstract absurd abuse access accident',
   'email': 'canary.owner@example.org',

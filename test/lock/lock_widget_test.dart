@@ -10,6 +10,8 @@ import 'package:symply_budget_flutter/main.dart';
 import 'package:symply_budget_flutter/vault/vault_access.dart';
 
 import '../vault/access_test.dart' show backend;
+
+import '../support/shell_nav.dart';
 import 'biometric_lock_test.dart' show LockFixture;
 
 Future<AuthController> _pump(
@@ -130,8 +132,7 @@ void main() {
     await f.lock.markPrompted(f.scope);
     addTearDown(access.dispose);
     await _pump(tester, f, access);
-    await tester.tap(find.byTooltip('Security'));
-    await tester.pumpAndSettle();
+    await openMoreRow(tester, 'settings-row-biometric');
     expect(find.text('Enable for faster login'), findsOneWidget);
     f.auth.outcomes.add(BiometricOutcome.cancelled);
     await tester.tap(find.byKey(const Key('settings-toggle-biometric')));
@@ -149,8 +150,7 @@ void main() {
     expect(find.text('Enabled for quick sign in'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Sign out'));
-    await tester.pumpAndSettle();
+    await signOutViaMore(tester);
     expect(find.byType(QuickSignInPage), findsOneWidget);
     expect(f.revocations, 1);
   });
@@ -163,8 +163,7 @@ void main() {
     addTearDown(access.dispose);
     f.auth.available = false;
     await _pump(tester, f, access);
-    await tester.tap(find.byTooltip('Security'));
-    await tester.pumpAndSettle();
+    await openMoreRow(tester, 'settings-row-biometric');
     expect(find.byKey(const Key('settings-toggle-biometric')), findsNothing);
   });
 }

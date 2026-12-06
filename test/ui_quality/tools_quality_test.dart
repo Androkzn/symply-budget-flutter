@@ -28,11 +28,11 @@ Future<Harness> _home(WidgetTester tester, {bool seed = true}) async {
 }
 
 Future<void> _destination(WidgetTester tester, String label) =>
-    _tap(tester, destination(label));
+    goTo(tester, label);
 
 Future<void> _planning(WidgetTester tester, String tab) async {
   await _home(tester);
-  await _tap(tester, find.byTooltip('Planning tools'));
+  await openSettingsRow(tester, 'budget-settings-monthly-caps-link');
   await _tap(
     tester,
     find.descendant(of: find.byType(TabBar), matching: find.text(tab)),
@@ -110,14 +110,23 @@ void main() {
     });
   });
 
-  testWidgets('keyboard: Enter on Planning tools opens the planner', (
-    tester,
-  ) async {
+  testWidgets('keyboard: Enter on the settings gear, then on Monthly Budget, '
+      'opens the planner', (tester) async {
     applySurface(tester, phoneLight);
     await _home(tester);
     await expectKeyboardActivation(
       tester,
-      find.byTooltip('Planning tools'),
+      find.byKey(const ValueKey('budget-settings-button')),
+      key: LogicalKeyboardKey.enter,
+      activated: () => find
+          .byKey(const ValueKey('budget-settings-monthly-caps-link'))
+          .evaluate()
+          .isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    await expectKeyboardActivation(
+      tester,
+      find.byKey(const ValueKey('budget-settings-monthly-caps-link')),
       key: LogicalKeyboardKey.enter,
       activated: () => find.byType(PlanningPage).evaluate().isNotEmpty,
     );

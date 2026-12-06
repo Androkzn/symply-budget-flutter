@@ -9,6 +9,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/shell_nav.dart';
+
+export '../support/shell_nav.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:symply_budget_flutter/app_theme.dart';
 
@@ -274,9 +279,5 @@ Future<void> expectMessage(WidgetTester tester, Pattern text) async {
   expect(box.hasSize && box.size.height > 0, isTrue);
 }
 
-/// A bottom navigation destination by its label (also when the bar shows
-/// icons only at large font sizes).
-Finder destination(String label) => find.byWidgetPredicate(
-  (w) => w is NavigationDestination && w.label == label,
-  description: 'destination $label',
-);
+/// A bottom tab of the RN floating tab bar by its label.
+Finder destination(String label) => tabFinder(label);

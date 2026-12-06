@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
 import 'package:symply_budget_flutter/domain/budget.dart';
+
+import '../support/shell_nav.dart';
+
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
 
 String uuid(int value) =>
@@ -236,7 +239,7 @@ void main() {
     await tapText(tester, 'Save');
     expect(h.only.claimType, 'pet');
     expect(h.only.claimFollowUpDate, followUp);
-    await tapText(tester, 'Dashboard');
+    await goTo(tester, 'Home');
     expect(text(tester, 'total-Spent'), 'CAD 37.50');
     expect(text(tester, 'balance-$accountId'), 'CAD 962.50');
     await tapText(tester, 'Spending');

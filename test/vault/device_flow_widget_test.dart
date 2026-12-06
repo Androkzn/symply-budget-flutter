@@ -8,6 +8,8 @@ import 'package:symply_budget_flutter/vault/vault_access.dart';
 
 import '../auth_test.dart' show FixtureTransport, session;
 import 'access_test.dart' show Accounts, backend, member, device;
+
+import '../support/shell_nav.dart';
 import 'encrypted_vault_test.dart' show Fixture;
 
 Future<(VaultAccessController, EncryptedVault, Accounts)> prepare() async {
@@ -52,7 +54,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(BudgetHome), findsOneWidget);
       expect(find.byTooltip('Lock budget'), findsNothing);
-      expect(find.byTooltip('Sign out'), findsOneWidget);
+      expect(
+        await showMoreRow(tester, 'settings-row-sign-out'),
+        findsOneWidget,
+      );
     },
   );
 
@@ -117,8 +122,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Sign out'));
-      await tester.pumpAndSettle();
+      await signOutViaMore(tester);
       expect(find.text('Sign in'), findsOneWidget);
       expect(store.session, isNull);
       expect(accounts.selected, isNull);
@@ -160,7 +164,7 @@ void main() {
       final messenger = ScaffoldMessenger.of(
         tester.element(find.byType(BudgetHome)),
       );
-      await tester.tap(find.byTooltip('Sign out'));
+      await tester.tap(await showMoreRow(tester, 'settings-row-sign-out'));
       messenger.showSnackBar(const SnackBar(content: Text('Erased 3 items')));
       await tester.pumpAndSettle();
       expect(find.text('Sign in'), findsOneWidget);

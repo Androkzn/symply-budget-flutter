@@ -8,6 +8,8 @@ import 'package:symply_budget_flutter/vault/encrypted_vault.dart';
 import 'package:symply_budget_flutter/vault/vault_access.dart';
 
 import '../vault/access_test.dart' show Accounts, backend, member, device;
+
+import '../support/shell_nav.dart';
 import '../vault/encrypted_vault_test.dart' show Fixture;
 
 void main() {
@@ -41,8 +43,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(BudgetHome), findsOneWidget);
-      await tester.tap(find.byTooltip('Mortgage calculator'));
-      await tester.pumpAndSettle();
+      await goTo(tester, 'Mortgage');
       expect(find.byType(MortgagePage), findsOneWidget);
       await tester.enterText(
         find.byKey(const ValueKey('mortgage-principal')),
@@ -57,8 +58,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(BudgetHome), findsOneWidget);
       expect(find.byType(MortgagePage), findsNothing);
-      await tester.tap(find.byTooltip('Mortgage calculator'));
-      await tester.pumpAndSettle();
+      await goTo(tester, 'Mortgage');
       expect(
         tester
             .widget<TextFormField>(

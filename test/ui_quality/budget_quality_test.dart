@@ -151,23 +151,15 @@ void main() {
     );
   });
 
-  testWidgets('navigation at font scale 2.0 on a phone: icons only, every '
-      'destination still named', (tester) async {
+  testWidgets('navigation at font scale 2.0 on a phone: the floating tab '
+      'bar keeps every destination named', (tester) async {
     applySurface(tester, phoneLargeText);
     await _home(tester);
-    final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(bar.labelBehavior, NavigationDestinationLabelBehavior.alwaysHide);
     final handle = tester.ensureSemantics();
     await tester.pump();
-    for (final name in [
-      'Dashboard',
-      'Planning',
-      'Spending',
-      'Wishes',
-      'Savings',
-      'Pension',
-    ]) {
-      expect(find.bySemanticsLabel(RegExp("^$name\nTab")), findsWidgets);
+    for (final name in ['Home', 'Savings', 'Spending', 'Planning', 'More']) {
+      expect(find.bySemanticsLabel(name), findsWidgets);
+      expect(tester.getSize(tabFinder(name)).height, greaterThanOrEqualTo(48));
     }
     handle.dispose();
   });

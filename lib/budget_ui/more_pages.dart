@@ -62,11 +62,11 @@ class _MoreTab extends StatelessWidget {
     final year = int.parse(month.substring(0, 4));
     return ListView(
       key: const ValueKey('settings-screen'),
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         SbSpace.base,
         SbSpace.base,
         SbSpace.base,
-        sbTabBarClearance,
+        sbTabBarInset(context),
       ),
       children: [
         // TabOverflowSection: brand.cjs tabs that are not pinned.

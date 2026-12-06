@@ -176,7 +176,7 @@ class _BudgetHomeState extends State<BudgetHome> {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, sbTabBarClearance),
+            padding: EdgeInsets.fromLTRB(16, 0, 16, sbTabBarInset(context)),
             child: Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
