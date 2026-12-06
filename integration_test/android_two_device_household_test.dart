@@ -1450,6 +1450,17 @@ Future<void> _openHouseholds(
   bool mayComplete = false,
 }) async {
   await _shell.more(tester, 'settings-row-household-members');
+  if (mayComplete && _service == null) {
+    // The quiet join check can complete and pop the hub during the shell's
+    // settle after the More row tap (U2), before the first poll sees it; the
+    // runtime caches one service per vault, so take it from the same builder.
+    final home = find.byType(BudgetHome, skipOffstage: false);
+    final page = tester
+        .widget<BudgetHome>(home)
+        .householdsBuilder
+        ?.call(tester.element(home));
+    if (page is HouseholdsPage) _service = page.service;
+  }
   await _waitUntil(tester, () {
     final page = find.byType(HouseholdsPage);
     if (page.evaluate().isNotEmpty) {
