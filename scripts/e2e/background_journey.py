@@ -70,10 +70,11 @@ class BackgroundJourney(ob.BudgetJourney):
         if pid:
             raise td.JourneyError(f"App process {pid} survived am kill; the wake would not be cold.")
 
-    def wake(self, label: str, expect_total: int) -> dict:
+    def wake(self, label: str) -> dict:
+        # WorkManager runs a new periodic task once right away (before sign-in:
+        # a logged noSession skip), so the baseline is whatever is logged now.
         before = len(self.read_log())
-        if before != expect_total - 1:
-            raise td.JourneyError(f"{label}: log has {before} lines, expected {expect_total - 1}.")
+        expect_total = before + 1
         job = self.job_id()
         self.rec.run(td.adb(self.serial, "shell", "cmd", "jobscheduler", "run", "-f", td.PACKAGE, job), label=f"{label}-run-job")
         deadline = time.time() + WAKE_TIMEOUT_SEC
@@ -93,13 +94,13 @@ class BackgroundJourney(ob.BudgetJourney):
         setup_pid = setup["pid"]
         household = setup["out"]["householdId"]
         self.kill_background("01")
-        online = self.wake("wake-online", 1)
+        online = self.wake("wake-online")
         self.summary["wakeOnline"] = online
         if (online["status"], online["rounds"]) != ("synced", 1) or online["pid"] == setup_pid:
             raise td.JourneyError(f"Online wake not one synced round in a cold process: {online}")
         self.network(False, "before-wake-offline")
         self.kill_background("02")
-        offline = self.wake("wake-offline", 2)
+        offline = self.wake("wake-offline")
         self.summary["wakeOffline"] = offline
         if (offline["status"], offline["skip"], offline["rounds"]) != ("skipped", "offline", 0):
             raise td.JourneyError(f"Offline wake did not skip as offline: {offline}")
