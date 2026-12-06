@@ -94,7 +94,7 @@ class BackgroundJourney(ob.BudgetJourney):
         before = len(self.read_log())
         expect_total = before + 1
         job = self.job_id()
-        self.rec.run(td.adb(self.serial, "shell", "cmd", "jobscheduler", "run", "-f", td.PACKAGE, job), label=f"{label}-run-job")
+        self.rec.run(td.adb(self.serial, "shell", "cmd", "jobscheduler", "run", "-f", "-n", "androidx.work.systemjobscheduler", td.PACKAGE, job), label=f"{label}-run-job")
         deadline = time.time() + WAKE_TIMEOUT_SEC
         while time.time() < deadline:
             lines = self.read_log()
