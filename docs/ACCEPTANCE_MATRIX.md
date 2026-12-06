@@ -614,3 +614,19 @@ Gaps (nothing invented):
 4. **Nothing triggers the epoch rotation that SB-HH-5 requires after a device revocation.** Today `HouseholdService` rotates only inside `removeMember`. This is a follow-up slice. The revoked device is still cut off by its ended sessions.
 5. The scheduler ends `idle`/detached rather than `stopped` on membership loss.
 
+
+## Revalidation after the delete-final fold change · 2026-12-05
+
+At `9a77667` the fold adopted RN `projection.ts:28-32`: a delete is final, and a later concurrent edit no longer brings the record back. Every device journey of the cases already closed was rerun once on integrated main `6a0f86e` (clean tree). All passed on the first attempt.
+
+| Journey | Run | Cases |
+|---|---|---|
+| two_device_household | `td12051652-8145` | AC-HH-01, AC-SYNC-01 |
+| wish_two_device_journey | `wd12051701-8d73` | AC-WISH-01 |
+| offline_budget_journey | `bj12051713-7488` | AC-BUD-01, AC-BUD-02 |
+| planning_journey | `pj12051716-9261` | AC-PLAN-01 |
+| savings_journey | `sv12051719-4fb3` | AC-SAVE-01 |
+| pension_journey | `pn12051722-dea2` | AC-PENSION-01 |
+| backup_restore_journey | `bk12051725-118a` | AC-BACKUP-01 |
+
+The full host suite at `9a77667` was 938 pass, 16 skip.
