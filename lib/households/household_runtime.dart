@@ -105,7 +105,8 @@ class HouseholdRuntime with WidgetsBindingObserver {
     return (await households.localState()).activeHouseholdId;
   }
 
-  /// Finish an interrupted owner removal/rotation before the round, so new
+  /// Finish an interrupted owner removal/rotation before the round, then (on
+  /// an owner device) rotate after a device revocation (SB-HH-5), so new
   /// operations are sealed under the confirmed epoch.
   Future<void> _prepare(BudgetController budget) async {
     final householdId = await _activeHousehold(budget);
@@ -113,6 +114,9 @@ class HouseholdRuntime with WidgetsBindingObserver {
     final state = await service()!.localState();
     if (state.rotationsPending.contains(householdId)) {
       await service()!.resumeRotation(householdId);
+    }
+    if (state.households[householdId] == HouseholdRole.owner) {
+      await service()!.rotateAfterDeviceRevocation(householdId);
     }
   }
 

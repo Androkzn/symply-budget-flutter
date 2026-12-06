@@ -423,6 +423,7 @@ class HouseholdService {
       }
       (b['households'] as Map<String, dynamic>)[household.id] = {
         'role': 'OWNER',
+        _seen: _snapshot(1, [deviceId]),
       };
       b['setup'] = null;
       // The current budget becomes the household's ledger, unchanged.
@@ -516,11 +517,8 @@ class HouseholdService {
     if (envelopes.any((e) => e.upload.recipientDeviceId != deviceId)) {
       throw const HouseholdFailure(HouseholdFailureKind.keyDeliveryRejected);
     }
-    final keys = await _unwrapDelivered(
-      household,
-      envelopes,
-      await relay.members(household.id),
-    );
+    final directory = await relay.members(household.id);
+    final keys = await _unwrapDelivered(household, envelopes, directory);
     final current = keys[household.currentKeyEpoch];
     if (current == null) return false;
     final outbox = _outbox(household.id);
@@ -536,6 +534,9 @@ class HouseholdService {
       }
       (b['households'] as Map<String, dynamic>)[household.id] = {
         'role': household.role,
+        // An owner device starts watching for revoked devices from here.
+        if (household.role == 'OWNER')
+          _seen: _snapshot(household.currentKeyEpoch, _deviceIds(directory)),
       };
       b['join'] = null;
       _activate(root, b, household.id, fresh: true);
@@ -600,6 +601,10 @@ class HouseholdService {
     }
     // The owner device finishing its own rotation activates through it.
     if (_rotations(b).containsKey(householdId)) return false;
+    return _installDelivered(householdId);
+  });
+
+  Future<bool> _installDelivered(String householdId) async {
     final household = await relay.household(householdId);
     final outbox = _outbox(householdId);
     final local = currentHdk(await outbox.keyring())!.epoch;
@@ -620,7 +625,7 @@ class HouseholdService {
       if (key.epoch != current.epoch) await outbox.installHistoricalKey(key);
     }
     return true;
-  });
+  }
 
   // ----------------------------------------------- leave, removal, rotation --
 
@@ -740,6 +745,118 @@ class HouseholdService {
     await _rotateOrPending(householdId);
   });
 
+  /// SB-HH-5 device revocation: "Member/device revocation stops future
+  /// delivery and rotates the household key epoch". revokeDevice is
+  /// self-scoped and does not rotate (openapi :139-142), and only an OWNER may
+  /// advance the epoch (:187-189), so the owner device that notices the
+  /// revocation rotates (TRD §8 Revoke). Run on every sync round, after
+  /// [resumeRotation].
+  ///
+  /// This owner device remembers the active devices it last saw at the
+  /// current epoch (seeded at provision/join, widened every round). A device
+  /// gone from listMembers ("Active members and their active devices",
+  /// :217) starts the same durable rotation as [removeMember], wrapping only
+  /// the devices still listed. When the server epoch moved past the snapshot,
+  /// another owner device already rotated and took its own snapshot, so this
+  /// one only re-baselines: the rotation happens once. Returns true when a
+  /// rotation ran. No-op (no network) for a non-owner.
+  ///
+  /// Assumption (RN e112797 rotates on the revoking device,
+  /// controlPlaneClient.ts revokeLocalFirstDevice; this contract lets a
+  /// non-owner revoke its own device but not rotate): detection by the owner
+  /// is the smallest client behaviour the contract allows.
+  Future<bool> rotateAfterDeviceRevocation(String householdId) =>
+      _exclusive(() async {
+        final b = await _read();
+        final row = (b['households'] as Map<String, dynamic>)[householdId];
+        if (row == null) {
+          throw const HouseholdFailure(HouseholdFailureKind.notMember);
+        }
+        if ((row as Map)['role'] != 'OWNER') return false;
+        if (_rotations(b).containsKey(householdId)) return false;
+        final directory = await relay.members(householdId);
+        final active = _deviceIds(directory);
+        final household = await relay.household(householdId);
+        final local = currentHdk(await _outbox(householdId).keyring())!.epoch;
+        final seen = row[_seen] as Map?;
+        final epoch = household.currentKeyEpoch;
+        if (seen == null || seen['epoch'] != epoch || local != epoch) {
+          // First look, or rotated elsewhere: re-baseline once caught up.
+          if (local == epoch) await _setSnapshot(householdId, epoch, active);
+          return false;
+        }
+        final known = (seen['ids'] as List).cast<String>().toSet();
+        if (known.difference(active).isEmpty) {
+          if (!known.containsAll(active)) {
+            await _setSnapshot(householdId, epoch, {...known, ...active});
+          }
+          return false;
+        }
+        await _update((root, b) {
+          final rotations = _rotations(b);
+          if (rotations.containsKey(householdId)) throw _storage;
+          rotations[householdId] = {'state': 'rotating'};
+        });
+        await _rotateOrPending(householdId);
+        return true;
+      });
+
+  Future<void> _setSnapshot(String householdId, int epoch, Set<String> ids) =>
+      _update((root, b) {
+        final row = (b['households'] as Map<String, dynamic>)[householdId];
+        if (row is! Map) throw _storage;
+        row[_seen] = _snapshot(epoch, ids);
+      });
+
+  static const _seen = 'devices';
+  static Map<String, dynamic> _snapshot(int epoch, Iterable<String> ids) => {
+    'epoch': epoch,
+    'ids': ids.toSet().toList()..sort(),
+  };
+  static Set<String> _deviceIds(List<RelayMember> directory) => {
+    for (final member in directory)
+      for (final device in member.devices) device.id,
+  };
+
+  /// The key for [epoch] that an OWNER device delivered to THIS device, if
+  /// any. Lets racing owner devices converge on one key per epoch.
+  Future<HouseholdKey?> _deliveredKey(
+    String householdId,
+    int epoch,
+    List<RelayMember> directory,
+  ) async {
+    final owners = <String, RelayDevice>{
+      for (final member in directory)
+        if (member.role == 'OWNER')
+          for (final device in member.devices) device.id: device,
+    };
+    for (final envelope in await relay.envelopes(householdId)) {
+      if (envelope.upload.keyEpoch != epoch ||
+          envelope.upload.recipientDeviceId != deviceId) {
+        continue;
+      }
+      final sender = owners[envelope.senderDeviceId];
+      if (sender == null) {
+        throw const HouseholdFailure(HouseholdFailureKind.keyDeliveryRejected);
+      }
+      try {
+        return await unwrapHdk(
+          envelope: envelope.upload,
+          householdId: householdId,
+          recipientAgreementKeyHandle: deviceId,
+          senderAgreementPublicKey: sender.agreementPublicKey,
+          agree: agree,
+        );
+      } on CryptoError {
+        throw const HouseholdFailure(HouseholdFailureKind.keyDeliveryRejected);
+      }
+    }
+    return null;
+  }
+
+  Future<bool> _sameKey(HouseholdKey a, HouseholdKey b) async =>
+      toBase64Url(await exportHdkRaw(a)) == toBase64Url(await exportHdkRaw(b));
+
   Future<void> _rotateOrPending(String householdId) async {
     try {
       await _rotate(householdId);
@@ -787,13 +904,33 @@ class HouseholdService {
     var household = await relay.household(householdId);
     var epoch = record['epoch'] as int?;
     if (epoch == null) {
+      if (removed == null && household.currentKeyEpoch > local) {
+        // Device revocation: another owner device rotated after this one saw
+        // the revocation (the epoch matched then), so its envelopes exclude
+        // the revoked device. Install that epoch instead of a second one.
+        for (final staged in (await outbox.stagedKeys()).keys) {
+          if (staged > local) await outbox.discardStagedKey(staged);
+        }
+        await _installDelivered(householdId);
+        await _update((root, b) => _rotations(b).remove(householdId));
+        return;
+      }
       if (household.currentKeyEpoch != local) {
         throw const HouseholdFailure(HouseholdFailureKind.keysOutOfDate);
       }
       epoch = local + 1;
       // A crash after staging but before recording reuses the staged key.
+      // Otherwise adopt a key another owner device already delivered for
+      // this epoch, so racing owner devices converge on one key.
       if (!(await outbox.stagedKeys()).containsKey(epoch)) {
-        await outbox.stageKey(await generateHdk(epoch));
+        await outbox.stageKey(
+          await _deliveredKey(
+                householdId,
+                epoch,
+                await relay.members(householdId),
+              ) ??
+              await generateHdk(epoch),
+        );
       }
       await _setRotation(householdId, {
         'state': 'rotating',
@@ -808,8 +945,8 @@ class HouseholdService {
     }
     final key = (await outbox.stagedKeys())[epoch];
     if (key == null) throw _storage;
+    var directory = await relay.members(householdId);
     if (household.currentKeyEpoch == epoch - 1) {
-      final directory = await relay.members(householdId);
       if (removed != null && directory.any((m) => m.userId == removed)) {
         throw const HouseholdFailure(HouseholdFailureKind.conflict);
       }
@@ -844,6 +981,7 @@ class HouseholdService {
         // the server's epoch decides. Still behind → rethrow, resume later.
         household = await relay.household(householdId);
         if (household.currentKeyEpoch != epoch) rethrow;
+        directory = await relay.members(householdId);
       }
     }
     if (household.currentKeyEpoch != epoch) {
@@ -851,8 +989,23 @@ class HouseholdService {
       // server did not confirm.
       throw const HouseholdFailure(HouseholdFailureKind.conflict);
     }
+    // Racing owner devices: the key delivered to this device is the one the
+    // server kept (envelopes are idempotent per recipient + epoch), so a
+    // losing device adopts the winner's key instead of activating its own.
+    final delivered = await _deliveredKey(householdId, epoch, directory);
+    if (delivered != null && !await _sameKey(delivered, key)) {
+      await outbox.discardStagedKey(epoch);
+      await outbox.stageKey(delivered);
+    }
     await outbox.activateKey(epoch);
-    await _update((root, b) => _rotations(b).remove(householdId));
+    final wrapped = _deviceIds(directory);
+    await _update((root, b) {
+      _rotations(b).remove(householdId);
+      final row = (b['households'] as Map<String, dynamic>)[householdId];
+      if (row is Map && row['role'] == 'OWNER') {
+        row[_seen] = _snapshot(epoch!, wrapped);
+      }
+    });
   }
 
   Future<void> _setRotation(String householdId, Map<String, dynamic> value) =>
@@ -1051,6 +1204,15 @@ class HouseholdService {
       if (!isUuid(entry.key) ||
           row is! Map ||
           !const {'OWNER', 'ADULT'}.contains(row['role'])) {
+        throw _storage;
+      }
+      final seen = row[_seen];
+      if (seen != null &&
+          (seen is! Map ||
+              seen['epoch'] is! int ||
+              (seen['epoch'] as int) < 1 ||
+              seen['ids'] is! List ||
+              !(seen['ids'] as List).every(isUuid))) {
         throw _storage;
       }
     }
