@@ -516,6 +516,8 @@ Proposals not built: recording planned spending as an expense, tags and recurren
 
 ## AC-SAVE-01 savings · 2026-12-05
 
+- Follow-up W30 (`f1bd0cf`): a Planning month cap now anchors the Base spending estimate and sets `spendingSource: budget` (RN `scenarioProjection.ts:103-118`). Mixed builds: an op or ledger with an unknown envelope or entity field is rejected whole, and on the wire it is quarantined (tests in `core_test`, `crypto_test`). Host gate as for AC-BG-01.
+
 Savings income, spendings, monthly payments (scope, apply, propagate), income templates, goals, history, the four-scenario forecast, targets and paste import are ported from RN e112797 (`localSavingsApi.ts`, `localSavingsProjector.ts`, `scenarioProjection.ts`, `parseSavingsText.ts`) into `lib/savings/`. Savings is a fifth tab.
 
 Domain tests check agreement across views, persistence, fold order independence, two-device convergence (with deterministic ids for applied rows) and invalid input.
@@ -720,6 +722,7 @@ Blocked:
 - The device-identity channel moved into the in-repo plugin `packages/symply_device_identity`. The background engine has no main-activity channel, so before this it had no session; the plugin serves identity to every engine.
 - Cross-engine vault lock (`lib/vault/vault_lock.dart`): an exclusive-create lock file, refreshed every 5 s and treated as stale after 30 s. `RandomAccessFile.lock` was rejected because isolates in the same process both acquire it.
 - Tests: `test/vault/vault_lock_test.dart` shows 50/50 concurrent updates survive with the lock and are lost without it. `test/sync/background_sync_test.dart` covers the skip reasons.
+- Follow-up W30 (`f1bd0cf`): the lease records the holder pid; a lease whose `/proc/<pid>` is gone (Android/Linux) is broken at once, otherwise the 30 s timeout still applies. Same-process isolates still exclude. Host gate: analyze clean, 1100 pass / 19 skip, apk debug built; `background_journey` `bg12052232-c7ea` PASS.
 - Runs: `bg12052029-06a5` and `bg12052033-9784` at `ab34519`; `bg12052041-4b2c` at integrated `63c5b95`. Host suite at `63c5b95`: 1065 pass, 19 skip.
 - Gaps: the on-device busy skip is only host-proven; a killed foreground process blocks wakes for up to 30 s (stale lock); iOS background is not wired.
 
