@@ -379,10 +379,17 @@ Future<Map<String, Object?>> _expectValues(
     'Budgeted': dash.totals.budgeted,
     'Income': dash.totals.income,
   };
+  // Home's "Budget" row is RN plannedBudget: the monthly cap when one is set,
+  // else the allocation total (U4 D1, homeBalance); Planning's Budgeted stays
+  // the allocation total.
+  final homeShown = {
+    ...dashTotals,
+    'Budgeted': plan.cap ?? dash.totals.budgeted,
+  };
   for (final k in dashboard.keys) {
     _require(
       'dashboardEqualsPlanning-$k-$step',
-      dashboard[k] == formatMoney(dashTotals[k]!) &&
+      dashboard[k] == formatMoney(homeShown[k]!) &&
           ui[k] == dashTotals[k].toString(),
     );
   }

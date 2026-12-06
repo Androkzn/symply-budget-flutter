@@ -27,6 +27,8 @@ import 'package:symply_budget_flutter/auth/session_store.dart';
 import 'package:symply_budget_flutter/auth/spring_auth_api.dart';
 import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
+import 'package:symply_budget_flutter/domain/projections.dart';
+import 'package:symply_budget_flutter/ui_kit/format.dart';
 import 'package:symply_budget_flutter/lock/biometric_lock.dart';
 import 'package:symply_budget_flutter/lock/lock_pages.dart';
 
@@ -160,8 +162,26 @@ Future<void> _offlineUnlock(
   final after = _totals(tester);
   _out['after'] = after;
   _require('spentUpdated', after['Spent'] != before['Spent']);
-  _require('spentIsExpense', after['Spent']!.contains('12.34'));
-  _require('balanceUpdated', after['balance']!.contains('487.66'));
+  // Home shows RN whole units (U3); the exact amounts come from the
+  // controller, and the UI must render them in the RN format.
+  final budget = _budget(tester);
+  final summary = monthSummary(budget.view, budget.currentMonth);
+  final balance = accountBalance(budget.view, budget.view.accounts.single.id);
+  _out['afterMinor'] = {
+    'spent': summary.totals.spent.minor,
+    'balance': balance.minor,
+  };
+  _require(
+    'spentIsExpense',
+    budget.view.transactions.any(
+          (t) => t.kind == 'expense' && t.amount.minor == 1234,
+        ) &&
+        after['Spent'] == formatMoney(summary.totals.spent),
+  );
+  _require(
+    'balanceUpdated',
+    balance.minor == 48766 && after['balance'] == formatMoney(balance),
+  );
   final view = _budget(tester).view;
   _require(
     'expenseRecorded',
