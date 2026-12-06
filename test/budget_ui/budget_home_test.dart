@@ -44,6 +44,7 @@ Future<void> mount(
   Size size = const Size(1000, 1400),
   Future<void> Function(BuildContext context)? onBackup,
   VoidCallback? onLock,
+  AppearanceController? appearance,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -56,6 +57,7 @@ Future<void> mount(
         controller: h.controller,
         onLock: onLock ?? h.controller.lock,
         onBackup: onBackup,
+        appearance: appearance,
       ),
     ),
   );
@@ -385,6 +387,23 @@ void main() {
     await mount(tester, h);
     await openMoreRow(tester, 'settings-row-budget-timeline');
     expect(find.byType(PlanningPage), findsOneWidget);
+  });
+
+  testWidgets('More → Appearance opens the RN theme toggles', (tester) async {
+    final h = Harness();
+    final appearance = AppearanceController(storage: MemoryAppearanceStorage());
+    await mount(tester, h, appearance: appearance);
+    await openMoreRow(tester, 'settings-row-appearance');
+    expect(find.byKey(const ValueKey('appearance-screen')), findsOneWidget);
+    expect(find.byKey(const ValueKey('not-ported-appearance')), findsNothing);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('appearance-dark-mode')),
+        matching: find.byType(Switch),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(appearance.mode, SbThemeMode.dark);
   });
 
   testWidgets('More → Sign out calls onLock', (tester) async {

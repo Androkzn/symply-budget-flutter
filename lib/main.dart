@@ -18,6 +18,7 @@ import 'lock/biometric_lock.dart';
 import 'lock/lock_pages.dart';
 import 'observability/observability_bootstrap.dart';
 import 'sync/background_entry.dart';
+import 'ui_kit/appearance.dart';
 import 'vault/vault_access.dart';
 import 'vault/vault_page.dart';
 
@@ -45,8 +46,17 @@ Future<void> main() async {
     biometric: lock,
   );
   await localAccess.restore(configuredBackend: runtime.backend);
+  final appearance = AppearanceController();
+  await appearance.load();
   unawaited(registerBackgroundSync());
-  runApp(_RunApp(runtime: runtime, localAccess: localAccess, lock: lock));
+  runApp(
+    _RunApp(
+      runtime: runtime,
+      localAccess: localAccess,
+      lock: lock,
+      appearance: appearance,
+    ),
+  );
 }
 
 class _RunApp extends StatefulWidget {
@@ -54,10 +64,12 @@ class _RunApp extends StatefulWidget {
     required this.runtime,
     required this.localAccess,
     required this.lock,
+    required this.appearance,
   });
   final AuthRuntime runtime;
   final VaultAccessController localAccess;
   final BiometricLockController lock;
+  final AppearanceController appearance;
 
   @override
   State<_RunApp> createState() => _RunAppState();
@@ -83,6 +95,7 @@ class _RunAppState extends State<_RunApp> {
     relay: widget.runtime.relay,
     households: _households,
     lock: widget.lock,
+    appearance: widget.appearance,
   );
 
   @override
@@ -90,6 +103,7 @@ class _RunAppState extends State<_RunApp> {
     _households?.dispose();
     widget.localAccess.dispose();
     widget.lock.dispose();
+    widget.appearance.dispose();
     widget.runtime.dispose();
     super.dispose();
   }
@@ -103,6 +117,7 @@ class SymplyBudgetApp extends StatelessWidget {
     this.relay,
     this.households,
     this.lock,
+    this.appearance,
     super.key,
   });
 
@@ -115,16 +130,21 @@ class SymplyBudgetApp extends StatelessWidget {
   /// Biometric quick sign-in (SB-LOCK-1/2); null disables it.
   final BiometricLockController? lock;
 
+  /// The RN appStore themeMode (light / dark / system); null follows the
+  /// system.
+  final AppearanceController? appearance;
+
   @override
   Widget build(BuildContext context) {
     final local = localAccess;
+    final listenables = [?local, ?appearance];
     // One messenger for the app's lifetime: a message shown as the account
     // changes (the erase/delete summary) outlives the MaterialApp rebuild.
     return _AppMessenger(
-      builder: (messenger) => local == null
+      builder: (messenger) => listenables.isEmpty
           ? _application(messenger)
           : AnimatedBuilder(
-              animation: local,
+              animation: Listenable.merge(listenables),
               builder: (context, _) => _application(messenger),
             ),
     );
@@ -138,6 +158,7 @@ class SymplyBudgetApp extends StatelessWidget {
         title: 'Symply Budget',
         theme: symplyTheme(Brightness.light),
         darkTheme: symplyTheme(Brightness.dark),
+        themeMode: appearance?.themeMode ?? ThemeMode.system,
         home: switch (localAccess?.phase) {
           VaultAccessPhase.loading => const _SplashPage(),
           VaultAccessPhase.unlocked => _home(),
@@ -173,6 +194,7 @@ class SymplyBudgetApp extends StatelessWidget {
           : (_) => BiometricSettingsPage(lock: lock!, scope: scope),
       onBackup: (context) =>
           openBackupPage(context, access: localAccess!, households: households),
+      appearance: appearance,
       dataBuilder: (_) => DataControlsPage(
         controls: DataControls(
           auth: controller,

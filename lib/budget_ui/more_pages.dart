@@ -170,10 +170,18 @@ class _MoreTab extends StatelessWidget {
             icon: 'globe',
             title: 'Appearance',
             subtitle: 'Dark mode, theme settings',
-            onTap: later(
-              'Appearance',
-              'src/screens/settings/AppearanceScreen.tsx',
-            ),
+            onTap: switch (home.appearance) {
+              final appearance? => open(
+                (_) => _DrillPage(
+                  title: 'Appearance',
+                  children: [AppearanceSettings(controller: appearance)],
+                ),
+              ),
+              null => later(
+                'Appearance',
+                'src/screens/settings/AppearanceScreen.tsx',
+              ),
+            },
           ),
           SbSettingRow(
             key: const ValueKey('settings-row-currency'),

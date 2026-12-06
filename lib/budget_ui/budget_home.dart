@@ -33,6 +33,7 @@ class BudgetHome extends StatefulWidget {
     this.securityBuilder,
     this.onBackup,
     this.dataBuilder,
+    this.appearance,
   });
 
   final BudgetController controller;
@@ -48,6 +49,10 @@ class BudgetHome extends StatefulWidget {
 
   /// SB-DATA-1 "Data & privacy" (erase this device, delete account).
   final WidgetBuilder? dataBuilder;
+
+  /// More -> Preferences -> Appearance (RN AppearanceScreen.tsx); absent
+  /// shows the row as not ported.
+  final AppearanceController? appearance;
 
   @override
   State<BudgetHome> createState() => _BudgetHomeState();
