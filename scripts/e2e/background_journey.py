@@ -55,11 +55,29 @@ class BackgroundJourney(ob.BudgetJourney):
             capture_output=True, text=True,
         ).stdout
         ids = re.findall(
-            r"JOB #u\d+a\d+/(\d+): \S+ " + re.escape(td.PACKAGE) + r"/\S*SystemJobService", dump
+            r"JOB #\w+/(\d+): \S+ " + re.escape(td.PACKAGE) + r"/\S*SystemJobService", dump
         )
         if not ids:
             raise td.JourneyError("No WorkManager job registered for the app.")
         return ids[-1]
+
+    def rearm(self, label: str) -> None:
+        """`flutter test` force-stops the app when a phase ends, which drops the
+        JobScheduler entry. WorkManager reschedules on the next process start
+        (WM-ForceStopRunnable), so start the app once, as an OS launch would."""
+        self.rec.run(
+            td.adb(self.serial, "shell", "am", "start", "-n", f"{td.PACKAGE}/.MainActivity"),
+            label=f"{label}-launch",
+        )
+        for _ in range(10):
+            time.sleep(3)
+            try:
+                self.job_id()
+                time.sleep(20)  # let the rescheduled periodic run settle
+                return
+            except td.JourneyError:
+                pass
+        raise td.JourneyError("WorkManager did not reschedule the periodic job after launch.")
 
     def kill_background(self, label: str) -> None:
         self.rec.run(td.adb(self.serial, "shell", "input", "keyevent", "KEYCODE_HOME"), label=f"{label}-home", check=False)
@@ -93,6 +111,7 @@ class BackgroundJourney(ob.BudgetJourney):
         setup = self.phase(1, "setup")
         setup_pid = setup["pid"]
         household = setup["out"]["householdId"]
+        self.rearm("01")
         self.kill_background("01")
         online = self.wake("wake-online")
         self.summary["wakeOnline"] = online
