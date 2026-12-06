@@ -285,7 +285,10 @@ Future<void> _offlineCrud(WidgetTester tester) async {
     'savings': 'CAD 100.00',
     'transactions': 2,
   });
-  for (final source in ['ui', 'persisted']) {
+  // Minor units come from the persisted fold only: the UI shows whole units
+  // (RN format, U3) and `_expectValues` already requires UI == formatMoney of
+  // each persisted value.
+  for (final source in ['persisted']) {
     final b = before[source] as Map<String, Object?>;
     final a = after[source] as Map<String, Object?>;
     _require(
