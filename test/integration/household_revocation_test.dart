@@ -10,7 +10,9 @@
 // Actors: owner O (device O1), member M (devices M1, M2), member A (A1, a
 // remaining non-author device that must keep decrypting).
 //  Phase A, device revocation (openapi revokeDevice, self-scoped): M1
-//   revokes M2; O rotates 1 -> 2 with envelopes for O1, M1, A1 only.
+//   revokes M2; O1's next round (HouseholdService
+//   .rotateAfterDeviceRevocation) sees M2 gone from listMembers and rotates
+//   1 -> 2 with envelopes for O1, M1, A1 only.
 //  Phase B, member removal: O1's HouseholdService.removeMember(M) removes M
 //   and rotates 2 -> 3 (W6), wrapping only O1 and A1.
 // O1, M1 and A1 are composed like HouseholdRuntime composes a device:
@@ -249,9 +251,24 @@ class AppDevice {
     );
   }
 
+  /// HouseholdRuntime._prepare before every sync round: finish a pending
+  /// rotation, then (owner devices) the SB-HH-5 device-revocation check.
+  /// Returns true when that check rotated the key epoch.
+  Future<bool> prepare() async {
+    final state = await service.localState();
+    final hid = state.activeHouseholdId;
+    if (hid == null) return false;
+    if (state.rotationsPending.contains(hid)) {
+      await service.resumeRotation(hid);
+    }
+    if (state.households[hid] != HouseholdRole.owner) return false;
+    return service.rotateAfterDeviceRevocation(hid);
+  }
+
   /// A durable local edit, then the app's recover + synchronize: sealed and
   /// pushed under the current epoch.
   Future<BudgetOp> write(String label) async {
+    await prepare();
     final entityId = newEntityId();
     await budget.edit(
       entity: EntityKind.categoryGroup,
@@ -267,6 +284,7 @@ class AppDevice {
   }
 
   Future<Set<String>> sync() async {
+    await prepare();
     await (await engine()).synchronize();
     return {for (final op in budget.operations) op.opId};
   }
@@ -592,6 +610,14 @@ void main() {
           a1Seen.containsAll([e1a.opId, e1b.opId]),
           'SB-SYNC-3',
         );
+        record(
+          'rotate.none-without-revocation',
+          'O1 rounds with every device still active leave the epoch at 1',
+          'rotated=false epoch=1',
+          'rotated=${await o1.prepare()} '
+              'epoch=${(await api.household(o.token, hid)).currentKeyEpoch}',
+          'SB-HH-5 (rotation is caused by a revocation only)',
+        );
         final m2Delivered = await api.envelopes(
           m2.token,
           hid,
@@ -683,51 +709,42 @@ void main() {
               'members"; status unstated among :408-410 (GAP)',
           pass: toRevoked.status >= 400,
         );
-        // O rotates 1 -> 2 for the remaining devices only (SB-HH-5).
-        final remainingA = <({String id, String agreement})>[
-          (id: o.deviceId, agreement: o.agreementKey),
-          (id: m.deviceId, agreement: m.agreementKey),
-          (id: a.deviceId, agreement: a.agreementKey),
-        ];
-        final upload2 = await probe(
-          'POST',
-          '/households/$hid/key-envelopes',
-          token: o.token,
-          body: {
-            'envelopes': [
-              for (final d in remainingA)
-                (await wrapHdkForDevice(
-                  hdk: hdk2,
-                  householdId: hid,
-                  recipientDeviceId: d.id,
-                  senderAgreementKeyHandle: o.handle,
-                  recipientAgreementPublicKey: d.agreement,
-                  agree: crypto.agree,
-                )).toJson(),
-            ],
-          },
-        );
+        // O1's next sync round notices M2 gone from listMembers and rotates
+        // 1 -> 2 for the remaining devices only (SB-HH-5). Client behaviour:
+        // HouseholdService.rotateAfterDeviceRevocation via the round's
+        // prepare step; the server wraps nothing itself (openapi :139-142).
         record(
-          'rotate2.envelopes',
-          'O1 uploads epoch-2 envelopes for O1, M1, A1',
-          204,
-          upload2.status,
-          'openapi.yaml:390, :407',
-        );
-        final advance2 = await probe(
-          'PATCH',
-          '/households/$hid',
-          token: o.token,
-          body: {'currentKeyEpoch': 2},
+          'rotate2.client',
+          'O1 round detects the revoked device and rotates '
+              '(HouseholdService.rotateAfterDeviceRevocation)',
+          true,
+          await o1.prepare(),
+          'SB-HH-5; TRD §8 Revoke; openapi.yaml:217',
         );
         record(
           'rotate2.advance',
-          'O1 advances the household to epoch 2',
-          200,
-          advance2.status,
+          'The household is at epoch 2 (advanceKeyEpoch by O1, OWNER only)',
+          2,
+          (await api.household(o.token, hid)).currentKeyEpoch,
           'openapi.yaml:187-201',
         );
-        for (final d in [o1, m1, a1]) {
+        record(
+          'rotate2.o1-active',
+          'O1 activated epoch 2 with no rotation left pending',
+          'epoch=2 pending=false',
+          'epoch=${currentHdk(await o1.outbox(hid).keyring())!.epoch} '
+              'pending=${(await o1.service.localState()).rotationsPending.isNotEmpty}',
+          'SB-HH-5',
+        );
+        record(
+          'rotate2.once',
+          'A further O1 round does not rotate again (epoch stays 2)',
+          'rotated=false epoch=2',
+          'rotated=${await o1.prepare()} '
+              'epoch=${(await api.household(o.token, hid)).currentKeyEpoch}',
+          'SB-HH-5 (one rotation per revocation)',
+        );
+        for (final d in [m1, a1]) {
           record(
             'rotate2.refresh.${d.actor.handle}',
             '${d.actor.handle} installs the delivered epoch 2 '

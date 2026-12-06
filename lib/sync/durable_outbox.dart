@@ -113,6 +113,22 @@ class DurableOutbox {
     }
   }
 
+  /// Drop a staged, never-activated key for a future [epoch] (a key rotation
+  /// lost to another owner device). Nothing was sealed with it.
+  Future<void> discardStagedKey(int epoch) => vault.updateDevice((root) {
+    final state = _state(root);
+    final keys = _keys(state);
+    final staged = keys['$epoch'];
+    if (epoch <= (state['epoch'] as int) ||
+        staged is! Map ||
+        staged['confirmed'] != false) {
+      throw const OutboxFailure('outbox.activation');
+    }
+    keys.remove('$epoch');
+    _retainKeys(state, keys);
+    return root;
+  });
+
   /// Activate an already-stored newer epoch ONLY after the caller confirms
   /// membership and server rekey authority. This local helper cannot prove it.
   /// Old keys, consumed usage, pending ciphertext and receipts are retained.
