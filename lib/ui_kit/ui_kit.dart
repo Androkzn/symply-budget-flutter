@@ -465,7 +465,7 @@ class SbWordmark extends StatelessWidget {
       child: Text(text, style: style.copyWith(color: c.white)),
     );
     final custom = title;
-    return Semantics(
+    final mark = Semantics(
       label: custom ?? 'Symply Budget',
       header: custom != null,
       excludeSemantics: true,
@@ -479,6 +479,8 @@ class SbWordmark extends StatelessWidget {
               ],
             ),
     );
+    // RN sizes the SVG canvas to the text; scale down rather than overflow.
+    return FittedBox(fit: BoxFit.scaleDown, child: mark);
   }
 }
 
@@ -527,7 +529,7 @@ class SbHeaderLogo extends StatelessWidget {
 }
 
 /// RN Login tagline (LoginScreen.tsx GradientText with loginTheme
-/// sloganGradient): "Plan. Spend. Save." in the slogan gradient.
+/// sloganGradient): "Plan. Spend. Save." in a brand gradient (see below).
 class SbGradientText extends StatelessWidget {
   const SbGradientText(this.text, {super.key, this.fontSize = 18});
 
@@ -537,15 +539,21 @@ class SbGradientText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SbTheme.of(context);
-    return ShaderMask(
-      blendMode: BlendMode.srcIn,
-      shaderCallback: (bounds) => c.sloganGradient.createShader(bounds),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: fontSize,
-          fontWeight: FontWeight.w600,
-          color: c.white,
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: ShaderMask(
+        blendMode: BlendMode.srcIn,
+        // RN's tealCoral sloganGradient (#14B8A6 → #F97316) is 2.8:1 on
+        // the light background, under AC-UI-01's 3:1 for large text, so the
+        // tagline uses the brand wordmark gradient, which starts darker.
+        shaderCallback: (bounds) => c.wordmarkGradient.createShader(bounds),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: fontSize,
+            fontWeight: FontWeight.w600,
+            color: c.white,
+          ),
         ),
       ),
     );

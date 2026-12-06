@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../ui_kit/ui_kit.dart';
+
 import 'auth.dart';
 import 'registration_page.dart';
 
@@ -63,14 +65,14 @@ class _AuthPageState extends State<AuthPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          'Symply Budget',
-                          style: Theme.of(context).textTheme.headlineLarge,
+                        // RN LoginScreen.tsx: HeaderLogo vertical (116) and
+                        // the loginTheme tagline in its slogan gradient.
+                        const Center(
+                          child: SbHeaderLogo(height: 116, vertical: true),
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          'Plan. Spend. Save.',
-                          style: Theme.of(context).textTheme.titleMedium,
+                        const Center(
+                          child: SbGradientText('Plan. Spend. Save.'),
                         ),
                         const SizedBox(height: 32),
                         TextField(
