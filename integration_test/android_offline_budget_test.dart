@@ -347,9 +347,13 @@ Future<void> _offlineRestart(WidgetTester tester) async {
   );
   _checkInventory(tester);
   await _tab(tester, 'Spending');
+  // U5 Spent rows: payee and RN amount are separate texts (key per row).
+  final expense = _budget(tester).view.transactions
+      .firstWhere((t) => t.fields['payee'] == _expensePayee);
   _require(
     'expenseVisibleAfterRestart',
-    find.textContaining('$_expensePayee · \$40').evaluate().isNotEmpty,
+    find.text(_expensePayee).evaluate().isNotEmpty &&
+        _text(tester, 'spending-amount-${expense.id}') == r'$40',
   );
   _require(
     'incomeStillDeleted',
