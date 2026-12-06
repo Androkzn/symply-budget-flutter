@@ -44,6 +44,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-UI-PARITY-WISHES | Wishes screen matches RN. | visual parity. Gate: Flutter screenshot beside the reference in the same state, judged visually; a functional pass does not close it. | Open |
 | AC-UI-PARITY-PENSION | Pension screen matches RN. | visual parity. Gate: Flutter screenshot beside the reference in the same state, judged visually; a functional pass does not close it. | Open |
 | AC-UI-PARITY-DIALOGS | Sheets, dialogs and forms match RN. | visual parity. Gate: Flutter screenshot beside the reference in the same state, judged visually; a functional pass does not close it. | Open |
+| AC-DEMO-01 | Demo build (`--dart-define=SYMPLY_BUDGET_DEMO_LEDGER=1`) opens as a local guest on 'Ocean Park Household' with the RN portfolio demo year (spending Jan..now, plan, caps, income, planned items, monthly payments, RRSP/TFSA, wishes), fresh on each launch; flag off changes nothing. Governing source: user request 2026-12-06 + RN e112797 `demoSeed.ts`, `flag.ts`. | unit (RN-generated fixtures) + device install | **Pass (host)** 2026-12-06 `test/demo/demo_seed_test.dart`, see below; iPhone install see below |
 
 ## Email sign-in and online session lifecycle
 
@@ -790,3 +791,19 @@ U3–U6 rebased onto main `f8fbf0c` and fast-forwarded to `bce33d3`. The device 
 - U2 regressions (passed on pre-U2 `c731d7c`): zk_scan hung after the backup because one Back from Backup lands on the pushed Profile page (`zk12060419-9bc4` FAIL → `zk12060551-64c6` PASS); wish_two_device check-again (the quiet join popped the hub before the first poll) and wish-feed (`_back` waited for Home under the pushed Wishes page) fixed in the shared two-device test.
 - U3/U4/U5 regressions: offline_budget UI minors and the old "payee · amount" row line, planning Home Budget = cap-or-allocation (U4 D1), lock_offline and two_device_household Home amounts in RN whole units, ui_quality contrast sampled under the floating tab bar.
 - Pre-existing: bud_boundaries step5 compared Lists with `==` (identity) since `bae9519`, fixed (`bb12060711-2808` PASS). Still open, same stage on `c731d7c`: lock_offline b-fail-retry await-wrong-until-lockout (`lo12060332-bb39`), wish_two_device 13 drained-wish-sync-startup (`wd12060349-b478`).
+
+
+## AC-DEMO-01 demo ledger
+
+Governing source: user request 2026-12-06 (UI comparison with RN needs the same fake data) and RN e112797 `src/features/budget/local/demoSeed.ts`, `flag.ts`, `ensureSession.ts`.
+
+- Seed: `lib/demo/demo_seed.dart` ports `demoSeed.ts` row for row and writes through the controller's own feature actions (`editBatch`, `addSavingsIncome`, `setMonthCap`, `upsertSubBudget`, `addPlannedItem`, `addRecurringPayment`, `applyRecurringPayments`, `setMemberLine`, `addMemberContribution`, `addWish`, `addWishNote`, `completeWish`). Expense vendor is the payee and the RN title the note, as receipts write them.
+- Gate: `test/demo/demo_seed_test.dart` compares the Flutter ledger with what RN `demoSeed.ts` itself writes under Bun with Date fixed (`tool/rn_demo_seed/`, fixtures `test/demo/fixtures/rn_demo_seed_2026-12-06.json` and `_2026-01-03.json`): every expense row (172 / 26 rows; totals 2,616,779 / 286,414 cents) and per-month spent, income (9,676,900 / 1,498,000 cents), month plans, caps, planned items, monthly payments and applied months, RRSP/TFSA totals, wishes and notes. The flag defaults off (`budgetDemoLedgerEnabled` false), and a widget test opens `BudgetDemoApp` on the seeded home.
+- Flag off: `main()` takes the demo branch only when the const is true, so ordinary builds start exactly as before.
+
+Deviations (documented, accepted for the demo build):
+
+- **Offline guest instead of RN guest sign-in.** RN's portfolio demo signs in to a server guest account (`portfolio-demo.ts`, `LoginScreen.tsx`). Flutter opens a local guest with random device/member ids and no network sign-in, because the iPhone cannot reach the isolated stand and the production server and RN guest credentials must not be used. Sync, households, backup, observability and background sync are not started; the ledger is in memory and reseeded on each launch.
+- RN mints its 55 seed categories with every household; a Flutter ledger starts without them, so the demo writes them (one group, 'Categories') plus one 'Chequing' account that Flutter expenses require.
+- Not written, no Flutter store: the 0% loan schedules on the five Loans & Debt payments (the payments themselves are written), the mortgage record (Flutter's mortgage page is an unsaved calculator), and wish cover images (RN web-build assets).
+- RN planned items use timeframe `month`, which is not a Flutter timeframe; Flutter derives it from the target date (`timeframeForDate`).

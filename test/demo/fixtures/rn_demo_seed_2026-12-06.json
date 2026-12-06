@@ -1,0 +1,2098 @@
+{
+"source": "Symply Budget RN e112797 src/features/budget/local/demoSeed.ts, run under bun with Date fixed to 2026-12-06",
+"today": "2026-12-06",
+"expenses": [
+[
+"2026-01-04",
+17105,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-01-06",
+8230,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-01-09",
+675,
+"Coffee & Snacks",
+"Kafka’s",
+"Flat white"
+],
+[
+"2026-01-11",
+23100,
+"Groceries",
+"Costco",
+"Big shop"
+],
+[
+"2026-01-13",
+7000,
+"Restaurants & Takeout",
+"Miku",
+"Sushi takeout"
+],
+[
+"2026-01-18",
+17790,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-01-20",
+8620,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-01-21",
+2375,
+"Coffee & Snacks",
+"49th Parallel",
+"Coffee beans"
+],
+[
+"2026-01-23",
+12150,
+"Restaurants & Takeout",
+"Published on Main",
+"Dinner out"
+],
+[
+"2026-01-26",
+6435,
+"Groceries",
+"Granville Market",
+"Produce run"
+],
+[
+"2026-01-16",
+2400,
+"Parking",
+"EasyPark",
+"Downtown parking"
+],
+[
+"2026-01-10",
+4500,
+"Personal Care",
+"Barber & Co",
+"Haircut"
+],
+[
+"2026-01-17",
+14200,
+"Utilities",
+"BC Hydro",
+"Hydro"
+],
+[
+"2026-01-07",
+42000,
+"Sports & Outdoors",
+"Cypress Mountain",
+"Ski pass"
+],
+[
+"2026-01-19",
+390000,
+"Home Services",
+"Mr. Rooter",
+"Burst pipe repair"
+],
+[
+"2026-02-04",
+14255,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-02-06",
+6860,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-02-09",
+565,
+"Coffee & Snacks",
+"Kafka’s",
+"Flat white"
+],
+[
+"2026-02-11",
+19250,
+"Groceries",
+"Costco",
+"Big shop"
+],
+[
+"2026-02-13",
+5830,
+"Restaurants & Takeout",
+"Miku",
+"Sushi takeout"
+],
+[
+"2026-02-18",
+14825,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-02-20",
+7180,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-02-21",
+1980,
+"Coffee & Snacks",
+"49th Parallel",
+"Coffee beans"
+],
+[
+"2026-02-23",
+10125,
+"Restaurants & Takeout",
+"Published on Main",
+"Dinner out"
+],
+[
+"2026-02-26",
+5365,
+"Groceries",
+"Granville Market",
+"Produce run"
+],
+[
+"2026-02-18",
+7500,
+"Gifts",
+"Etsy",
+"Birthday gift"
+],
+[
+"2026-02-16",
+2400,
+"Parking",
+"EasyPark",
+"Downtown parking"
+],
+[
+"2026-02-17",
+13100,
+"Utilities",
+"BC Hydro",
+"Hydro"
+],
+[
+"2026-02-14",
+18600,
+"Restaurants & Takeout",
+"Hawksworth",
+"Valentine’s dinner"
+],
+[
+"2026-03-04",
+15205,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-03-06",
+7315,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-03-09",
+600,
+"Coffee & Snacks",
+"Kafka’s",
+"Flat white"
+],
+[
+"2026-03-11",
+20535,
+"Groceries",
+"Costco",
+"Big shop"
+],
+[
+"2026-03-13",
+6220,
+"Restaurants & Takeout",
+"Miku",
+"Sushi takeout"
+],
+[
+"2026-03-18",
+15810,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-03-20",
+7660,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-03-21",
+2110,
+"Coffee & Snacks",
+"49th Parallel",
+"Coffee beans"
+],
+[
+"2026-03-23",
+10800,
+"Restaurants & Takeout",
+"Published on Main",
+"Dinner out"
+],
+[
+"2026-03-26",
+5720,
+"Groceries",
+"Granville Market",
+"Produce run"
+],
+[
+"2026-03-19",
+17900,
+"Electronics & Tech",
+"Best Buy",
+"Headphones"
+],
+[
+"2026-03-18",
+7500,
+"Gifts",
+"Etsy",
+"Birthday gift"
+],
+[
+"2026-03-17",
+11800,
+"Utilities",
+"BC Hydro",
+"Hydro"
+],
+[
+"2026-03-17",
+38900,
+"Car Maintenance",
+"Kal Tire",
+"Spring service"
+],
+[
+"2026-04-04",
+16475,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-04-06",
+7925,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-04-09",
+650,
+"Coffee & Snacks",
+"Kafka’s",
+"Flat white"
+],
+[
+"2026-04-11",
+22245,
+"Groceries",
+"Costco",
+"Big shop"
+],
+[
+"2026-04-13",
+6740,
+"Restaurants & Takeout",
+"Miku",
+"Sushi takeout"
+],
+[
+"2026-04-18",
+17130,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-04-20",
+8300,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-04-21",
+2290,
+"Coffee & Snacks",
+"49th Parallel",
+"Coffee beans"
+],
+[
+"2026-04-23",
+11700,
+"Restaurants & Takeout",
+"Published on Main",
+"Dinner out"
+],
+[
+"2026-04-26",
+6200,
+"Groceries",
+"Granville Market",
+"Produce run"
+],
+[
+"2026-04-21",
+6500,
+"Gaming",
+"Drexoll Games",
+"Board game"
+],
+[
+"2026-04-19",
+17900,
+"Electronics & Tech",
+"Best Buy",
+"Headphones"
+],
+[
+"2026-04-17",
+9800,
+"Utilities",
+"BC Hydro",
+"Hydro"
+],
+[
+"2026-04-12",
+25000,
+"Legal & Professional",
+"H&R Block",
+"Tax return prep"
+],
+[
+"2026-04-19",
+12400,
+"Hobbies",
+"GardenWorks",
+"Soil + seedlings"
+],
+[
+"2026-05-04",
+14730,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-05-06",
+7085,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-05-09",
+580,
+"Coffee & Snacks",
+"Kafka’s",
+"Flat white"
+],
+[
+"2026-05-11",
+19895,
+"Groceries",
+"Costco",
+"Big shop"
+],
+[
+"2026-05-13",
+6025,
+"Restaurants & Takeout",
+"Miku",
+"Sushi takeout"
+],
+[
+"2026-05-18",
+15315,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-05-20",
+7420,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-05-21",
+2045,
+"Coffee & Snacks",
+"49th Parallel",
+"Coffee beans"
+],
+[
+"2026-05-23",
+10465,
+"Restaurants & Takeout",
+"Published on Main",
+"Dinner out"
+],
+[
+"2026-05-26",
+5545,
+"Groceries",
+"Granville Market",
+"Produce run"
+],
+[
+"2026-05-14",
+12800,
+"Pets",
+"Kitsilano Vet",
+"Vet check-up"
+],
+[
+"2026-05-21",
+6500,
+"Gaming",
+"Drexoll Games",
+"Board game"
+],
+[
+"2026-05-17",
+8400,
+"Utilities",
+"BC Hydro",
+"Hydro"
+],
+[
+"2026-05-09",
+8500,
+"Gifts",
+"Indigo",
+"Mother’s Day gift"
+],
+[
+"2026-05-16",
+9500,
+"Sports & Outdoors",
+"Obsession Bikes",
+"Bike tune-up"
+],
+[
+"2026-06-04",
+17740,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-06-06",
+8535,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-06-09",
+700,
+"Coffee & Snacks",
+"Kafka’s",
+"Flat white"
+],
+[
+"2026-06-11",
+23955,
+"Groceries",
+"Costco",
+"Big shop"
+],
+[
+"2026-06-13",
+7260,
+"Restaurants & Takeout",
+"Miku",
+"Sushi takeout"
+],
+[
+"2026-06-18",
+18445,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-06-20",
+8940,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-06-21",
+2465,
+"Coffee & Snacks",
+"49th Parallel",
+"Coffee beans"
+],
+[
+"2026-06-23",
+12600,
+"Restaurants & Takeout",
+"Published on Main",
+"Dinner out"
+],
+[
+"2026-06-26",
+6675,
+"Groceries",
+"Granville Market",
+"Produce run"
+],
+[
+"2026-06-03",
+9000,
+"Health & Fitness",
+"YYoga",
+"Yoga class pack"
+],
+[
+"2026-06-14",
+12800,
+"Pets",
+"Kitsilano Vet",
+"Vet check-up"
+],
+[
+"2026-06-17",
+7600,
+"Utilities",
+"BC Hydro",
+"Hydro"
+],
+[
+"2026-06-10",
+22000,
+"Entertainment",
+"Ticketmaster",
+"Concert tickets"
+],
+[
+"2026-07-04",
+18690,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-07-06",
+8990,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-07-09",
+740,
+"Coffee & Snacks",
+"Kafka’s",
+"Flat white"
+],
+[
+"2026-07-11",
+25240,
+"Groceries",
+"Costco",
+"Big shop"
+],
+[
+"2026-07-13",
+7645,
+"Restaurants & Takeout",
+"Miku",
+"Sushi takeout"
+],
+[
+"2026-07-18",
+19435,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-07-20",
+9415,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-07-21",
+2595,
+"Coffee & Snacks",
+"49th Parallel",
+"Coffee beans"
+],
+[
+"2026-07-23",
+13275,
+"Restaurants & Takeout",
+"Published on Main",
+"Dinner out"
+],
+[
+"2026-07-26",
+7035,
+"Groceries",
+"Granville Market",
+"Produce run"
+],
+[
+"2026-07-25",
+8500,
+"Pets",
+"Bosley’s",
+"Dog grooming"
+],
+[
+"2026-07-03",
+9000,
+"Health & Fitness",
+"YYoga",
+"Yoga class pack"
+],
+[
+"2026-07-17",
+7200,
+"Utilities",
+"BC Hydro",
+"Hydro"
+],
+[
+"2026-07-05",
+128000,
+"Travel & Vacation",
+"Airbnb",
+"Okanagan trip"
+],
+[
+"2026-07-07",
+9800,
+"Alcohol & Bars",
+"Mission Hill",
+"Winery tour"
+],
+[
+"2026-07-16",
+330000,
+"Car Maintenance",
+"Kal Tire",
+"Transmission repair"
+],
+[
+"2026-08-04",
+15840,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-08-06",
+7620,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-08-09",
+625,
+"Coffee & Snacks",
+"Kafka’s",
+"Flat white"
+],
+[
+"2026-08-11",
+21390,
+"Groceries",
+"Costco",
+"Big shop"
+],
+[
+"2026-08-13",
+6480,
+"Restaurants & Takeout",
+"Miku",
+"Sushi takeout"
+],
+[
+"2026-08-18",
+16470,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-08-20",
+7980,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-08-21",
+2200,
+"Coffee & Snacks",
+"49th Parallel",
+"Coffee beans"
+],
+[
+"2026-08-23",
+11250,
+"Restaurants & Takeout",
+"Published on Main",
+"Dinner out"
+],
+[
+"2026-08-26",
+5960,
+"Groceries",
+"Granville Market",
+"Produce run"
+],
+[
+"2026-08-08",
+2650,
+"Medical & Pharmacy",
+"Shoppers",
+"Allergy meds"
+],
+[
+"2026-08-25",
+8500,
+"Pets",
+"Bosley’s",
+"Dog grooming"
+],
+[
+"2026-08-17",
+7400,
+"Utilities",
+"BC Hydro",
+"Hydro"
+],
+[
+"2026-08-20",
+14500,
+"Education",
+"Langara",
+"Back-to-school course"
+],
+[
+"2026-08-24",
+23000,
+"Sports & Outdoors",
+"MEC",
+"Camping gear"
+],
+[
+"2026-09-04",
+15840,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-09-06",
+7620,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-09-09",
+625,
+"Coffee & Snacks",
+"Kafka’s",
+"Flat white"
+],
+[
+"2026-09-11",
+21390,
+"Groceries",
+"Costco",
+"Big shop"
+],
+[
+"2026-09-13",
+6480,
+"Restaurants & Takeout",
+"Miku",
+"Sushi takeout"
+],
+[
+"2026-09-18",
+16470,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-09-20",
+7980,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-09-21",
+2200,
+"Coffee & Snacks",
+"49th Parallel",
+"Coffee beans"
+],
+[
+"2026-09-23",
+11250,
+"Restaurants & Takeout",
+"Published on Main",
+"Dinner out"
+],
+[
+"2026-09-26",
+5960,
+"Groceries",
+"Granville Market",
+"Produce run"
+],
+[
+"2026-09-27",
+4900,
+"Home Office",
+"IKEA",
+"Desk lamp"
+],
+[
+"2026-09-08",
+2650,
+"Medical & Pharmacy",
+"Shoppers",
+"Allergy meds"
+],
+[
+"2026-09-17",
+8100,
+"Utilities",
+"BC Hydro",
+"Hydro"
+],
+[
+"2026-09-22",
+18900,
+"Clothing",
+"MEC",
+"Rain jacket"
+],
+[
+"2026-10-04",
+16630,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-10-06",
+8000,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-10-09",
+655,
+"Coffee & Snacks",
+"Kafka’s",
+"Flat white"
+],
+[
+"2026-10-11",
+22460,
+"Groceries",
+"Costco",
+"Big shop"
+],
+[
+"2026-10-13",
+6805,
+"Restaurants & Takeout",
+"Miku",
+"Sushi takeout"
+],
+[
+"2026-10-18",
+17295,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-10-20",
+8380,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-10-21",
+2310,
+"Coffee & Snacks",
+"49th Parallel",
+"Coffee beans"
+],
+[
+"2026-10-23",
+11815,
+"Restaurants & Takeout",
+"Published on Main",
+"Dinner out"
+],
+[
+"2026-10-26",
+6260,
+"Groceries",
+"Granville Market",
+"Produce run"
+],
+[
+"2026-10-12",
+3900,
+"Books & Music",
+"Kidsbooks",
+"Two novels"
+],
+[
+"2026-10-27",
+4900,
+"Home Office",
+"IKEA",
+"Desk lamp"
+],
+[
+"2026-10-17",
+9400,
+"Utilities",
+"BC Hydro",
+"Hydro"
+],
+[
+"2026-10-28",
+6500,
+"Holidays & Seasonal",
+"Party City",
+"Halloween"
+],
+[
+"2026-11-03",
+18990,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-11-06",
+10180,
+"Utilities",
+"BC Hydro",
+"Hydro"
+],
+[
+"2026-11-08",
+9240,
+"Restaurants & Takeout",
+"Via Tevere",
+"Pizza night"
+],
+[
+"2026-11-11",
+20415,
+"Groceries",
+"Costco",
+"Big shop"
+],
+[
+"2026-11-14",
+8120,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-11-19",
+42800,
+"Travel & Vacation",
+"Pacific Sands",
+"Weekend in Tofino"
+],
+[
+"2026-11-22",
+17650,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-11-25",
+11245,
+"Furniture & Decor",
+"Home Depot",
+"Shelving"
+],
+[
+"2026-11-27",
+1875,
+"Coffee & Snacks",
+"49th Parallel",
+"Coffee beans"
+],
+[
+"2026-12-03",
+14260,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-12-04",
+625,
+"Coffee & Snacks",
+"Kafka’s",
+"Flat white"
+],
+[
+"2026-12-05",
+7840,
+"Gas & Fuel",
+"Chevron",
+"Fill-up"
+],
+[
+"2026-12-06",
+4720,
+"Restaurants & Takeout",
+"Sabai Thai",
+"Thai takeout"
+],
+[
+"2026-12-06",
+5385,
+"Groceries",
+"Granville Market",
+"Produce run"
+],
+[
+"2026-12-06",
+1150,
+"Coffee & Snacks",
+"Nemesis",
+"Cold brew + pastry"
+],
+[
+"2026-12-06",
+8999,
+"Pets",
+"Bosley’s",
+"Dog food"
+],
+[
+"2026-12-06",
+5000,
+"Transportation",
+"TransLink",
+"Compass top-up"
+],
+[
+"2026-12-06",
+21845,
+"Groceries",
+"Costco",
+"Big shop"
+],
+[
+"2026-12-06",
+13600,
+"Restaurants & Takeout",
+"Published on Main",
+"Dinner out"
+],
+[
+"2026-12-06",
+9420,
+"Utilities",
+"BC Hydro",
+"Hydro"
+],
+[
+"2026-12-06",
+2200,
+"Coffee & Snacks",
+"49th Parallel",
+"Coffee beans"
+],
+[
+"2026-12-06",
+3600,
+"Entertainment",
+"Cineplex",
+"Cinema"
+],
+[
+"2026-12-06",
+16730,
+"Groceries",
+"Save-On-Foods",
+"Weekly shop"
+],
+[
+"2026-12-06",
+18900,
+"Clothing",
+"MEC",
+"Rain jacket"
+],
+[
+"2026-12-06",
+8450,
+"Restaurants & Takeout",
+"Miku",
+"Lunch with Sam"
+],
+[
+"2026-12-06",
+3175,
+"Medical & Pharmacy",
+"Shoppers",
+"Prescription"
+]
+],
+"incomes": [
+[
+"2026-01-01",
+262000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-01-15",
+262000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-01-20",
+198000,
+"payroll",
+"Paycheque — Sam"
+],
+[
+"2026-02-01",
+262000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-02-15",
+262000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-02-20",
+198000,
+"payroll",
+"Paycheque — Sam"
+],
+[
+"2026-02-22",
+85000,
+"freelance",
+"Logo design gig"
+],
+[
+"2026-03-01",
+262000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-03-15",
+262000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-03-20",
+198000,
+"payroll",
+"Paycheque — Sam"
+],
+[
+"2026-03-15",
+350000,
+"bonus",
+"Annual bonus"
+],
+[
+"2026-04-01",
+262000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-04-15",
+262000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-04-20",
+198000,
+"payroll",
+"Paycheque — Sam"
+],
+[
+"2026-04-26",
+128000,
+"tax_refund",
+"CRA tax refund"
+],
+[
+"2026-05-01",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-05-15",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-05-20",
+198000,
+"payroll",
+"Paycheque — Sam"
+],
+[
+"2026-05-24",
+120000,
+"freelance",
+"Website build"
+],
+[
+"2026-06-01",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-06-15",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-06-20",
+198000,
+"payroll",
+"Paycheque — Sam"
+],
+[
+"2026-06-09",
+32000,
+"marketplace_sale",
+"Sold old bike"
+],
+[
+"2026-07-01",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-07-15",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-07-20",
+198000,
+"payroll",
+"Paycheque — Sam"
+],
+[
+"2026-08-01",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-08-15",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-08-20",
+198000,
+"payroll",
+"Paycheque — Sam"
+],
+[
+"2026-08-18",
+64000,
+"freelance",
+"Consulting session"
+],
+[
+"2026-09-01",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-09-15",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-09-20",
+198000,
+"payroll",
+"Paycheque — Sam"
+],
+[
+"2026-09-23",
+11900,
+"refund",
+"Returned rain boots"
+],
+[
+"2026-10-01",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-10-15",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-10-20",
+198000,
+"payroll",
+"Paycheque — Sam"
+],
+[
+"2026-11-01",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-11-15",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-11-20",
+198000,
+"payroll",
+"Paycheque — Sam"
+],
+[
+"2026-12-01",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-12-06",
+274000,
+"payroll",
+"Paycheque"
+],
+[
+"2026-12-06",
+198000,
+"payroll",
+"Paycheque — Sam"
+],
+[
+"2026-12-06",
+30000,
+"gift",
+"Holiday gift"
+]
+],
+"monthGoals": [
+[
+2026,
+1,
+240000
+],
+[
+2026,
+2,
+240000
+],
+[
+2026,
+3,
+240000
+],
+[
+2026,
+4,
+240000
+],
+[
+2026,
+5,
+240000
+],
+[
+2026,
+6,
+240000
+],
+[
+2026,
+7,
+240000
+],
+[
+2026,
+8,
+240000
+],
+[
+2026,
+9,
+240000
+],
+[
+2026,
+10,
+240000
+],
+[
+2026,
+11,
+240000
+],
+[
+2026,
+12,
+240000
+]
+],
+"caps": [
+[
+"Groceries",
+2026,
+70000
+],
+[
+"Restaurants & Takeout",
+2026,
+25000
+],
+[
+"Coffee & Snacks",
+2026,
+6000
+]
+],
+"planned": [
+[
+"Winter tyres",
+"Car Maintenance",
+"2026-12-27",
+90000,
+120000,
+"high"
+],
+[
+"Dentist — two cleanings",
+"Medical & Pharmacy",
+"2026-12-20",
+32000,
+40000,
+"medium"
+],
+[
+"Replace the laptop",
+"Electronics & Tech",
+"2027-01-12",
+180000,
+220000,
+"medium"
+]
+],
+"recurring": [
+[
+"Mortgage — Ocean Park condo",
+"Housing",
+"Rent & Mortgage",
+165000,
+1,
+true,
+null
+],
+[
+"Strata fees",
+"Housing",
+"HOA & Condo Fees",
+48500,
+1,
+true,
+null
+],
+[
+"Life insurance — Alex",
+"Insurance",
+"Insurance",
+11800,
+5,
+true,
+null
+],
+[
+"Home & contents insurance",
+"Insurance",
+"Insurance",
+9600,
+5,
+true,
+null
+],
+[
+"Pet insurance",
+"Insurance",
+"Pets",
+6400,
+7,
+true,
+null
+],
+[
+"ICBC car insurance",
+"Insurance",
+"Insurance",
+14200,
+15,
+true,
+null
+],
+[
+"Life insurance — Sam",
+"Insurance",
+"Insurance",
+5200,
+5,
+true,
+null
+],
+[
+"AppleCare+",
+"Loans & Debt",
+"Electronics & Tech",
+1200,
+12,
+true,
+null
+],
+[
+"Fridge — Rona",
+"Loans & Debt",
+"Home Improvement",
+17600,
+18,
+true,
+null
+],
+[
+"Sam’s iPhone",
+"Loans & Debt",
+"Electronics & Tech",
+9400,
+12,
+true,
+null
+],
+[
+"Sofa — IKEA",
+"Loans & Debt",
+"Furniture & Decor",
+8800,
+20,
+true,
+null
+],
+[
+"Tires — Canadian Tire",
+"Loans & Debt",
+"Car Maintenance",
+2700,
+25,
+true,
+null
+],
+[
+"Gym membership",
+"Subscriptions",
+"Health & Fitness",
+6500,
+8,
+false,
+null
+],
+[
+"Adobe Creative Cloud",
+"Subscriptions",
+"Subscriptions",
+13900,
+14,
+false,
+[
+3
+]
+],
+[
+"Streaming bundle",
+"Subscriptions",
+"Subscriptions",
+2299,
+2,
+false,
+null
+],
+[
+"ChatGPT Plus",
+"Subscriptions",
+"Subscriptions",
+2900,
+9,
+false,
+null
+],
+[
+"Spotify Duo",
+"Subscriptions",
+"Subscriptions",
+1699,
+22,
+false,
+null
+],
+[
+"iCloud+ 200 GB",
+"Subscriptions",
+"Subscriptions",
+399,
+3,
+false,
+null
+],
+[
+"Phone — Alex",
+"Utilities",
+"Phone & Internet",
+2500,
+2,
+true,
+null
+],
+[
+"Phone — Sam",
+"Utilities",
+"Phone & Internet",
+2500,
+2,
+true,
+null
+],
+[
+"Internet — Telus",
+"Utilities",
+"Phone & Internet",
+8500,
+2,
+true,
+null
+],
+[
+"Massage therapy",
+"Health",
+"Health & Fitness",
+8500,
+16,
+true,
+[
+2,
+4,
+6,
+8,
+10
+]
+]
+],
+"appliedMonths": [
+[
+2026,
+1
+],
+[
+2026,
+2
+],
+[
+2026,
+3
+],
+[
+2026,
+4
+],
+[
+2026,
+5
+],
+[
+2026,
+6
+],
+[
+2026,
+7
+],
+[
+2026,
+8
+],
+[
+2026,
+9
+],
+[
+2026,
+10
+],
+[
+2026,
+11
+]
+],
+"memberLines": [
+[
+"rrsp",
+1840000,
+1200000
+],
+[
+"tfsa",
+2100000,
+700000
+]
+],
+"contributions": [
+[
+"2026-01-15",
+"rrsp",
+50000,
+25000
+],
+[
+"2026-01-01",
+"tfsa",
+30000,
+0
+],
+[
+"2026-02-15",
+"rrsp",
+50000,
+25000
+],
+[
+"2026-02-01",
+"tfsa",
+30000,
+0
+],
+[
+"2026-03-15",
+"rrsp",
+50000,
+25000
+],
+[
+"2026-03-01",
+"tfsa",
+30000,
+0
+],
+[
+"2026-04-15",
+"rrsp",
+50000,
+25000
+],
+[
+"2026-04-01",
+"tfsa",
+30000,
+0
+],
+[
+"2026-05-15",
+"rrsp",
+50000,
+25000
+],
+[
+"2026-05-01",
+"tfsa",
+30000,
+0
+],
+[
+"2026-06-15",
+"rrsp",
+50000,
+25000
+],
+[
+"2026-06-01",
+"tfsa",
+30000,
+0
+],
+[
+"2026-07-15",
+"rrsp",
+50000,
+25000
+],
+[
+"2026-07-01",
+"tfsa",
+30000,
+0
+],
+[
+"2026-08-15",
+"rrsp",
+50000,
+25000
+],
+[
+"2026-08-01",
+"tfsa",
+30000,
+0
+],
+[
+"2026-09-15",
+"rrsp",
+50000,
+25000
+],
+[
+"2026-09-01",
+"tfsa",
+30000,
+0
+],
+[
+"2026-10-15",
+"rrsp",
+50000,
+25000
+],
+[
+"2026-10-01",
+"tfsa",
+30000,
+0
+],
+[
+"2026-11-15",
+"rrsp",
+50000,
+25000
+],
+[
+"2026-11-01",
+"tfsa",
+30000,
+0
+],
+[
+"2026-12-06",
+"rrsp",
+50000,
+25000
+],
+[
+"2026-12-01",
+"tfsa",
+30000,
+0
+]
+],
+"wishes": [
+[
+"Sailboat for Howe Sound",
+"A trailerable 26-footer: weekends on the water without marina fees.",
+4500000,
+"2029-06-01"
+],
+[
+"Overland camper truck",
+"Six months driving the Rockies, the Yukon and down to Baja.",
+38000000,
+"2032-05-01"
+],
+[
+"Kitchen remodel",
+"Open the wall to the dining room, quartz counters, induction range.",
+3500000,
+"2027-09-01"
+],
+[
+"Espresso machine",
+"Bought on Boxing Day sale.",
+120000,
+"2025-12-26"
+]
+],
+"wishEntries": [
+[
+0,
+"Take the ASA 101 course at Jericho first."
+],
+[
+0,
+"Used MacGregor 26s go for $35–45k on the Island."
+],
+[
+1,
+"Could rent one for two weeks first to be sure."
+]
+],
+"achievedWishes": [
+3
+],
+"loans": [
+{
+"id": "rp52",
+"rate_type": "zero",
+"principal_cents": 28800,
+"term_months": 24,
+"start_date": "2026-03-01",
+"lender": "Apple"
+},
+{
+"id": "rp53",
+"rate_type": "zero",
+"principal_cents": 228800,
+"term_months": 13,
+"start_date": "2026-11-01",
+"lender": "Rona"
+},
+{
+"id": "rp54",
+"rate_type": "zero",
+"principal_cents": 225600,
+"term_months": 24,
+"start_date": "2026-03-01",
+"lender": "Telus"
+},
+{
+"id": "rp55",
+"rate_type": "zero",
+"principal_cents": 211200,
+"term_months": 24,
+"start_date": "2025-10-01",
+"lender": "IKEA"
+},
+{
+"id": "rp56",
+"rate_type": "zero",
+"principal_cents": 64800,
+"term_months": 24,
+"start_date": "2025-07-01",
+"lender": "Canadian Tire"
+}
+],
+"mortgage": [
+{
+"nickname": "Ocean Park condo",
+"lender": "RBC",
+"productType": "standard",
+"propertyAddress": "1834 Ocean Park Road, Surrey, BC",
+"originalPriceCents": 38500000,
+"downPaymentCents": 8700000,
+"originalPrincipalCents": 29800000,
+"originalAmortizationMonths": 300,
+"startDate": "2023-05-01",
+"currentHomeValueCents": 43000000,
+"rateType": "fixed",
+"compounding": "semi_annual",
+"nominalRateBps": 449,
+"termMonths": 60,
+"paymentFrequency": "monthly",
+"scheduledPaymentCents": 165000
+}
+]
+}

@@ -11,6 +11,8 @@ import 'backup/backup_composition.dart';
 import 'budget_ui/budget_home.dart';
 import 'data/data_controls.dart';
 import 'data/local_wipe.dart';
+import 'demo/demo_app.dart';
+import 'demo/demo_seed.dart';
 import 'households/household_directory_page.dart';
 import 'households/household_runtime.dart';
 import 'households/households_page.dart';
@@ -24,6 +26,9 @@ import 'vault/vault_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Demo build (AC-DEMO-01): a local guest on a seeded in-memory ledger; no
+  // sign-in, observability, sync or backup is started.
+  if (budgetDemoLedgerEnabled) return runBudgetDemo();
   await startObservability(
     sentryDsn: const String.fromEnvironment('SYMPLY_SENTRY_DSN'),
     posthogKey: const String.fromEnvironment('SYMPLY_POSTHOG_KEY'),
