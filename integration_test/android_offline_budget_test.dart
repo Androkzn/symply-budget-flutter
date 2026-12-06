@@ -40,6 +40,9 @@ import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/vault/encrypted_vault.dart';
+
+import 'support/shell_nav.dart';
+
 import 'package:symply_budget_flutter/vault/local_account.dart';
 
 const _runId = String.fromEnvironment('SYMPLY_E2E_RUN_ID');
@@ -671,10 +674,7 @@ String? _text(WidgetTester tester, String key) {
       : null;
 }
 
-Future<void> _tab(WidgetTester tester, String name) => _tap(
-  tester,
-  find.descendant(of: find.byType(NavigationBar), matching: find.text(name)),
-);
+Future<void> _tab(WidgetTester tester, String name) => _shell.tab(tester, name);
 
 Future<void> _tapLabel(WidgetTester tester, String label) => _tap(
   tester,
@@ -810,3 +810,5 @@ Future<void> _write(String verdict) async {
   );
   await temporary.rename(result.path);
 }
+
+const _shell = ShellNav(_tap, _settle);

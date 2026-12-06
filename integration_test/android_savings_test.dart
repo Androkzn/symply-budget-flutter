@@ -39,6 +39,9 @@ import 'package:symply_budget_flutter/domain/budget_controller.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/savings/savings_actions.dart';
 import 'package:symply_budget_flutter/savings/savings_page.dart';
+
+import 'support/shell_nav.dart';
+
 import 'package:symply_budget_flutter/vault/local_account.dart';
 
 const _runId = String.fromEnvironment('SYMPLY_E2E_RUN_ID');
@@ -457,13 +460,7 @@ List<String> _ids(BudgetController budget) =>
 Future<void> _openSavings(WidgetTester tester, BudgetController budget) async {
   _reach('open-savings');
   // The real entry point: BudgetHome's "Savings" navigation destination.
-  await _tap(
-    tester,
-    find.descendant(
-      of: find.byType(NavigationBar),
-      matching: find.text('Savings'),
-    ),
-  );
+  await _shell.tab(tester, 'Savings');
   _require(
     'savingsPageOnController',
     tester.widget<SavingsPage>(find.byType(SavingsPage)).controller == budget,
@@ -652,3 +649,5 @@ Future<void> _write(String verdict) async {
   );
   await temporary.rename(result.path);
 }
+
+const _shell = ShellNav(_tap, _settle);

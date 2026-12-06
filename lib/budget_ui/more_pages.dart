@@ -30,14 +30,18 @@ class _DrillPage extends StatelessWidget {
           onSettings: onSettings,
         ),
         Expanded(
-          child: ListView(
+          // Short lists: built whole (not lazily) so every row exists.
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(
               SbSpace.base,
               SbSpace.base,
               SbSpace.base,
               SbMetrics.layoutBottomSafeArea,
             ),
-            children: children,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
           ),
         ),
       ],
@@ -60,7 +64,7 @@ class _MoreTab extends StatelessWidget {
     VoidCallback? open(WidgetBuilder builder) =>
         busy ? null : () => unawaited(_push(context, builder));
     final year = int.parse(month.substring(0, 4));
-    return ListView(
+    return SingleChildScrollView(
       key: const ValueKey('settings-screen'),
       padding: EdgeInsets.fromLTRB(
         SbSpace.base,
@@ -68,74 +72,80 @@ class _MoreTab extends StatelessWidget {
         SbSpace.base,
         sbTabBarInset(context),
       ),
-      children: [
-        // TabOverflowSection: brand.cjs tabs that are not pinned.
-        const SbGroupLabel('More tabs'),
-        SbSettingRow(
-          key: const ValueKey('more-tab-pension'),
-          icon: 'registered-account',
-          title: 'Pension',
-          onTap: open((_) => PensionPage(controller: c)),
-        ),
-        SbSettingRow(
-          key: const ValueKey('more-tab-wishes'),
-          icon: 'goal',
-          title: 'Wishes',
-          onTap: open((_) => WishesPage(controller: c)),
-        ),
-        SbSettingRow(
-          key: const ValueKey('more-tab-mortgage'),
-          icon: 'housing',
-          title: 'Mortgage',
-          onTap: open((_) => MortgagePage(onLock: home.onLock)),
-        ),
-        const SizedBox(height: SbSpace.md),
-        // INSIGHTS: Budget's year-scale views.
-        const SbGroupLabel('Insights'),
-        SbSettingRow(
-          key: const ValueKey('settings-row-budget-timeline'),
-          icon: 'trends',
-          title: 'Long-term plan',
-          subtitle: '1–10 year timeline',
-          onTap: open(
-            (_) =>
-                PlanningPage(controller: c, initialMonth: month, initialTab: 3),
-          ),
-        ),
-        SbSettingRow(
-          key: const ValueKey('settings-row-budget-year-history'),
-          icon: 'calendar',
-          title: 'Previous years',
-          subtitle: 'Import & monthly history',
-          onTap: open((_) => SavingsHistoryPage(controller: c, year: year)),
-        ),
-        const SizedBox(height: SbSpace.md),
-        const SbGroupLabel('Account'),
-        if (home.householdsBuilder case final households?)
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // TabOverflowSection: brand.cjs tabs that are not pinned.
+          const SbGroupLabel('More tabs'),
           SbSettingRow(
-            key: const ValueKey('settings-row-household-members'),
-            icon: 'home',
-            title: 'Invite & Household',
-            subtitle: 'Members, invites and households',
-            onTap: open(households),
+            key: const ValueKey('more-tab-pension'),
+            icon: 'registered-account',
+            title: 'Pension',
+            onTap: open((_) => PensionPage(controller: c)),
           ),
-        if (home.securityBuilder case final security?)
           SbSettingRow(
-            key: const ValueKey('settings-row-biometric'),
-            icon: 'fingerprint',
-            title: 'Biometrics',
-            subtitle: 'Quick sign in',
-            onTap: open(security),
+            key: const ValueKey('more-tab-wishes'),
+            icon: 'goal',
+            title: 'Wishes',
+            onTap: open((_) => WishesPage(controller: c)),
           ),
-        SbSettingRow(
-          key: const ValueKey('settings-row-sign-out'),
-          icon: 'sign-out',
-          title: 'Sign out',
-          chevron: false,
-          titleColor: SbTheme.of(context).errorText,
-          onTap: home.onLock,
-        ),
-      ],
+          SbSettingRow(
+            key: const ValueKey('more-tab-mortgage'),
+            icon: 'housing',
+            title: 'Mortgage',
+            onTap: open((_) => MortgagePage(onLock: home.onLock)),
+          ),
+          const SizedBox(height: SbSpace.md),
+          // INSIGHTS: Budget's year-scale views.
+          const SbGroupLabel('Insights'),
+          SbSettingRow(
+            key: const ValueKey('settings-row-budget-timeline'),
+            icon: 'trends',
+            title: 'Long-term plan',
+            subtitle: '1–10 year timeline',
+            onTap: open(
+              (_) => PlanningPage(
+                controller: c,
+                initialMonth: month,
+                initialTab: 3,
+              ),
+            ),
+          ),
+          SbSettingRow(
+            key: const ValueKey('settings-row-budget-year-history'),
+            icon: 'calendar',
+            title: 'Previous years',
+            subtitle: 'Import & monthly history',
+            onTap: open((_) => SavingsHistoryPage(controller: c, year: year)),
+          ),
+          const SizedBox(height: SbSpace.md),
+          const SbGroupLabel('Account'),
+          if (home.householdsBuilder case final households?)
+            SbSettingRow(
+              key: const ValueKey('settings-row-household-members'),
+              icon: 'home',
+              title: 'Invite & Household',
+              subtitle: 'Members, invites and households',
+              onTap: open(households),
+            ),
+          if (home.securityBuilder case final security?)
+            SbSettingRow(
+              key: const ValueKey('settings-row-biometric'),
+              icon: 'fingerprint',
+              title: 'Biometrics',
+              subtitle: 'Quick sign in',
+              onTap: open(security),
+            ),
+          SbSettingRow(
+            key: const ValueKey('settings-row-sign-out'),
+            icon: 'sign-out',
+            title: 'Sign out',
+            chevron: false,
+            titleColor: SbTheme.of(context).errorText,
+            onTap: home.onLock,
+          ),
+        ],
+      ),
     );
   }
 }

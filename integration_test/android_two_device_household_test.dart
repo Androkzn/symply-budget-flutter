@@ -46,6 +46,9 @@ import 'package:symply_budget_flutter/sync/crypto.dart' show exportHdkRaw;
 import 'package:symply_budget_flutter/sync/durable_inbox.dart';
 import 'package:symply_budget_flutter/sync/durable_outbox.dart';
 import 'package:symply_budget_flutter/wishes/wish_actions.dart';
+
+import 'support/shell_nav.dart';
+
 import 'package:symply_budget_flutter/wishes/wishes_page.dart';
 
 const _runId = String.fromEnvironment('SYMPLY_E2E_RUN_ID');
@@ -511,7 +514,7 @@ Future<void> _signOut(WidgetTester tester) async {
   final before = await _me(token);
   _notes['meBeforeSignOut'] = before;
   _require('tokenLiveBeforeSignOut', before == 200);
-  await _tap(tester, find.byTooltip('Sign out').first);
+  await _shell.more(tester, 'settings-row-sign-out');
   await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
   _require('sessionCleared', await store.read() == null);
   for (var attempt = 0; attempt < 40; attempt++) {
@@ -1382,7 +1385,7 @@ Future<void> _addWish(WidgetTester tester) async {
 /// phrase the sheet shows (synthetic account) so the scan can look for it.
 Future<void> _backUpWithPhrase(WidgetTester tester) async {
   _reach('zk-backup');
-  await _tap(tester, find.byTooltip('Backup & restore'));
+  await _shell.profile(tester, 'budget-settings-backup-link');
   await _waitFor(tester, find.byKey(const ValueKey('backup-page')));
   await _waitUntil(
     tester,
@@ -1441,8 +1444,7 @@ Future<void> _openHouseholds(
   WidgetTester tester, {
   bool mayComplete = false,
 }) async {
-  await _tap(tester, find.byTooltip('Open navigation menu'));
-  await _tap(tester, find.text('Households'));
+  await _shell.more(tester, 'settings-row-household-members');
   await _waitUntil(tester, () {
     final page = find.byType(HouseholdsPage);
     if (page.evaluate().isNotEmpty) {
@@ -1651,10 +1653,7 @@ Future<int> _me(String token) async {
 String? _text(WidgetTester tester, String key) =>
     tester.widget<Text>(find.byKey(ValueKey(key))).data;
 
-Future<void> _tab(WidgetTester tester, String name) => _tap(
-  tester,
-  find.descendant(of: find.byType(NavigationBar), matching: find.text(name)),
-);
+Future<void> _tab(WidgetTester tester, String name) => _shell.tab(tester, name);
 
 Future<void> _tapLabel(WidgetTester tester, String label) => _tap(
   tester,
@@ -1803,3 +1802,5 @@ Future<void> _write(String verdict) async {
   );
   await temporary.rename(result.path);
 }
+
+const _shell = ShellNav(_tap, _settle);

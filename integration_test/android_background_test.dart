@@ -35,6 +35,9 @@ import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/sync/background_entry.dart';
 import 'package:symply_budget_flutter/sync/background_sync.dart';
 import 'package:symply_budget_flutter/vault/local_account.dart';
+
+import 'support/shell_nav.dart';
+
 import 'package:workmanager/workmanager.dart';
 
 const _runId = String.fromEnvironment('SYMPLY_E2E_RUN_ID');
@@ -121,8 +124,7 @@ Future<void> _setup(WidgetTester tester) async {
   await _tap(tester, find.widgetWithText(FilledButton, 'Create budget'));
   await _waitFor(tester, find.byType(BudgetHome));
   _reach('share-budget');
-  await _tap(tester, find.byTooltip('Open navigation menu'));
-  await _tap(tester, find.text('Households'));
+  await _shell.more(tester, 'settings-row-household-members');
   await _waitFor(tester, find.byKey(const Key('households-switcher')));
   final service = tester
       .widget<HouseholdsPage>(find.byType(HouseholdsPage))
@@ -165,8 +167,7 @@ Future<void> _postCheck(WidgetTester tester) async {
     'stillSignedIn',
     find.widgetWithText(FilledButton, 'Sign in').evaluate().isEmpty,
   );
-  await _tap(tester, find.byTooltip('Open navigation menu'));
-  await _tap(tester, find.text('Households'));
+  await _shell.more(tester, 'settings-row-household-members');
   await _waitFor(tester, find.byKey(const Key('households-switcher')));
   final service = tester
       .widget<HouseholdsPage>(find.byType(HouseholdsPage))
@@ -285,3 +286,5 @@ Future<void> _write(String verdict) async {
   );
   await temporary.rename(result.path);
 }
+
+const _shell = ShellNav(_tap, _settle);

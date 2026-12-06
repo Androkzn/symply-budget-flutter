@@ -41,6 +41,9 @@ import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/vault/encrypted_vault.dart';
+
+import 'support/shell_nav.dart';
+
 import 'package:symply_budget_flutter/vault/local_account.dart';
 
 const _runId = String.fromEnvironment('SYMPLY_E2E_RUN_ID');
@@ -341,7 +344,7 @@ Future<void> _offlineDetail(WidgetTester tester) async {
     !_budget(tester).view.transactions.any((t) => t.id == _out['paintId']),
   );
   await _tap(tester, find.byTooltip('Back'));
-  await _waitFor(tester, find.byType(NavigationBar));
+  await _waitFor(tester, find.byKey(const ValueKey('tab-index')));
 
   final values = await _expectValues(tester, 'final', spent: 'CAD 86.50');
   _out['finalValues'] = values;
@@ -587,10 +590,7 @@ String? _text(WidgetTester tester, String key) {
       : null;
 }
 
-Future<void> _tab(WidgetTester tester, String name) => _tap(
-  tester,
-  find.descendant(of: find.byType(NavigationBar), matching: find.text(name)),
-);
+Future<void> _tab(WidgetTester tester, String name) => _shell.tab(tester, name);
 
 Future<void> _tapLabel(WidgetTester tester, String label) => _tap(
   tester,
@@ -725,3 +725,5 @@ Future<void> _write(String verdict) async {
   );
   await temporary.rename(result.path);
 }
+
+const _shell = ShellNav(_tap, _settle);

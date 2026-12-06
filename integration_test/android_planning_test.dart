@@ -42,6 +42,9 @@ import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/planning/planning_actions.dart';
 import 'package:symply_budget_flutter/planning/planning_page.dart';
 import 'package:symply_budget_flutter/vault/encrypted_vault.dart';
+
+import 'support/shell_nav.dart';
+
 import 'package:symply_budget_flutter/vault/local_account.dart';
 
 const _runId = String.fromEnvironment('SYMPLY_E2E_RUN_ID');
@@ -441,7 +444,7 @@ Future<void> _coldStart(WidgetTester tester) async {
 
 Future<void> _openPlanning(WidgetTester tester) async {
   if (find.byType(PlanningPage).evaluate().isNotEmpty) return;
-  await _tap(tester, find.byTooltip('Planning tools'));
+  await _shell.settings(tester, 'budget-settings-monthly-caps-link');
   await _waitFor(tester, find.byType(PlanningPage));
 }
 
@@ -472,10 +475,8 @@ Future<void> _planTab(WidgetTester tester, String name) async {
   await _settle(tester, const Duration(milliseconds: 300));
 }
 
-Future<void> _homeTab(WidgetTester tester, String name) => _tap(
-  tester,
-  find.descendant(of: find.byType(NavigationBar), matching: find.text(name)),
-);
+Future<void> _homeTab(WidgetTester tester, String name) =>
+    _shell.tab(tester, name);
 
 /// Opens the dropdown labelled [label] and picks [choice] from its menu.
 Future<void> _choose(WidgetTester tester, String label, String choice) async {
@@ -711,3 +712,5 @@ Future<void> _write(String verdict) async {
   );
   await temporary.rename(result.path);
 }
+
+const _shell = ShellNav(_tap, _settle);

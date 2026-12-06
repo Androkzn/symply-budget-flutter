@@ -29,6 +29,9 @@ import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
 import 'package:symply_budget_flutter/lock/biometric_lock.dart';
 import 'package:symply_budget_flutter/lock/lock_pages.dart';
+
+import 'support/shell_nav.dart';
+
 import 'package:symply_budget_flutter/main.dart' as app;
 
 const _runId = String.fromEnvironment('SYMPLY_E2E_RUN_ID');
@@ -210,7 +213,7 @@ Future<void> _lockSetup(WidgetTester tester) async {
     () => find.byKey(const Key('auth-biometric-skip')).evaluate().isEmpty,
   );
   _reach('settings-cancel');
-  await _tap(tester, find.byTooltip('Security'));
+  await _shell.more(tester, 'settings-row-biometric');
   await _waitFor(tester, find.byKey(const Key('settings-toggle-biometric')));
   _require(
     'toggleOff',
@@ -309,14 +312,14 @@ Future<void> _biometricThenOff(WidgetTester tester) async {
     find.byKey(const Key('auth-biometric-skip')).evaluate().isEmpty,
   );
   _reach('setting-off');
-  await _tap(tester, find.byTooltip('Security'));
+  await _shell.more(tester, 'settings-row-biometric');
   await _waitFor(tester, find.text('Enabled for quick sign in'));
   await _tapKey(tester, 'settings-toggle-biometric');
   await _waitFor(tester, find.text('Enable for faster login'));
   await _tap(tester, find.byTooltip('Back'));
   await _waitFor(tester, find.byType(BudgetHome));
   _reach('sign-out-off');
-  await _tap(tester, find.byTooltip('Sign out').first);
+  await _shell.more(tester, 'settings-row-sign-out');
   await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
   _require('noQuickSignIn', find.byType(QuickSignInPage).evaluate().isEmpty);
 }
@@ -385,7 +388,7 @@ Future<void> _acceptEnrollmentOffer(WidgetTester tester) async {
     () => find.byKey(const Key('auth-biometric-enable')).evaluate().isEmpty,
   );
   _reach('enrollment-check');
-  await _tap(tester, find.byTooltip('Security'));
+  await _shell.more(tester, 'settings-row-biometric');
   await _waitFor(tester, find.text('Enabled for quick sign in'));
   _checks['enrolledViaOffer'] = true;
   await _tap(tester, find.byTooltip('Back'));
@@ -408,7 +411,7 @@ Future<void> _signOutToQuickSignIn(
     // Quick sign-in opens the local budget only; no online session exists.
     _require('noOnlineSession', token == null);
   }
-  await _tap(tester, find.byTooltip('Sign out').first);
+  await _shell.more(tester, 'settings-row-sign-out');
   await _waitFor(tester, find.byType(QuickSignInPage));
   _require('sessionCleared', await store.read() == null);
   _require(
@@ -517,10 +520,7 @@ List<String> _visibleTexts() => [
     if ((element.widget as Text).data case final String text) text,
 ];
 
-Future<void> _tab(WidgetTester tester, String name) => _tap(
-  tester,
-  find.descendant(of: find.byType(NavigationBar), matching: find.text(name)),
-);
+Future<void> _tab(WidgetTester tester, String name) => _shell.tab(tester, name);
 
 Future<void> _tapLabel(WidgetTester tester, String label) => _tap(
   tester,
@@ -654,3 +654,5 @@ Future<void> _write(String verdict) async {
   );
   await temporary.rename(result.path);
 }
+
+const _shell = ShellNav(_tap, _settle);

@@ -37,6 +37,9 @@ import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
 import 'package:symply_budget_flutter/export/export_page.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
+
+import 'support/shell_nav.dart';
+
 import 'package:symply_budget_flutter/vault/local_account.dart';
 
 const _runId = String.fromEnvironment('SYMPLY_E2E_RUN_ID');
@@ -168,7 +171,7 @@ Future<void> _export(WidgetTester tester) async {
   _require('validLedger', budget.view.invalid.isEmpty);
 
   _reach('export-page');
-  await _tap(tester, find.byTooltip('Export budget'));
+  await _shell.profile(tester, 'budget-settings-export-link');
   await _waitFor(tester, find.byType(BudgetExportPage));
   await _waitFor(tester, find.text('Excel (.xlsx)'));
   await _tap(tester, find.text('Excel (.xlsx)'));
@@ -236,7 +239,7 @@ Future<void> _erase(WidgetTester tester) async {
   _require('before-vault-file', before.files.any((f) => f.endsWith('.vault')));
 
   _reach('data-page');
-  await _tap(tester, find.byTooltip('Data & privacy'));
+  await _shell.profile(tester, 'profile-delete-account');
   await _waitFor(tester, find.text('Data & privacy'));
   await _tapKey(tester, 'data-erase');
   await _waitFor(tester, find.byKey(const ValueKey('data-erase-panel')));
@@ -261,7 +264,7 @@ Future<void> _delete(WidgetTester tester) async {
   _require('before-nonEmpty', !before.isEmpty);
 
   _reach('data-page');
-  await _tap(tester, find.byTooltip('Data & privacy'));
+  await _shell.profile(tester, 'profile-delete-account');
   await _waitFor(tester, find.text('Data & privacy'));
   await _tapKey(tester, 'data-delete-account');
   await _waitFor(tester, find.byKey(const ValueKey('data-delete-panel')));
@@ -465,3 +468,5 @@ Future<void> _write(String verdict) async {
   );
   await temporary.rename(result.path);
 }
+
+const _shell = ShellNav(_tap, _settle);

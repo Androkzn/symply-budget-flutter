@@ -43,6 +43,7 @@ import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/planning/planning_page.dart';
 import 'package:symply_budget_flutter/vault/local_account.dart';
 
+import 'support/shell_nav.dart';
 import '../test/ui_quality/quality_harness.dart' show qualityFindings;
 
 const _runId = String.fromEnvironment('SYMPLY_E2E_RUN_ID');
@@ -231,8 +232,13 @@ Future<void> _tour(WidgetTester tester, {required bool signOut}) async {
 
   await _homeTab(tester, 'Planning');
   await _inspect(tester, 'home-planning');
-  await _tap(tester, find.byTooltip('Planning tools'));
+  await _shell.settings(tester, 'budget-settings-monthly-caps-link');
   await _waitFor(tester, find.byType(PlanningPage));
+  await _tap(
+    tester,
+    find.descendant(of: find.byType(TabBar), matching: find.text('Overview')),
+  );
+  await _settle(tester, const Duration(milliseconds: 800));
   await _inspect(tester, 'planning-overview');
   await _tap(
     tester,
@@ -254,8 +260,7 @@ Future<void> _tour(WidgetTester tester, {required bool signOut}) async {
   await _homeTab(tester, 'Dashboard');
 
   _reach('households');
-  await _tap(tester, find.byTooltip('Open navigation menu'));
-  await _tap(tester, find.widgetWithText(ListTile, 'Households'));
+  await _shell.more(tester, 'settings-row-household-members');
   await _waitFor(tester, find.text('Join a household'));
   await _inspect(tester, 'households');
   await _tap(tester, find.byKey(const Key('households-join')));
@@ -281,14 +286,14 @@ Future<void> _tour(WidgetTester tester, {required bool signOut}) async {
   await _back(tester, () => find.text('Join a household'));
 
   _reach('backup');
-  await _tap(tester, find.byTooltip('Backup & restore'));
+  await _shell.profile(tester, 'budget-settings-backup-link');
   await _waitFor(tester, find.byType(BackupPage));
   await _waitFor(tester, find.byKey(const ValueKey('backup-now')));
   await _inspect(tester, 'backup');
   await _back(tester, () => find.byType(BackupPage));
 
   _reach('data');
-  await _tap(tester, find.byTooltip('Data & privacy'));
+  await _shell.profile(tester, 'profile-delete-account');
   await _waitFor(tester, find.byType(DataControlsPage));
   await _inspect(tester, 'data-privacy');
   await _tap(tester, find.byKey(const ValueKey('data-delete-account')));
@@ -299,7 +304,7 @@ Future<void> _tour(WidgetTester tester, {required bool signOut}) async {
 
   if (!signOut) return;
   _reach('sign-out');
-  await _tap(tester, find.byTooltip('Sign out'));
+  await _shell.more(tester, 'settings-row-sign-out');
   await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
   await _inspect(tester, 'signed-out');
   await _enterLabel(tester, 'Email', _email);
@@ -402,13 +407,8 @@ Future<void> _back(WidgetTester tester, Finder Function() gone) async {
   await _settle(tester, const Duration(milliseconds: 300));
 }
 
-Future<void> _homeTab(WidgetTester tester, String name) => _tap(
-  tester,
-  find.byWidgetPredicate(
-    (w) => w is NavigationDestination && w.label == name,
-    description: 'destination $name',
-  ),
-);
+Future<void> _homeTab(WidgetTester tester, String name) =>
+    _shell.tab(tester, name);
 
 Future<void> _choose(WidgetTester tester, String label, String choice) async {
   final field = find.byWidgetPredicate(
@@ -611,3 +611,5 @@ Future<void> _write(String verdict) async {
   );
   await temporary.rename(result.path);
 }
+
+const _shell = ShellNav(_tap, _settle);
