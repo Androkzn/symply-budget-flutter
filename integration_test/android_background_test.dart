@@ -32,7 +32,10 @@ import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
 import 'package:symply_budget_flutter/households/household_service.dart';
 import 'package:symply_budget_flutter/households/households_page.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
+import 'package:symply_budget_flutter/sync/background_entry.dart';
+import 'package:symply_budget_flutter/sync/background_sync.dart';
 import 'package:symply_budget_flutter/vault/local_account.dart';
+import 'package:workmanager/workmanager.dart';
 
 const _runId = String.fromEnvironment('SYMPLY_E2E_RUN_ID');
 const _phase = String.fromEnvironment('SYMPLY_E2E_PHASE');
@@ -137,6 +140,20 @@ Future<void> _setup(WidgetTester tester) async {
   _require('householdOwnerBound', local.activeHouseholdId != null);
   _out['householdId'] = local.activeHouseholdId;
   await _settle(tester, const Duration(seconds: 5));
+  // WorkManager never runs a periodic task before it is due, even when the
+  // host forces its job, so the host forces two far-delayed one-offs that run
+  // the SAME task name and dispatcher as the periodic wake.
+  _reach('arm-wakes');
+  await Workmanager().initialize(backgroundDispatcher);
+  for (final name in ['bg-e2e-online', 'bg-e2e-offline']) {
+    await Workmanager().registerOneOffTask(
+      name,
+      BackgroundSyncTask.taskName,
+      initialDelay: const Duration(hours: 6),
+      existingWorkPolicy: ExistingWorkPolicy.replace,
+    );
+  }
+  _checks['wakesArmed'] = true;
   _notes['pid'] = pid;
 }
 

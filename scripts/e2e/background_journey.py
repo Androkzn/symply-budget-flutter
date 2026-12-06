@@ -42,6 +42,8 @@ WAKE_TIMEOUT_SEC = 120
 
 
 class BackgroundJourney(ob.BudgetJourney):
+    used_jobs: set = set()
+
     def read_log(self) -> list[dict]:
         out = subprocess.run(
             td.adb(self.serial, "exec-out", "run-as", td.PACKAGE, "cat", LOG),
@@ -50,6 +52,9 @@ class BackgroundJourney(ob.BudgetJourney):
         return [json.loads(line) for line in out.splitlines() if line.strip()]
 
     def job_id(self) -> str:
+        return self.job_ids()[-1]
+
+    def job_ids(self) -> list[str]:
         dump = subprocess.run(
             td.adb(self.serial, "shell", "dumpsys", "jobscheduler"),
             capture_output=True, text=True,
@@ -59,7 +64,7 @@ class BackgroundJourney(ob.BudgetJourney):
         )
         if not ids:
             raise td.JourneyError("No WorkManager job registered for the app.")
-        return ids[-1]
+        return sorted(set(ids), key=int)
 
     def rearm(self, label: str) -> None:
         """`flutter test` force-stops the app when a phase ends, which drops the
@@ -93,19 +98,33 @@ class BackgroundJourney(ob.BudgetJourney):
         # a logged noSession skip), so the baseline is whatever is logged now.
         before = len(self.read_log())
         expect_total = before + 1
-        job = self.job_id()
-        self.rec.run(td.adb(self.serial, "shell", "cmd", "jobscheduler", "run", "-f", "-n", "androidx.work.systemjobscheduler", td.PACKAGE, job), label=f"{label}-run-job")
-        deadline = time.time() + WAKE_TIMEOUT_SEC
-        while time.time() < deadline:
-            lines = self.read_log()
-            if len(lines) >= expect_total:
-                time.sleep(15)  # a duplicate round would show up as a second line
+        tried: list[str] = []
+        for _ in range(4):
+            ids = [i for i in self.job_ids() if i not in self.used_jobs]
+            if not ids:
+                break
+            job = ids[0]
+            self.used_jobs.add(job)
+            tried.append(job)
+            self.kill_background(label)
+            self.rec.run(
+                td.adb(self.serial, "shell", "cmd", "jobscheduler", "run", "-f", "-n", "androidx.work.systemjobscheduler", td.PACKAGE, job),
+                label=f"{label}-run-job-{job}",
+            )
+            # The periodic job is a no-op when forced (WorkManager: not due);
+            # only a one-off job logs a wake.
+            deadline = time.time() + 30
+            while time.time() < deadline:
                 lines = self.read_log()
-                if len(lines) != expect_total:
-                    raise td.JourneyError(f"{label}: {len(lines)} wakes logged, expected exactly {expect_total}.")
-                return lines[-1]
-            time.sleep(3)
-        raise td.JourneyError(f"{label}: no background log line within {WAKE_TIMEOUT_SEC}s (job {job}).")
+                if len(lines) >= expect_total:
+                    time.sleep(15)  # a duplicate round would show up as a second line
+                    lines = self.read_log()
+                    if len(lines) != expect_total:
+                        raise td.JourneyError(f"{label}: {len(lines)} wakes logged, expected exactly {expect_total}.")
+                    return lines[-1]
+                time.sleep(3)
+        tried_ids = tried
+        raise td.JourneyError(f"{label}: no background log line within {WAKE_TIMEOUT_SEC}s (jobs tried {tried_ids}).")
 
     def run(self) -> None:
         setup = self.phase(1, "setup")
