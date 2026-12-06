@@ -402,6 +402,43 @@ void main() {
     expect(find.byType(PlanningPage), findsOneWidget);
   });
 
+  testWidgets(
+    'Planning tab gear opens the same Settings screen, in RN row order',
+    (tester) async {
+      final h = Harness();
+      await mount(tester, h);
+      await tester.tap(tabFinder('Planning'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('budget-settings-button')));
+      await tester.pumpAndSettle();
+
+      final monthly = tester.getCenter(
+        find.byKey(const ValueKey('budget-settings-monthly-caps-link')),
+      );
+      final transfer = tester.getCenter(
+        find.byKey(const ValueKey('budget-settings-transfer-link')),
+      );
+      final subBudgets = tester.getCenter(
+        find.byKey(const ValueKey('budget-settings-sub-budgets-link')),
+      );
+      expect(monthly.dy, lessThan(transfer.dy));
+      expect(transfer.dy, lessThan(subBudgets.dy));
+    },
+  );
+
+  testWidgets(
+    'Budget Transfer has no screen yet: the row opens the not-ported page',
+    (tester) async {
+      final h = Harness();
+      await mount(tester, h);
+      await openSettingsRow(tester, 'budget-settings-transfer-link');
+      expect(
+        find.byKey(const ValueKey('not-ported-budget transfer')),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('More → Long-term plan opens the planning page', (tester) async {
     final h = Harness();
     await mount(tester, h);

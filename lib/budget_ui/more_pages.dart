@@ -295,8 +295,14 @@ class _NotPortedPage extends StatelessWidget {
   );
 }
 
-/// RN src/screens/budget/BudgetSettingsScreen.tsx (the header gear):
-/// MANAGE BUDGET. Monthly caps and sub-budgets live in the planning tools.
+/// RN src/screens/budget/BudgetSettingsScreen.tsx (the header gear, also the
+/// screen the Planning tab's gear pushes — BudgetNavigator.tsx registers the
+/// same `BudgetSettings` route on the stack whose root is the Planning tab):
+/// MANAGE BUDGET. Monthly caps and sub-budgets live in the planning tools;
+/// Budget Transfer has no Flutter screen yet. PREFERENCES / AI / NOTIFICATIONS
+/// (Spending Categories, Appearance, Currency, Region, AI, Notification
+/// Settings) are ported on the More tab instead (see `_MoreTab`) — not
+/// duplicated here.
 class _BudgetSettingsPage extends StatelessWidget {
   const _BudgetSettingsPage({required this.home, required this.month});
 
@@ -321,6 +327,14 @@ class _BudgetSettingsPage extends StatelessWidget {
                   ),
                 ),
               );
+        VoidCallback? later(String title, String rnSource) => c.saving
+            ? null
+            : () => unawaited(
+                _push(
+                  context,
+                  (_) => _NotPortedPage(title: title, rnSource: rnSource),
+                ),
+              );
         return _DrillPage(
           title: 'Settings',
           children: [
@@ -331,6 +345,18 @@ class _BudgetSettingsPage extends StatelessWidget {
               title: 'Monthly Budget',
               subtitle: 'Set the budget for each month of the year',
               onTap: planning(1),
+            ),
+            SbSettingRow(
+              key: const ValueKey('budget-settings-transfer-link'),
+              icon: 'transfer',
+              title: 'Budget Transfer',
+              subtitle:
+                  'Move leftover to next month, a savings goal, or '
+                  'TFSA/RRSP',
+              onTap: later(
+                'Budget Transfer',
+                'src/screens/budget/BudgetSettingsScreen.tsx (BudgetTransfer)',
+              ),
             ),
             SbSettingRow(
               key: const ValueKey('budget-settings-sub-budgets-link'),
