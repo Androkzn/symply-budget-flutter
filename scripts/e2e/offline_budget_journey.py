@@ -269,7 +269,9 @@ class BudgetJourney:
                 "spentUnchanged": after[source]["spentMinor"] == before[source]["spentMinor"],
                 "incomeUnchanged": after[source]["incomeMinor"] == before[source]["incomeMinor"],
             }
-            for source in ("ui", "persisted")
+            # The UI shows RN whole units (U3); minors come from the persisted
+            # fold, and the device phase requires UI == formatMoney(persisted).
+            for source in ("persisted",)
         }
         persistence = {
             "ledgerSha256": {"crud": out["ledgerSha256"], "restart": restart["out"]["ledgerSha256"]},
