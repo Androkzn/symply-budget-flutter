@@ -1,0 +1,553 @@
+// Shared widgets that port the reference RN components (Symply Budget
+// e112797). Each widget cites its RN source; values come from tokens.g.dart.
+import 'package:material_ui/material_ui.dart';
+
+import '../theme/sb_theme.dart';
+
+export '../theme/sb_theme.dart' show SbAppBackground, SbTheme;
+export 'format.dart';
+
+enum SbCardVariant { elevated, outlined, filled }
+
+/// RN src/components/ui/Card.tsx: backgroundSecondary fill, radius lg,
+/// padding base; elevated adds the 0/4/12 card shadow, outlined a 1 px
+/// borderColor edge.
+class SbCard extends StatelessWidget {
+  const SbCard({
+    super.key,
+    required this.child,
+    this.variant = SbCardVariant.elevated,
+    this.padding = const EdgeInsets.all(SbSpace.base),
+    this.radius = SbRadius.lg,
+    this.onTap,
+  });
+
+  final Widget child;
+  final SbCardVariant variant;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbTheme.of(context);
+    final shape = BorderRadius.circular(radius);
+    final body = Padding(padding: padding, child: child);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.backgroundSecondary,
+        borderRadius: shape,
+        border: variant == SbCardVariant.outlined
+            ? Border.all(color: c.borderColor)
+            : null,
+        boxShadow: variant == SbCardVariant.elevated
+            ? c.shadowCard.boxShadows
+            : null,
+      ),
+      child: onTap == null
+          ? body
+          : Material(
+              type: MaterialType.transparency,
+              child: InkWell(borderRadius: shape, onTap: onTap, child: body),
+            ),
+    );
+  }
+}
+
+/// Section title in the RN overline style (designTokens Typography.overline,
+/// textSecondary) with an optional trailing link such as "See all"
+/// (RN BudgetSpendingsView.tsx section rows).
+class SbSectionHeader extends StatelessWidget {
+  const SbSectionHeader(this.title, {super.key, this.action, this.onAction});
+
+  final String title;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: SbSpace.sm),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                SbType.overline.uppercase ? title.toUpperCase() : title,
+                style: SbType.overline.style.copyWith(color: c.textSecondary),
+              ),
+            ),
+          ),
+          if (action != null)
+            TextButton(onPressed: onAction, child: Text(action!)),
+        ],
+      ),
+    );
+  }
+}
+
+/// RN src/components/ui/FilterTabs.tsx: a secondaryButtonBackground track
+/// (radius smd, inset 3) whose active tab is a segmentActiveBackground thumb
+/// with a soft shadow; labels textPrimary when active, else textSecondary.
+class SbSegmentControl<T> extends StatelessWidget {
+  const SbSegmentControl({
+    super.key,
+    required this.segments,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final Map<T, String> segments;
+  final T selected;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbTheme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(SbSpace.inset3),
+      decoration: BoxDecoration(
+        color: c.secondaryButtonBackground,
+        borderRadius: BorderRadius.circular(SbSpace.smd),
+      ),
+      child: Row(
+        children: [
+          for (final entry in segments.entries)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: entry.key == selected,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onChanged(entry.key),
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      minHeight: SbMetrics.buttonMinTapTarget - 6,
+                    ),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: SbSpace.smd,
+                      vertical: SbSpace.sm,
+                    ),
+                    decoration: entry.key == selected
+                        ? BoxDecoration(
+                            color: c.segmentActiveBackground,
+                            borderRadius: BorderRadius.circular(SbRadius.sm),
+                            boxShadow: [
+                              BoxShadow(
+                                color: c.black.withValues(
+                                  alpha: SbMetrics.opacityTabThumb,
+                                ),
+                                offset: const Offset(0, 1),
+                                blurRadius: 4,
+                              ),
+                            ],
+                          )
+                        : null,
+                    child: Text(
+                      entry.value,
+                      textAlign: TextAlign.center,
+                      style: SbType.caption1.style.copyWith(
+                        // Dark inactive textSecondary misses 4.5:1 on the
+                        // track (AC-UI-01), so dark uses textPrimary.
+                        color:
+                            entry.key == selected ||
+                                Theme.of(context).brightness == Brightness.dark
+                            ? c.textPrimary
+                            : c.textSecondary,
+                        fontWeight: entry.key == selected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+enum SbChipVariant { primary, secondary, success, warning, error }
+
+/// RN src/components/ui/Chip.tsx: variant colour at 0x20 alpha behind its
+/// text colour (secondary: groupedListBackground / textSecondary), radius lg,
+/// caption label.
+class SbChip extends StatelessWidget {
+  const SbChip(
+    this.label, {
+    super.key,
+    this.variant = SbChipVariant.secondary,
+    this.icon,
+    this.onTap,
+  });
+
+  final String label;
+  final SbChipVariant variant;
+  final IconData? icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbTheme.of(context);
+    final fg = switch (variant) {
+      SbChipVariant.primary => c.primary,
+      SbChipVariant.success => c.success,
+      SbChipVariant.warning => c.warning,
+      SbChipVariant.error => c.error,
+      SbChipVariant.secondary => c.textSecondary,
+    };
+    final bg = variant == SbChipVariant.secondary
+        ? c.groupedListBackground
+        : fg.withAlpha(0x20);
+    final chip = Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: SbSpace.md,
+        vertical: SbMetrics.chatCompactGap,
+      ),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(SbRadius.lg),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: SbMetrics.iconSm, color: fg),
+            const SizedBox(width: SbSpace.xs),
+          ],
+          Text(label, style: SbType.caption1.style.copyWith(color: fg)),
+        ],
+      ),
+    );
+    return onTap == null
+        ? chip
+        : Semantics(
+            button: true,
+            child: GestureDetector(onTap: onTap, child: chip),
+          );
+  }
+}
+
+enum SbButtonSize { sm, md, lg }
+
+/// RN src/components/ui/GradientButton.tsx with buttonGradients.ts: the
+/// variant gradient left → right, white label (headline / subheadline), the
+/// 0/3/6 shadow at Opacity.gradientButton; disabled is the flat
+/// actionDisabled fill with a textSecondary label. Full width uses
+/// ButtonMetrics.primaryCornerRadius.
+class SbGradientButton extends StatelessWidget {
+  const SbGradientButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.size = SbButtonSize.md,
+    this.fullWidth = false,
+    this.gradient,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final SbButtonSize size;
+  final bool fullWidth;
+
+  /// Defaults to `gradientPrimary`; pass e.g. `gradientOrange`.
+  final LinearGradient? gradient;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbTheme.of(context);
+    final enabled = onPressed != null;
+    final (padV, padH, radius) = switch (size) {
+      SbButtonSize.sm => (
+        SbMetrics.gradientButtonSmPaddingV,
+        SbMetrics.gradientButtonSmPaddingH,
+        SbMetrics.gradientButtonSmRadius,
+      ),
+      SbButtonSize.md => (
+        SbMetrics.gradientButtonMdPaddingV,
+        SbMetrics.gradientButtonMdPaddingH,
+        SbMetrics.gradientButtonMdRadius,
+      ),
+      SbButtonSize.lg => (
+        SbMetrics.gradientButtonLgPaddingV,
+        SbMetrics.gradientButtonLgPaddingH,
+        SbMetrics.gradientButtonLgRadius,
+      ),
+    };
+    final r = BorderRadius.circular(
+      fullWidth ? SbMetrics.buttonPrimaryRadius : radius,
+    );
+    final fg = enabled ? c.white : c.textSecondary;
+    final token = size == SbButtonSize.sm
+        ? SbType.subheadline
+        : SbType.headline;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: r,
+          color: enabled ? null : c.actionDisabled,
+          gradient: enabled ? (gradient ?? c.gradientPrimary) : null,
+          boxShadow: enabled
+              ? [
+                  BoxShadow(
+                    color: c.black.withValues(
+                      alpha: SbMetrics.opacityGradientButton,
+                    ),
+                    offset: const Offset(0, 3),
+                    blurRadius: 6,
+                  ),
+                ]
+              : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: r,
+            onTap: onPressed,
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: padV, horizontal: padH),
+              child: Row(
+                mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, color: fg, size: SbMetrics.iconMd),
+                    const SizedBox(width: SbSpace.sm),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: token.style.copyWith(color: fg),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// RN src/components/ui/Button.tsx variant=secondary:
+/// secondaryButtonBackground, 1 px borderColor, textPrimary label, radius md.
+class SbSecondaryButton extends StatelessWidget {
+  const SbSecondaryButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => icon == null
+      ? OutlinedButton(onPressed: onPressed, child: Text(label))
+      : OutlinedButton.icon(
+          onPressed: onPressed,
+          icon: Icon(icon),
+          label: Text(label),
+        );
+}
+
+/// RN src/components/ui/FloatingActionButton.tsx: primary gradient pill
+/// (ButtonMetrics.primaryHeight, primaryCornerRadius), white headline label,
+/// 0/4/8 shadow.
+class SbFab extends StatelessWidget {
+  const SbFab({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: SbMetrics.buttonPrimaryHeight,
+    child: SbGradientButton(
+      label: label,
+      icon: icon,
+      onPressed: onPressed,
+      fullWidth: false,
+      size: SbButtonSize.md,
+    ),
+  );
+}
+
+/// RN src/components/common/HeaderActionButton.tsx circle variant: a
+/// Header.circleButtonSize disc in pillBackground with a borderColor edge.
+class SbCircleIconButton extends StatelessWidget {
+  const SbCircleIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbTheme.of(context);
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        excludeSemantics: true,
+        child: SizedBox.square(
+          dimension: SbMetrics.buttonMinTapTarget,
+          child: Center(
+            child: Material(
+              color: c.pillBackground,
+              shape: CircleBorder(side: BorderSide(color: c.borderColor)),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onPressed,
+                child: SizedBox.square(
+                  dimension: SbMetrics.headerCircleButtonSize,
+                  child: Icon(
+                    icon,
+                    size: SbMetrics.iconMd,
+                    color: c.primaryDark,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// RN src/components/common/BrandWordmark.tsx via HeaderLogo.tsx: the first
+/// word in textPrimary, the rest in the brand wordmark gradient
+/// (getBrandWordmarkGradient). A custom [title] (screen headers such as
+/// "Savings") is drawn entirely in the gradient, as RN does.
+class SbWordmark extends StatelessWidget {
+  const SbWordmark({super.key, this.title, this.fontSize = 32});
+
+  final String? title;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbTheme.of(context);
+    final style = TextStyle(
+      fontSize: fontSize,
+      fontWeight: FontWeight.w700,
+      height: 1.2,
+    );
+    Widget gradientText(String text) => ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (bounds) => c.wordmarkGradient.createShader(bounds),
+      child: Text(text, style: style.copyWith(color: c.white)),
+    );
+    final custom = title;
+    return Semantics(
+      label: custom ?? 'Symply Budget',
+      header: custom != null,
+      excludeSemantics: true,
+      child: custom != null
+          ? gradientText(custom)
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Symply ', style: style.copyWith(color: c.textPrimary)),
+                gradientText('Budget'),
+              ],
+            ),
+    );
+  }
+}
+
+/// The RN logo mark (brands/symply-budget logo-splash-teal-coral.png).
+class SbLogoMark extends StatelessWidget {
+  const SbLogoMark({super.key, this.size = 36});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+    'assets/images/logo-mark.png',
+    width: size,
+    height: size,
+    excludeFromSemantics: true,
+  );
+}
+
+/// RN src/components/common/HeaderLogo.tsx: logo mark beside (horizontal) or
+/// above (vertical) the wordmark; font size 0.44 × height, capped at 32.
+class SbHeaderLogo extends StatelessWidget {
+  const SbHeaderLogo({
+    super.key,
+    this.height = 36,
+    this.title,
+    this.vertical = false,
+  });
+
+  final double height;
+  final String? title;
+  final bool vertical;
+
+  @override
+  Widget build(BuildContext context) {
+    final fontSize = (height * 0.44).roundToDouble().clamp(0, 32).toDouble();
+    final gap = (height * (vertical ? 0.1 : 0.14)).roundToDouble();
+    final children = [
+      SbLogoMark(size: height),
+      SizedBox(width: vertical ? 0 : gap, height: vertical ? gap : 0),
+      SbWordmark(title: title, fontSize: fontSize),
+    ];
+    return vertical
+        ? Column(mainAxisSize: MainAxisSize.min, children: children)
+        : Row(mainAxisSize: MainAxisSize.min, children: children);
+  }
+}
+
+/// RN Login tagline (LoginScreen.tsx GradientText with loginTheme
+/// sloganGradient): "Plan. Spend. Save." in the slogan gradient.
+class SbGradientText extends StatelessWidget {
+  const SbGradientText(this.text, {super.key, this.fontSize = 18});
+
+  final String text;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbTheme.of(context);
+    return ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (bounds) => c.sloganGradient.createShader(bounds),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.w600,
+          color: c.white,
+        ),
+      ),
+    );
+  }
+}

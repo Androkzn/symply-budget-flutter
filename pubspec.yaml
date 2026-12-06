@@ -74,6 +74,17 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Brand assets copied from the reference RN app (Symply Budget e112797):
+  # logo-mark.png = brands/symply-budget/src/assets/images/logo-splash-teal-coral.png
+  # (HeaderLogo / AuthShell); icons = brands/symply-budget/src/assets/icons/png/*.
+  # RN typography uses the platform system font, so no fonts are bundled.
+  assets:
+    - assets/images/
+    - assets/icons/selected/
+    - assets/icons/unselected-light/
+    - assets/icons/unselected-dark/
+    - assets/icons/filled-accent/
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg
