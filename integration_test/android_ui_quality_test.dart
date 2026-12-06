@@ -41,6 +41,7 @@ import 'package:symply_budget_flutter/domain/budget_controller.dart';
 import 'package:symply_budget_flutter/households/join_page.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/planning/planning_page.dart';
+import 'package:symply_budget_flutter/ui_kit/shell.dart' show SbTabBar;
 import 'package:symply_budget_flutter/vault/local_account.dart';
 
 import 'support/shell_nav.dart';
@@ -334,7 +335,26 @@ Future<void> _inspect(WidgetTester tester, String name) async {
           '${_clip(error.exceptionAsString().split('\n').first)}',
   ];
   _errors.clear();
+  final occluded = <String>[];
+  final bar = find.byType(SbTabBar);
+  final barRect = bar.evaluate().length == 1 ? tester.getRect(bar) : null;
   for (final (category, message) in await qualityFindings(tester)) {
+    // Text scrolling under the floating tab bar (RN design) is sampled from
+    // the bar's pixels, not its own background: not a contrast finding.
+    // The semantics rect in the message is parent-local, so the node's text
+    // is located by its label and checked against the bar in global space.
+    final label = _label.firstMatch(message)?.group(1);
+    if (category == 'text-contrast' && barRect != null && label != null) {
+      final texts = find.textContaining(label, findRichText: true);
+      if (texts.evaluate().any(
+        (e) => tester
+            .getRect(find.byElementPredicate((x) => x == e))
+            .overlaps(barRect),
+      )) {
+        occluded.add(_clip(message));
+        continue;
+      }
+    }
     findings.add('$category: ${_clip(message)}');
   }
   final context = tester.element(find.byType(Scaffold).last);
@@ -370,6 +390,7 @@ Future<void> _inspect(WidgetTester tester, String name) async {
   final shot = await _screenshot(tester, name);
   _screens[name] = {
     'findings': findings,
+    'occludedByTabBar': occluded,
     'semanticNodes': semanticNodes,
     'brightness': theme.brightness.name,
     'textScale': scale,
@@ -377,6 +398,8 @@ Future<void> _inspect(WidgetTester tester, String name) async {
   };
   await _report('RUNNING');
 }
+
+final _label = RegExp(r'label: "([^"]+)"');
 
 Future<String> _screenshot(WidgetTester tester, String name) async {
   final view = tester.binding.renderViews.first;
