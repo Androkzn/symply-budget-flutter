@@ -593,7 +593,17 @@ class HomeCashflowTrend extends StatefulWidget {
     required this.money,
     required this.axisMoney,
     this.onMonthTap,
+    this.title = 'Cashflow trend',
+    this.showTotals = true,
+    this.cardKey = const ValueKey('home-cashflow-trend'),
+    this.chartKey = const ValueKey('home-trend-chart'),
   });
+
+  /// "Cashflow trend" on Home; RN SavingsOverviewView renders the same chart
+  /// card as "Total savings trend" without the so-far totals ([showTotals]).
+  final String title;
+  final bool showTotals;
+  final Key cardKey, chartKey;
 
   /// Jan–Dec of [year] (savingsTrend(ledger, year, 12, 12)).
   final List<TrendPoint> trend;
@@ -652,7 +662,7 @@ class _HomeCashflowTrendState extends State<HomeCashflowTrend> {
         _series == TrendSeries.savings || _series == TrendSeries.cashFlow;
     final hasData = widget.trend.any((p) => p.income != 0 || p.spending != 0);
     return _HomeCard(
-      semanticsKey: const ValueKey('home-cashflow-trend'),
+      semanticsKey: widget.cardKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -665,55 +675,59 @@ class _HomeCashflowTrendState extends State<HomeCashflowTrend> {
                   children: [
                     Semantics(
                       header: true,
-                      child: _title(context, 'Cashflow trend'),
+                      child: _title(context, widget.title),
                     ),
-                    const SizedBox(height: SbSpace.xs),
-                    Text(
-                      '${_shortMonth(1)}–${_shortMonth(12)} ${widget.year}',
-                      style: SbText.label(context),
-                    ),
+                    if (widget.showTotals) ...[
+                      const SizedBox(height: SbSpace.xs),
+                      Text(
+                        '${_shortMonth(1)}–${_shortMonth(12)} ${widget.year}',
+                        style: SbText.label(context),
+                      ),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(width: SbSpace.md),
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text('Saved so far', style: SbText.label(context)),
-                    Text(
-                      widget.money(acc.net),
-                      key: const ValueKey('home-saved-so-far'),
-                      textAlign: TextAlign.end,
-                      style: SbText.value(
-                        context,
-                        color: SbText.signed(
+              if (widget.showTotals) ...[
+                const SizedBox(width: SbSpace.md),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text('Saved so far', style: SbText.label(context)),
+                      Text(
+                        widget.money(acc.net),
+                        key: const ValueKey('home-saved-so-far'),
+                        textAlign: TextAlign.end,
+                        style: SbText.value(
                           context,
-                          acc.net,
-                          accentPositive: true,
+                          color: SbText.signed(
+                            context,
+                            acc.net,
+                            accentPositive: true,
+                          ),
                         ),
                       ),
-                    ),
-                    Text('Cash flow so far', style: SbText.label(context)),
-                    Text(
-                      widget.money(acc.cashFlow),
-                      key: const ValueKey('home-cash-flow-so-far'),
-                      textAlign: TextAlign.end,
-                      style: SbType.subheadline.style.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: SbText.signed(
-                          context,
-                          acc.cashFlow,
-                          accentPositive: true,
+                      Text('Cash flow so far', style: SbText.label(context)),
+                      Text(
+                        widget.money(acc.cashFlow),
+                        key: const ValueKey('home-cash-flow-so-far'),
+                        textAlign: TextAlign.end,
+                        style: SbType.subheadline.style.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: SbText.signed(
+                            context,
+                            acc.cashFlow,
+                            accentPositive: true,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
-          if (acc.excluded > 0)
+          if (widget.showTotals && acc.excluded > 0)
             Padding(
               padding: const EdgeInsets.only(top: SbSpace.xs),
               child: Text(
@@ -732,7 +746,7 @@ class _HomeCashflowTrendState extends State<HomeCashflowTrend> {
           const SizedBox(height: SbSpace.base),
           if (hasData)
             SbBarChart(
-              key: const ValueKey('home-trend-chart'),
+              key: widget.chartKey,
               bars: bars,
               allowNegative: signed,
               axisLabel: widget.axisMoney,

@@ -179,11 +179,20 @@ class SbSegmentControl<T> extends StatelessWidget {
     required this.segments,
     required this.selected,
     required this.onChanged,
+    this.labelKey,
+    this.scaleDown = false,
   });
 
   final Map<T, String> segments;
   final T selected;
   final ValueChanged<T> onChanged;
+
+  /// Key for a segment's label (test handle), e.g. `savings-tab-<name>`.
+  final Key Function(T value)? labelKey;
+
+  /// RN FilterTabs `adjustsFontSizeToFit`: a label that does not fit its
+  /// equal-width slot scales down on one line instead of wrapping.
+  final bool scaleDown;
 
   @override
   Widget build(BuildContext context) {
@@ -193,70 +202,87 @@ class SbSegmentControl<T> extends StatelessWidget {
         color: c.secondaryButtonBackground,
         borderRadius: BorderRadius.circular(SbSpace.smd),
       ),
-      child: Row(
-        children: [
-          for (final entry in segments.entries)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: entry.key == selected,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(entry.key),
-                  // The track inset sits inside each segment's tap area, so
-                  // a segment is a full 48 pt target (AC-UI-01, Android).
-                  child: Padding(
-                    padding: const EdgeInsets.all(SbSpace.inset3),
-                    child: Container(
-                      constraints: const BoxConstraints(
-                        minHeight: 48 - 2 * SbSpace.inset3,
-                      ),
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: SbSpace.smd,
-                        vertical: SbSpace.sm,
-                      ),
-                      decoration: entry.key == selected
-                          ? BoxDecoration(
-                              color: c.segmentActiveBackground,
-                              borderRadius: BorderRadius.circular(SbRadius.sm),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: c.black.withValues(
-                                    alpha: SbMetrics.opacityTabThumb,
-                                  ),
-                                  offset: const Offset(0, 1),
-                                  blurRadius: 4,
+      // Ink (focus highlight) paints on this transparent Material, above the
+      // track colour.
+      child: Material(
+        type: MaterialType.transparency,
+        child: Row(
+          children: [
+            for (final entry in segments.entries)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: entry.key == selected,
+                  // InkWell, not a bare GestureDetector: a segment takes
+                  // keyboard focus and Enter/Space activate it (AC-UI-01).
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(SbRadius.sm),
+                    splashFactory: NoSplash.splashFactory,
+                    onTap: () => onChanged(entry.key),
+                    // The track inset sits inside each segment's tap area, so
+                    // a segment is a full 48 pt target (AC-UI-01, Android).
+                    child: Padding(
+                      padding: const EdgeInsets.all(SbSpace.inset3),
+                      child: Container(
+                        constraints: const BoxConstraints(
+                          minHeight: 48 - 2 * SbSpace.inset3,
+                        ),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: SbSpace.smd,
+                          vertical: SbSpace.sm,
+                        ),
+                        decoration: entry.key == selected
+                            ? BoxDecoration(
+                                color: c.segmentActiveBackground,
+                                borderRadius: BorderRadius.circular(
+                                  SbRadius.sm,
                                 ),
-                              ],
-                            )
-                          : null,
-                      child: Text(
-                        entry.value,
-                        textAlign: TextAlign.center,
-                        style: SbType.caption1.style.copyWith(
-                          // Dark inactive textSecondary misses 4.5:1 on the
-                          // track (AC-UI-01), so dark uses textPrimary.
-                          color:
-                              entry.key == selected ||
-                                  Theme.of(context).brightness ==
-                                      Brightness.dark
-                              ? c.textPrimary
-                              : c.textSecondary,
-                          fontWeight: entry.key == selected
-                              ? FontWeight.w600
-                              : FontWeight.w400,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: c.black.withValues(
+                                      alpha: SbMetrics.opacityTabThumb,
+                                    ),
+                                    offset: const Offset(0, 1),
+                                    blurRadius: 4,
+                                  ),
+                                ],
+                              )
+                            : null,
+                        child: _fit(
+                          Text(
+                            entry.value,
+                            key: labelKey?.call(entry.key),
+                            maxLines: scaleDown ? 1 : null,
+                            textAlign: TextAlign.center,
+                            style: SbType.caption1.style.copyWith(
+                              // Dark inactive textSecondary misses 4.5:1 on the
+                              // track (AC-UI-01), so dark uses textPrimary.
+                              color:
+                                  entry.key == selected ||
+                                      Theme.of(context).brightness ==
+                                          Brightness.dark
+                                  ? c.textPrimary
+                                  : c.textSecondary,
+                              fontWeight: entry.key == selected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
+
+  Widget _fit(Widget label) =>
+      scaleDown ? FittedBox(fit: BoxFit.scaleDown, child: label) : label;
 }
 
 enum SbChipVariant { primary, secondary, success, warning, error }
