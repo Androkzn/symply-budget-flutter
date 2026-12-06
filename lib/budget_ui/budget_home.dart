@@ -473,7 +473,11 @@ class _BudgetHomeState extends State<BudgetHome> {
         'Add a category for expenses and income. Transfers need two accounts.',
       ),
     if (_segment == SpendingSegment.monthly)
-      MonthlyPlaceholder(monthLabel: _monthLabel(context, _month))
+      MonthlyPaymentsSection(
+        controller: widget.controller,
+        year: int.parse(_month.substring(0, 4)),
+        month: int.parse(_month.substring(5, 7)),
+      )
     else
       SpentView(
         view: view,

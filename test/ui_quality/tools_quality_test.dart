@@ -78,7 +78,7 @@ void main() {
       await _home(t, seed: false);
       await _destination(t, 'Savings');
       await _tap(t, find.byKey(const ValueKey('savings-tab-goals')));
-      await expectMessage(t, 'No savings goals yet.');
+      await expectMessage(t, 'No savings goals yet');
     });
   });
 
@@ -142,7 +142,7 @@ void main() {
       tester,
       find.ancestor(
         of: find.byKey(const ValueKey('savings-tab-income')),
-        matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        matching: find.byType(InkWell),
       ),
       key: LogicalKeyboardKey.space,
       activated: () =>

@@ -291,20 +291,6 @@ void main() {
     expect(text(tester, 'spending-amount-${h.ids['Orphan']}'), r'$7');
   });
 
-  testWidgets('Monthly placeholder names the month (proposal P-U5-1)', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildSymplyTheme(Brightness.light),
-        home: const Scaffold(
-          body: MonthlyPlaceholder(monthLabel: 'November 2026'),
-        ),
-      ),
-    );
-    expect(find.text('Monthly payments · November 2026'), findsOneWidget);
-  });
-
   testWidgets(
     'list entry points: Select starts selecting, claims span months',
     (tester) async {

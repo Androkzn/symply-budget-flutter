@@ -39,6 +39,7 @@ import 'package:symply_budget_flutter/domain/budget_controller.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/savings/savings_actions.dart';
 import 'package:symply_budget_flutter/savings/savings_page.dart';
+import 'package:symply_budget_flutter/ui_kit/ui_kit.dart' show formatMinor;
 
 import 'support/shell_nav.dart';
 
@@ -215,7 +216,9 @@ Future<void> _savings(WidgetTester tester) async {
   );
 
   _reach('monthly-payments');
-  await _tap(tester, find.byTooltip('Monthly payments'));
+  // RN: the Overview Spending card's "Monthly payments" row (U6).
+  await _tapKey(tester, 'savings-tab-overview');
+  await _tapKey(tester, 'savings-overview-monthly-payments-open');
   await _waitFor(tester, find.byKey(const ValueKey('savings-recurring-total')));
   await _tapKey(tester, 'savings-add-recurring');
   await _enter(tester, 'label', 'Rent');
@@ -255,7 +258,12 @@ Future<void> _savings(WidgetTester tester) async {
   await _waitUntil(tester, () => budget.savings.targets[month] == 100000);
 
   _reach('import');
-  await _tap(tester, find.byTooltip('Import'));
+  // RN: Income → "Import (AI)" opens in the income scope; this journey
+  // imports bills too, so it widens the scope to Everything (U6).
+  await _tapKey(tester, 'savings-tab-income');
+  await _tapKey(tester, 'savings-income-ai-import');
+  await _tap(tester, find.byType(DropdownButton<SavingsImportScope>));
+  await _tap(tester, find.text('Everything').hitTestable());
   await _enter(tester, 'import-text', 'Phone bill 45.00\nCoffee 4.50');
   await _tapKey(tester, 'savings-import-analyze');
   await _waitFor(tester, find.text('Coffee'));
@@ -366,7 +374,8 @@ Future<Map<String, Object?>> _collect(
   for (final key in _overviewKeys) {
     await _scrollTo(tester, key);
     ui[key] = _textOf(tester, key);
-    _require('ui-$key', ui[key] == _money(expected[key]!));
+    // RN whole-unit format; the exact amounts are asserted on [expected].
+    _require('ui-$key', ui[key] == _rn(expected[key]!));
   }
 
   await _tapKey(tester, 'savings-tab-projection');
@@ -403,11 +412,12 @@ Future<Map<String, Object?>> _collect(
   );
   _require(
     'ui-projection',
-    ui['savings-projection-year-end'] == _money(projection.projectedYearEnd) &&
-        ui['savings-projection-to-date'] == _money(projection.actualToDate),
+    ui['savings-projection-year-end'] == _rn(projection.projectedYearEnd) &&
+        ui['savings-projection-to-date'] == _rn(projection.actualToDate),
   );
 
-  await _tap(tester, find.byTooltip('History'));
+  // RN: Previous years lives under More → Insights, not on Savings (U6).
+  await _shell.more(tester, 'settings-row-budget-year-history');
   await _waitFor(tester, find.byType(SavingsHistoryPage));
   // The history ListView builds lazily: the totals sit below twelve month
   // rows, off screen on a phone, so scroll them into the tree first.
@@ -430,6 +440,7 @@ Future<Map<String, Object?>> _collect(
   );
   await tester.pageBack();
   await _settle(tester, const Duration(milliseconds: 600));
+  await _shell.tab(tester, 'Savings');
   await _tapKey(tester, 'savings-tab-overview');
   return {
     'ui': ui,
@@ -449,6 +460,8 @@ Future<Map<String, Object?>> _collect(
 
 String _currency = 'CAD';
 String _money(int minor) => Money(minor, currency: _currency).toString();
+String _rn(int minor) =>
+    formatMinor(minor, _currency, displayCurrency: _currency);
 
 BudgetController _budget(WidgetTester tester) => tester
     .widget<BudgetHome>(find.byType(BudgetHome, skipOffstage: false))

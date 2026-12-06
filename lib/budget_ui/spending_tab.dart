@@ -829,36 +829,6 @@ class _Pill extends StatelessWidget {
   );
 }
 
-/// The Monthly segment. RN shows recurring monthly payments
-/// (getMonthlyOverview: payments card, distribution by category, grouped
-/// lists). Flutter has no recurring-payment records, so this is an honest
-/// placeholder pointing to Planning (NOTES proposal P-U5-1).
-class MonthlyPlaceholder extends StatelessWidget {
-  const MonthlyPlaceholder({super.key, required this.monthLabel});
-  final String monthLabel;
-
-  @override
-  Widget build(BuildContext context) => SbCard(
-    key: const Key('spending-monthly-unavailable'),
-    variant: SbCardVariant.surface,
-    padding: const EdgeInsets.all(SbSpace.lg),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Monthly payments · $monthLabel', style: SbText.label(context)),
-        const SizedBox(height: SbSpace.sm),
-        Text(
-          'Recurring monthly payments are not tracked in this version yet. '
-          'Plan the month on the Planning tab.',
-          style: SbType.body.style.copyWith(
-            color: SbTheme.of(context).textPrimary,
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 /// RN CornerFab extended "+ Add" (CornerFab.tsx: 56 pt pill, add icon +
 /// label, shadow). Deviation D1: RN's pastel gradient with white text is
 /// 3.5:1, so the pill is filled with colorScheme.primary / onPrimary (AA).

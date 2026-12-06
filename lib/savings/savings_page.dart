@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
+import '../budget_ui/home_dashboard.dart' show HomeCashflowTrend;
 import '../domain/budget.dart';
 import '../domain/budget_controller.dart';
+import '../theme/tokens.g.dart';
 import '../ui_kit/ui_kit.dart';
 import 'savings_actions.dart';
 
@@ -115,6 +119,298 @@ Widget _stepper({
   labelKey: ValueKey('$prefix-period-label'),
 );
 
+/// RN budgetFormat.ts formatBudgetCurrency: whole units, sign before the
+/// symbol ("$6,236", "-$2,334").
+String savingsMoney(BudgetController c, int minor) =>
+    formatMinor(minor, c.view.currency, displayCurrency: c.view.currency);
+
+const _shortMonths = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/// RN Card `variant="filled|outlined|elevated"` on the Savings sub-views:
+/// the U3 surface card (radius 16, padding 20) with the 16 pt gap below.
+Widget _card({required List<Widget> children, Key? key, double gap = 0}) =>
+    Padding(
+      key: key,
+      padding: const EdgeInsets.only(bottom: SbSpace.base),
+      child: SbCard(
+        variant: SbCardVariant.surface,
+        padding: const EdgeInsets.all(SbSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: gap,
+          children: children,
+        ),
+      ),
+    );
+
+/// RN SavingsOverviewView sectionHeader: subheadline semibold title, the
+/// total right in the accent (U3 rule: colorScheme.primary, not pastel teal).
+Widget _sectionHeader(
+  BuildContext context,
+  String title,
+  String value, {
+  Key? valueKey,
+}) => Padding(
+  padding: const EdgeInsets.only(bottom: SbSpace.sm),
+  child: Row(
+    children: [
+      Expanded(
+        child: Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: SbType.headline.style.copyWith(
+              color: SbTheme.of(context).textPrimary,
+            ),
+          ),
+        ),
+      ),
+      Text(
+        value,
+        key: valueKey,
+        style: SbType.headline.style.copyWith(
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
+    ],
+  ),
+);
+
+/// RN SavingsOverviewView lineRow: grey label left, value right.
+Widget _row(
+  BuildContext context,
+  String label,
+  String value, {
+  Key? key,
+  String? caption,
+  bool small = false,
+  Widget? trailing,
+}) {
+  final c = SbTheme.of(context);
+  final labelStyle = (small ? SbType.caption1 : SbType.body).style.copyWith(
+    color: c.textSecondary,
+  );
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: SbSpace.xs),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: labelStyle),
+              if (caption != null)
+                Text(
+                  caption,
+                  style: SbType.caption2.style.copyWith(color: c.textSecondary),
+                ),
+            ],
+          ),
+        ),
+        Text(
+          value,
+          key: key,
+          textAlign: TextAlign.end,
+          style: small
+              ? labelStyle
+              : SbType.body.style.copyWith(
+                  fontWeight: FontWeight.w500,
+                  color: c.textPrimary,
+                ),
+        ),
+        ?trailing,
+      ],
+    ),
+  );
+}
+
+/// RN budgetCtaLayout.ts addCta: an equal-width CTA (radius lg, padding
+/// md/base, min tap target), outline 1.5 px or filled primary.
+Widget _cta(
+  BuildContext context, {
+  required Key key,
+  required IconData icon,
+  required String label,
+  required VoidCallback? onPressed,
+  bool filled = false,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  final fg = filled ? scheme.onPrimary : scheme.primary;
+  final shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(SbRadius.lg),
+  );
+  const padding = EdgeInsets.symmetric(
+    horizontal: SbSpace.sm,
+    vertical: SbSpace.md,
+  );
+  final child = FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: SbSpace.sm,
+      children: [
+        Icon(icon, size: 16, color: onPressed == null ? null : fg),
+        Text(
+          label,
+          style: SbType.caption1.style.copyWith(
+            fontWeight: FontWeight.w600,
+            color: onPressed == null ? null : fg,
+          ),
+        ),
+      ],
+    ),
+  );
+  return Expanded(
+    child: filled
+        ? FilledButton(
+            key: key,
+            onPressed: onPressed,
+            style: FilledButton.styleFrom(
+              // AC-UI-01: RN pastel fill + white is < 4.5:1 (U5 D1).
+              backgroundColor: Theme.of(context).colorScheme.primary,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
+              shape: shape,
+              padding: padding,
+              minimumSize: const Size(0, 48),
+            ),
+            child: child,
+          )
+        : OutlinedButton(
+            key: key,
+            onPressed: onPressed,
+            style: OutlinedButton.styleFrom(
+              shape: shape,
+              padding: padding,
+              minimumSize: const Size(0, 48),
+              side: BorderSide(color: scheme.primary, width: 1.5),
+            ),
+            child: child,
+          ),
+  );
+}
+
+/// RN SavingsIncomeView SOURCE_ICONS / sourceAccent, with Material glyphs.
+({IconData icon, Color accent}) _sourceStyle(BuildContext context, String s) {
+  final c = SbTheme.of(context);
+  if (isCustomIncomeSource(s)) {
+    return (icon: Icons.attach_money, accent: c.primary);
+  }
+  return switch (s) {
+    'payroll' => (icon: Icons.account_balance_wallet_outlined, accent: c.blue),
+    'rental' => (icon: Icons.home_outlined, accent: c.orange),
+    'rrsp_matching' => (icon: Icons.savings_outlined, accent: c.purple),
+    'insurance' => (icon: Icons.health_and_safety_outlined, accent: c.info),
+    'tax_refund' => (icon: Icons.receipt_long_outlined, accent: c.success),
+    'marketplace_sale' => (icon: Icons.storefront_outlined, accent: c.warning),
+    'gift' => (icon: Icons.card_giftcard, accent: c.warning),
+    'refund' => (icon: Icons.replay, accent: c.warning),
+    'bonus' => (icon: Icons.star_outline, accent: c.warning),
+    'freelance' => (icon: Icons.work_outline, accent: c.warning),
+    _ => (icon: Icons.payments_outlined, accent: c.primary),
+  };
+}
+
+/// RN ForecastBridge.tsx forecastChangeText.
+String forecastChangeText(BudgetController c, int recorded, int yearEnd) {
+  final change = yearEnd - recorded;
+  if (change < 0) return '${savingsMoney(c, -change)} decrease expected';
+  if (change > 0) return '${savingsMoney(c, change)} more expected';
+  return 'No further net change expected';
+}
+
+/// RN SavingsProjectionView.tsx monthRowMeta: the right-hand figure and the
+/// caption of one month row.
+({int amount, String caption}) projectionMonthMeta(
+  BudgetController c,
+  ProjectionMonth m,
+  int paceMonthly,
+) {
+  String money(int v) => savingsMoney(c, v);
+  String goalNote() {
+    if (m.targetCents == null) return '';
+    final pct = m.goalAttainmentPct == null
+        ? ''
+        : '${m.goalAttainmentPct}% of ';
+    return ' · $pct${money(m.targetCents!)} goal';
+  }
+
+  final b = m.breakdown;
+  if (b != null && m.status != MonthStatus.actual) {
+    return (
+      amount: m.projectedNet,
+      caption:
+          '${money(b.income)} income − ${money(b.recurring)} payments − '
+          '${money(b.spending)} spending'
+          ' · income: ${b.incomeSource}, spending: ${b.spendingSource}'
+          '${m.status == MonthStatus.current ? ' · recorded net ${money(m.actualNet ?? 0)}' : ''}'
+          '${m.targetCents != null ? ' · goal ${money(m.targetCents!)}' : ''}',
+    );
+  }
+  final oneOff = m.oneOffIncome != 0
+      ? ' · incl. ${money(m.oneOffIncome)} one-off'
+      : '';
+  switch (m.status) {
+    case MonthStatus.actual:
+      return (
+        amount: m.actualNet ?? 0,
+        caption: '${m.hasData ? 'Saved$oneOff' : 'No data'}${goalNote()}',
+      );
+    case MonthStatus.current:
+      return (
+        amount: m.actualNet ?? 0,
+        caption:
+            '${m.targetCents != null ? 'So far${goalNote()}' : 'So far this month'}'
+            '$oneOff',
+      );
+    case MonthStatus.future:
+      if (m.projectionSource == 'entered') {
+        return (
+          amount: m.projectedNet,
+          caption:
+              'From your entries'
+              '${m.spendingLogged ? '' : ' · no spending logged yet'}'
+              '${m.targetCents != null ? ' · goal ${money(m.targetCents!)}' : ''}'
+              '$oneOff',
+        );
+      }
+      return (
+        amount: m.projectedNet,
+        caption: m.targetCents != null
+            ? 'Your goal'
+            : m.projectionSource == 'goal'
+            ? 'From your savings goal'
+            : 'At your recent pace (${money(paceMonthly)})',
+      );
+  }
+}
+
+/// RN goalPerformanceSummary.
+String? goalPerformanceSummary(GoalPerformance p) {
+  if (p.monthsTracked == 0) return null;
+  final word = p.monthsTracked == 1 ? 'month' : 'months';
+  final rate = p.hitRatePct != null ? ' (${p.hitRatePct}%)' : '';
+  final avg = p.medianAttainmentPct != null
+      ? ' — typically ${p.medianAttainmentPct}% of target.'
+      : p.avgAttainmentPct != null
+      ? ' — averaging ${p.avgAttainmentPct}% of target.'
+      : '.';
+  return 'You hit your goal in ${p.monthsHit} of ${p.monthsTracked} '
+      '$word$rate$avg';
+}
+
 class _SavingsPageState extends State<SavingsPage> {
   late int _year = int.parse(widget.controller.currentMonth.substring(0, 4));
   late int _month = int.parse(widget.controller.currentMonth.substring(5, 7));
@@ -134,46 +430,17 @@ class _SavingsPageState extends State<SavingsPage> {
   Future<void> _open(Widget page) =>
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
+  String _m(int minor) => savingsMoney(widget.controller, minor);
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
     return ListenableBuilder(
       listenable: c,
       builder: (context, _) {
-        final actions = [
-          IconButton(
-            tooltip: 'Monthly payments',
-            icon: const Icon(Icons.event_repeat),
-            onPressed: c.locked
-                ? null
-                : () => _open(
-                    RecurringPaymentsPage(
-                      controller: c,
-                      year: _year,
-                      month: _month,
-                    ),
-                  ),
-          ),
-          IconButton(
-            tooltip: 'History',
-            icon: const Icon(Icons.history),
-            onPressed: c.locked
-                ? null
-                : () => _open(SavingsHistoryPage(controller: c, year: _year)),
-          ),
-          IconButton(
-            tooltip: 'Import',
-            icon: const Icon(Icons.upload_file),
-            onPressed: c.locked
-                ? null
-                : () => _open(SavingsImportPage(controller: c)),
-          ),
-        ];
         final header = widget.header;
         return Scaffold(
-          appBar: header == null
-              ? AppBar(title: const Text('Savings'), actions: actions)
-              : null,
+          appBar: header == null ? AppBar(title: const Text('Savings')) : null,
           body: c.locked
               ? const Center(child: Text('Budget locked'))
               : Column(
@@ -186,59 +453,41 @@ class _SavingsPageState extends State<SavingsPage> {
                       onPrev: () => _shift(-1),
                       onNext: () => _shift(1),
                     ),
-                    // Fills the width like RN FilterTabs; at large font
-                    // sizes a label scales down instead of being clipped or
-                    // breaking mid-word.
+                    // RN SavingsView: FilterTabs inside the pinned band, no
+                    // active dot; a label shrinks rather than wraps.
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: SegmentedButton<_Tab>(
-                        showSelectedIcon: false,
-                        expandedInsets: EdgeInsets.zero,
-                        segments: [
-                          for (final t in _Tab.values)
-                            ButtonSegment(
-                              value: t,
-                              label: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  _tabLabels[t]!,
-                                  key: ValueKey('savings-tab-${t.name}'),
-                                  maxLines: 1,
-                                ),
-                              ),
-                            ),
-                        ],
-                        selected: {_tab},
-                        onSelectionChanged: (s) =>
-                            setState(() => _tab = s.first),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: SbSegmentControl<_Tab>(
+                        key: const ValueKey('savings-tabs'),
+                        segments: _tabLabels,
+                        selected: _tab,
+                        scaleDown: true,
+                        labelKey: (t) => ValueKey('savings-tab-${t.name}'),
+                        onChanged: (t) => setState(() => _tab = t),
                       ),
                     ),
-                    // Tab mode: the former app-bar actions sit under the
-                    // segments until the SAVINGS packet ports RN's in-view
-                    // entries (SavingsMonthlyView / SavingsIncomeView).
-                    if (header != null)
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Wrap(children: actions),
-                        ),
-                      ),
                     Expanded(
-                      child: ListView(
-                        key: const ValueKey('savings-list'),
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          8,
-                          16,
-                          header == null ? 96 : sbTabBarInset(context),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        // RN ResponsiveLayout maxWidth 700 (iPad).
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 700),
+                          child: ListView(
+                            key: const ValueKey('savings-list'),
+                            padding: EdgeInsets.fromLTRB(
+                              16,
+                              8,
+                              16,
+                              header == null ? 96 : sbTabBarInset(context),
+                            ),
+                            children: switch (_tab) {
+                              _Tab.overview => _overview(c),
+                              _Tab.income => _income(c),
+                              _Tab.projection => _projection(c),
+                              _Tab.goals => _goals(c),
+                            },
+                          ),
                         ),
-                        children: switch (_tab) {
-                          _Tab.overview => _overview(c),
-                          _Tab.income => _income(c),
-                          _Tab.projection => _projection(c),
-                          _Tab.goals => _goals(c),
-                        },
                       ),
                     ),
                   ],
@@ -250,287 +499,862 @@ class _SavingsPageState extends State<SavingsPage> {
 
   // ---------------------------------------------------------------- overview
 
+  /// RN SavingsOverviewView: hero, Income, Spending, Total savings trend,
+  /// Goals.
   List<Widget> _overview(BudgetController c) {
     final o = c.savingsOverviewFor(_year, _month);
-    String m(int v) => _money(c, v);
-    return [
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Total savings this month'),
-              Text(
-                m(o.netSavings),
-                key: const ValueKey('savings-overview-net'),
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              _line(
-                'Cash flow this month',
-                m(o.cashFlow),
-                key: const ValueKey('savings-overview-cash-flow'),
-              ),
-              _line(
-                'Savings YTD',
-                m(o.ytdNet),
-                key: const ValueKey('savings-overview-ytd'),
-              ),
-              _line(
-                'Cash flow YTD',
-                m(o.ytdCashFlow),
-                key: const ValueKey('savings-overview-ytd-cash-flow'),
-              ),
-            ],
+    final sb = SbTheme.of(context);
+    final trend = savingsTrend(c.savings, _year, 12, 12);
+    Widget stat(String label, int value, Key? key) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: SbType.caption2.style.copyWith(color: sb.textSecondary),
           ),
-        ),
-      ),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              _line(
-                'Income',
-                m(o.income.total),
-                key: const ValueKey('savings-overview-income-total'),
-                strong: true,
-              ),
-              if (o.income.bySource.isEmpty)
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('No income recorded this month.'),
-                ),
-              if (o.income.irregular > 0) ...[
-                _line('Regular', m(o.income.regular)),
-                _line('One-off', m(o.income.irregular)),
-              ],
-              for (final e in o.income.bySource.entries)
-                _line(incomeSourceLabel(e.key), m(e.value)),
-              if (o.income.nonCash > 0)
-                _line('Excluded from cash flow', m(o.income.nonCash)),
-            ],
-          ),
-        ),
-      ),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              _line(
-                'Spending',
-                m(o.spendingTotal),
-                key: const ValueKey('savings-overview-spending-total'),
-                strong: true,
-              ),
-              InkWell(
-                key: const ValueKey('savings-overview-monthly-payments-open'),
-                onTap: () => _open(
-                  RecurringPaymentsPage(
-                    controller: c,
-                    year: _year,
-                    month: _month,
-                  ),
-                ),
-                child: _line(
-                  'Monthly payments',
-                  m(o.monthlyPayments),
-                  key: const ValueKey('savings-overview-monthly-payments'),
-                ),
-              ),
-              _line(
-                'Spendings',
-                m(o.spendings),
-                key: const ValueKey('savings-overview-spendings'),
-              ),
-            ],
-          ),
-        ),
-      ),
-      if (o.goals.isNotEmpty)
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Goals',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                for (final g in o.goals)
-                  _line(g.name, '${m(g.current)} / ${m(g.target)}'),
-              ],
+          Text(
+            _m(value),
+            key: key,
+            style: SbType.subheadline.style.copyWith(
+              fontWeight: FontWeight.w600,
+              color: SbText.signed(context, value),
             ),
           ),
+        ],
+      ),
+    );
+    return [
+      _card(
+        key: const ValueKey('savings-overview-hero'),
+        children: [
+          Text('Total savings this month', style: SbText.label(context)),
+          Text(
+            _m(o.netSavings),
+            key: const ValueKey('savings-overview-net'),
+            style: SbType.largeTitle.style.copyWith(
+              color: SbText.signed(context, o.netSavings, accentPositive: true),
+            ),
+          ),
+          const SizedBox(height: SbSpace.md),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: SbSpace.sm,
+            children: [
+              stat(
+                'Cash flow this month',
+                o.cashFlow,
+                const ValueKey('savings-overview-cash-flow'),
+              ),
+              stat(
+                'Savings YTD',
+                o.ytdNet,
+                const ValueKey('savings-overview-ytd'),
+              ),
+              stat(
+                'Cash flow YTD',
+                o.ytdCashFlow,
+                const ValueKey('savings-overview-ytd-cash-flow'),
+              ),
+            ],
+          ),
+        ],
+      ),
+      _card(
+        key: const ValueKey('savings-overview-income'),
+        children: [
+          _sectionHeader(
+            context,
+            'Income',
+            _m(o.income.total),
+            valueKey: const ValueKey('savings-overview-income-total'),
+          ),
+          if (o.income.bySource.isEmpty)
+            Text(
+              'No income recorded this month.',
+              style: SbText.label(context),
+            ),
+          if (o.income.irregular > 0) ...[
+            _row(
+              context,
+              'Regular',
+              _m(o.income.regular),
+              key: const ValueKey('savings-overview-income-regular'),
+            ),
+            _row(
+              context,
+              'One-off',
+              _m(o.income.irregular),
+              key: const ValueKey('savings-overview-income-irregular'),
+            ),
+          ],
+          for (final e in o.income.bySource.entries)
+            _row(context, incomeSourceLabel(e.key), _m(e.value)),
+          if (o.income.nonCash > 0)
+            _row(
+              context,
+              'Excluded from cash flow',
+              _m(o.income.nonCash),
+              key: const ValueKey('savings-overview-income-non-cash'),
+              small: true,
+            ),
+        ],
+      ),
+      _card(
+        key: const ValueKey('savings-overview-spending'),
+        children: [
+          _sectionHeader(
+            context,
+            'Spending',
+            _m(o.spendingTotal),
+            valueKey: const ValueKey('savings-overview-spending-total'),
+          ),
+          Semantics(
+            button: true,
+            label: 'Monthly payments, open monthly payments',
+            child: InkWell(
+              key: const ValueKey('savings-overview-monthly-payments-open'),
+              borderRadius: BorderRadius.circular(SbRadius.sm),
+              onTap: () => _open(
+                RecurringPaymentsPage(
+                  controller: c,
+                  year: _year,
+                  month: _month,
+                ),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: _row(
+                  context,
+                  'Monthly payments',
+                  _m(o.monthlyPayments),
+                  key: const ValueKey('savings-overview-monthly-payments'),
+                  caption: 'in Spending',
+                  trailing: Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: sb.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          _row(
+            context,
+            'Spendings',
+            _m(o.spendings),
+            key: const ValueKey('savings-overview-spendings'),
+          ),
+        ],
+      ),
+      HomeCashflowTrend(
+        title: 'Total savings trend',
+        showTotals: false,
+        cardKey: const ValueKey('savings-overview-trend'),
+        chartKey: const ValueKey('savings-trend-chart'),
+        trend: trend,
+        year: _year,
+        viewedPeriod: monthKey(_year, _month),
+        currentPeriod: c.currentMonth,
+        money: _m,
+        axisMoney: (minor) => formatMoney(
+          Money(minor, currency: c.view.currency),
+          displayCurrency: c.view.currency,
+          abbreviate: true,
+        ),
+        onMonthTap: (y, m) => setState(() {
+          _year = y;
+          _month = m;
+        }),
+      ),
+      if (o.goals.isNotEmpty)
+        _card(
+          key: const ValueKey('savings-overview-goals'),
+          children: [
+            _sectionHeader(context, 'Goals', ''),
+            for (final g in o.goals)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: SbSpace.xs),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            g.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: SbType.bodyMedium.style.copyWith(
+                              color: sb.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            '${_m(g.current)} / ${_m(g.target)}',
+                            style: SbType.caption2.style.copyWith(
+                              color: sb.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (g.monthlyAllocation != null)
+                      Text(
+                        '${_m(g.monthlyAllocation!)}/mo',
+                        style: SbText.label(context),
+                      ),
+                  ],
+                ),
+              ),
+          ],
         ),
     ];
   }
 
   // ------------------------------------------------------------------ income
 
+  /// RN SavingsIncomeView: Add / Copy / Import (AI), Total income, rows.
   List<Widget> _income(BudgetController c) {
     final ledger = c.savings;
+    final sb = SbTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final entries = ledger.incomeIn(monthKey(_year, _month));
+    final total = entries.fold(0, (s, e) => s + e.amount);
+    Future<void> applyTemplates() => _run(context, () async {
+      final r = await c.applyIncomeTemplates(_year, _month);
+      if (mounted) {
+        _toast(context, 'Added ${r.created}, already there ${r.skipped}');
+      }
+    });
     return [
-      Wrap(
-        spacing: 8,
-        children: [
-          FilledButton.icon(
-            key: const ValueKey('savings-add-income'),
-            onPressed: c.saving
-                ? null
-                : () => _open(
-                    IncomeForm(
-                      controller: c,
-                      date: dateForDay(_year, _month, 1),
+      Padding(
+        padding: const EdgeInsets.only(bottom: SbSpace.base),
+        child: Row(
+          spacing: SbSpace.md,
+          children: [
+            _cta(
+              context,
+              key: const ValueKey('savings-add-income'),
+              icon: Icons.add_circle_outline,
+              label: 'Add',
+              onPressed: c.saving
+                  ? null
+                  : () => _open(
+                      IncomeForm(
+                        controller: c,
+                        date: dateForDay(_year, _month, 1),
+                      ),
                     ),
-                  ),
-            icon: const Icon(Icons.add),
-            label: const Text('Add income'),
-          ),
-          OutlinedButton(
-            key: const ValueKey('savings-apply-templates'),
-            onPressed: c.saving || ledger.templates.isEmpty
-                ? null
-                : () => _run(context, () async {
-                    final r = await c.applyIncomeTemplates(_year, _month);
-                    if (mounted) {
-                      _toast(
-                        context,
-                        'Added ${r.created}, already there ${r.skipped}',
-                      );
-                    }
-                  }),
-            child: const Text('Apply recurring income'),
-          ),
-        ],
+            ),
+            // RN "Copy" (copy a month) has no Flutter action; the slot hosts
+            // the existing apply-recurring-income action (deviation D2).
+            _cta(
+              context,
+              key: const ValueKey('savings-apply-templates'),
+              icon: Icons.event_repeat,
+              label: 'Recurring',
+              onPressed: c.saving || ledger.templates.isEmpty
+                  ? null
+                  : applyTemplates,
+            ),
+            _cta(
+              context,
+              key: const ValueKey('savings-income-ai-import'),
+              icon: Icons.auto_awesome_outlined,
+              label: 'Import (AI)',
+              filled: true,
+              onPressed: () => _open(
+                SavingsImportPage(
+                  controller: c,
+                  initialScope: SavingsImportScope.income,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
       if (entries.isEmpty)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 24),
-          child: Text('No income recorded this month.'),
-        ),
-      for (final e in entries)
-        ListTile(
-          key: ValueKey('savings-income-${e.id}'),
-          title: Text(e.label),
-          subtitle: Text(
-            '${incomeSourceLabel(e.sourceType)} · ${e.date}'
-            '${e.excludedFromCashflow ? ' · not cash flow' : ''}',
+        Padding(
+          key: const ValueKey('savings-income-empty'),
+          padding: const EdgeInsets.symmetric(vertical: SbSpace.xxl),
+          child: Text(
+            'No income recorded this month.',
+            textAlign: TextAlign.center,
+            style: SbType.body.style.copyWith(color: sb.textSecondary),
           ),
-          trailing: Text(_money(c, e.amount)),
-          onTap: () => _open(IncomeForm(controller: c, entry: e)),
-        ),
-      const Divider(),
-      ListTile(
-        title: const Text('Recurring income'),
-        subtitle: Text(
-          'Saved monthly: '
-          '${_money(c, recurringPayments(ledger).savedMonthlyIncome)}',
-        ),
-        trailing: IconButton(
-          key: const ValueKey('savings-add-template'),
-          tooltip: 'Add recurring income',
-          onPressed: c.saving
-              ? null
-              : () => _open(IncomeForm(controller: c, template: true)),
-          icon: const Icon(Icons.add),
-        ),
-      ),
-      for (final t in ledger.templates)
-        ListTile(
-          key: ValueKey('savings-template-${t.id}'),
-          title: Text(t.label),
-          subtitle: Text(
-            '${incomeSourceLabel(t.sourceType)}'
-            '${t.dayOfMonth == null ? '' : ' · day ${t.dayOfMonth}'}'
-            '${t.active ? '' : ' · paused'}',
+        )
+      else ...[
+        Container(
+          margin: const EdgeInsets.only(bottom: SbSpace.sm),
+          padding: const EdgeInsets.symmetric(
+            vertical: SbSpace.md,
+            horizontal: SbSpace.base,
           ),
-          trailing: Text(_money(c, t.amount)),
-          onTap: () =>
-              _open(IncomeForm(controller: c, template: true, existing: t)),
+          decoration: BoxDecoration(
+            color: sb.backgroundSecondary,
+            borderRadius: BorderRadius.circular(SbRadius.lg),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Total income',
+                  style: SbType.body.style.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: sb.textPrimary,
+                  ),
+                ),
+              ),
+              Text(
+                _m(total),
+                key: const ValueKey('savings-income-total'),
+                style: SbType.headline.style.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: scheme.primary,
+                ),
+              ),
+            ],
+          ),
         ),
-    ];
-  }
-
-  // -------------------------------------------------------------- projection
-
-  List<Widget> _projection(BudgetController c) {
-    final p = c.savingsProjectionFor(_year, scenario: _scenario);
-    String m(int v) => _money(c, v);
-    return [
-      SegmentedButton<Scenario>(
-        showSelectedIcon: false,
-        segments: [
-          for (final s in Scenario.values)
-            ButtonSegment(
-              value: s,
-              label: Text(
-                s.label,
-                key: ValueKey('savings-scenario-select-${s.name}'),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(SbRadius.lg),
+          child: ColoredBox(
+            color: sb.backgroundSecondary,
+            child: Column(
+              children: [
+                for (var i = 0; i < entries.length; i++)
+                  _incomeRow(c, entries[i], first: i == 0),
+              ],
+            ),
+          ),
+        ),
+      ],
+      const SizedBox(height: SbSpace.lg),
+      SbSectionHeader('Recurring income'),
+      _card(
+        key: const ValueKey('savings-recurring-income'),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Saved monthly: '
+                  '${_m(recurringPayments(ledger).savedMonthlyIncome)}',
+                  style: SbType.body.style.copyWith(color: sb.textPrimary),
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('savings-add-template'),
+                tooltip: 'Add recurring income',
+                onPressed: c.saving
+                    ? null
+                    : () => _open(IncomeForm(controller: c, template: true)),
+                icon: const Icon(Icons.add),
+              ),
+            ],
+          ),
+          for (final t in ledger.templates)
+            InkWell(
+              key: ValueKey('savings-template-${t.id}'),
+              onTap: () =>
+                  _open(IncomeForm(controller: c, template: true, existing: t)),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: _row(
+                  context,
+                  t.label,
+                  _m(t.amount),
+                  caption:
+                      '${incomeSourceLabel(t.sourceType)}'
+                      '${t.dayOfMonth == null ? '' : ' · day ${t.dayOfMonth}'}'
+                      '${t.active ? '' : ' · paused'}',
+                ),
               ),
             ),
         ],
-        selected: {_scenario},
-        onSelectionChanged: (s) => setState(() => _scenario = s.first),
       ),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
+    ];
+  }
+
+  Widget _incomeRow(
+    BudgetController c,
+    SavingsIncome e, {
+    required bool first,
+  }) {
+    final sb = SbTheme.of(context);
+    final style = _sourceStyle(context, e.sourceType);
+    final meta = [
+      incomeSourceLabel(e.sourceType),
+      formatIsoMonthDay(e.date),
+      if (e.excludedFromCashflow) 'Not in cash flow',
+    ].join(' · ');
+    return Semantics(
+      button: true,
+      label: '${e.label}. $meta. ${_m(e.amount)}',
+      excludeSemantics: true,
+      child: InkWell(
+        key: ValueKey('savings-income-${e.id}'),
+        onTap: () => _open(IncomeForm(controller: c, entry: e)),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(
+            SbSpace.base,
+            SbSpace.md,
+            SbSpace.md,
+            SbSpace.md,
+          ),
+          decoration: BoxDecoration(
+            border: first
+                ? null
+                : Border(
+                    top: BorderSide(color: sb.borderColor, width: sbHairline),
+                  ),
+          ),
+          child: Row(
             children: [
-              _line(
-                'Projected year end',
-                m(p.projectedYearEnd),
-                key: const ValueKey('savings-projection-year-end'),
-                strong: true,
-              ),
-              _line(
-                'Saved so far',
-                m(p.actualToDate),
-                key: const ValueKey('savings-projection-to-date'),
-              ),
-              _line('Cash flow year end', m(p.projectedCashFlowYearEnd)),
-              _line('Recent pace', '${m(p.paceMonthly)} / month'),
-              if (p.yearGoal != null) ...[
-                _line('Year goal', m(p.yearGoal!)),
-                _line('Gap to goal', m(p.goalGap!)),
-                if (p.requiredMonthly != null)
-                  _line('Needed per month', m(p.requiredMonthly!)),
-              ],
-              for (final s in p.scenarios)
-                _line(
-                  s.scenario.label,
-                  m(s.projectedYearEnd),
-                  key: ValueKey('savings-scenario-${s.scenario.name}'),
+              Container(
+                width: 40,
+                height: 40,
+                margin: const EdgeInsets.only(right: SbSpace.md),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: style.accent.withValues(alpha: 0.14),
                 ),
+                child: Icon(
+                  style.icon,
+                  size: 22,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      e.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: SbType.bodyMedium.style.copyWith(
+                        color: sb.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      meta,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: SbText.label(context),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: SbSpace.sm),
+              Text(
+                _m(e.amount),
+                key: ValueKey('savings-income-amount-${e.id}'),
+                style: SbType.subheadline.style.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
             ],
           ),
         ),
       ),
-      for (final w in p.warnings)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Text(w, style: Theme.of(context).textTheme.bodySmall),
-        ),
-      for (final month in p.months)
-        ListTile(
-          key: ValueKey('savings-projection-month-${month.month}'),
-          dense: true,
-          title: Text(_monthNames[month.month - 1]),
-          subtitle: Text(
-            [
-              month.status.name,
-              if (month.targetCents != null) 'target ${m(month.targetCents!)}',
-              if (month.goalHit != null) month.goalHit! ? 'hit' : 'missed',
-            ].join(' · '),
+    );
+  }
+
+  // -------------------------------------------------------------- projection
+
+  /// RN SavingsProjectionView (forecast mode): hero + ForecastBridge,
+  /// scenarios, forecast range, goal performance, month-by-month chart,
+  /// monthly forecast and goals.
+  List<Widget> _projection(BudgetController c) {
+    final p = c.savingsProjectionFor(_year, scenario: _scenario);
+    final sb = SbTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final yearEnds = [for (final s in p.scenarios) s.projectedYearEnd];
+    final low = yearEnds.reduce(math.min), high = yearEnds.reduce(math.max);
+    final perf = goalPerformanceSummary(p.goalPerformance);
+    final grey = SbType.caption1.style.copyWith(color: sb.textSecondary);
+    return [
+      _card(
+        key: const ValueKey('savings-projection-hero'),
+        children: [
+          Text('Estimated total at end of ${p.year}', style: grey),
+          Text(
+            _m(p.projectedYearEnd),
+            key: const ValueKey('savings-projection-year-end'),
+            style: SbType.largeTitle.style.copyWith(
+              color: SbText.signed(
+                context,
+                p.projectedYearEnd,
+                accentPositive: true,
+              ),
+            ),
           ),
-          trailing: Text(m(month.projectedNet)),
-          onTap: () => _target(c, month),
+          Text(
+            'Cash flow ${_m(p.projectedCashFlowYearEnd)}',
+            key: const ValueKey('savings-projection-cash-flow-year-end'),
+            style: SbType.subheadline.style.copyWith(
+              fontWeight: FontWeight.w600,
+              color: sb.textPrimary,
+            ),
+          ),
+          const SizedBox(height: SbSpace.md),
+          _ForecastBridge(
+            recorded: p.actualToDate,
+            yearEnd: p.projectedYearEnd,
+            hasCurrentMonth: p.currentMonth != null,
+            money: _m,
+          ),
+          const SizedBox(height: SbSpace.sm),
+          Text(
+            'Based on recorded income and expenses, not your bank balance.',
+            style: grey,
+          ),
+        ],
+      ),
+      _card(
+        key: const ValueKey('savings-projection-methods'),
+        gap: SbSpace.sm,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              'Savings forecast · scenarios',
+              style: SbType.headline.style.copyWith(color: sb.textPrimary),
+            ),
+          ),
+          Text(
+            'Your selection applies across the app and is saved on this '
+            'device.',
+            style: grey,
+          ),
+          for (final s in p.scenarios)
+            _scenarioTile(c, s, p.actualToDate, s.scenario == _scenario),
+        ],
+      ),
+      _card(
+        key: const ValueKey('savings-forecast-assumptions'),
+        gap: SbSpace.xs,
+        children: [
+          Text(
+            'Forecast range',
+            style: SbType.headline.style.copyWith(color: sb.textPrimary),
+          ),
+          Text(
+            '${_m(low)} – ${_m(high)}',
+            key: const ValueKey('savings-forecast-range'),
+            style: SbType.body.style.copyWith(color: sb.textPrimary),
+          ),
+          Text(
+            'Scenario range, not a guarantee · ${p.sampleMonths} completed '
+            'months of history',
+            style: grey,
+          ),
+          if (p.goalGap != null)
+            Text(
+              '${_m(p.goalGap!.abs())} '
+              '${p.goalGap! >= 0 ? 'above' : 'below'} your year goal',
+              key: const ValueKey('savings-projection-goal-gap'),
+              style: SbType.body.style.copyWith(color: sb.textPrimary),
+            ),
+          if (p.requiredMonthly != null)
+            Text(
+              'Additional net needed per open month: '
+              '${_m(p.requiredMonthly!)}',
+              key: const ValueKey('savings-projection-required-monthly'),
+              style: grey,
+            ),
+          for (final w in p.warnings) Text(w, style: grey),
+        ],
+      ),
+      if (perf != null)
+        _card(
+          key: const ValueKey('savings-projection-goal-performance-card'),
+          gap: SbSpace.sm,
+          children: [
+            Row(
+              spacing: SbSpace.sm,
+              children: [
+                Icon(
+                  Icons.emoji_events_outlined,
+                  size: 18,
+                  color: scheme.primary,
+                ),
+                Text(
+                  'Goal performance',
+                  style: SbType.headline.style.copyWith(color: sb.textPrimary),
+                ),
+              ],
+            ),
+            if (p.yearGoal != null) ...[
+              _Progress(
+                value: math.max(0, p.actualToDate),
+                max: math.max(math.max(p.yearGoal!, p.actualToDate), 1),
+                height: 8,
+                color: sb.pastelTeal,
+              ),
+              Text(
+                '${_m(p.actualToDate)} saved so far this year · '
+                '${p.yearGoal! - p.actualToDate > 0 ? '${_m(p.yearGoal! - p.actualToDate)} to go' : '${_m((p.yearGoal! - p.actualToDate).abs())} past goal'}',
+                key: const ValueKey(
+                  'savings-projection-goal-performance-amount',
+                ),
+                style: SbType.caption1.style.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: sb.textPrimary,
+                ),
+              ),
+            ],
+            Text(
+              perf,
+              key: const ValueKey('savings-projection-goal-performance'),
+              style: SbType.body.style.copyWith(color: sb.textSecondary),
+            ),
+          ],
         ),
+      _monthChart(c, p),
+      _card(
+        key: const ValueKey('savings-projection-month-list'),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Monthly forecast and goals',
+                  style: SbType.headline.style.copyWith(color: sb.textPrimary),
+                ),
+              ),
+            ],
+          ),
+          if (p.monthsWithTarget == 0 && p.monthsRemaining > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: SbSpace.xs),
+              child: Text(
+                'Goals are benchmarks, not forecast income. Tap a month to set '
+                'a goal without changing its forecast.',
+                key: const ValueKey('savings-projection-no-goals-hint'),
+                style: grey,
+              ),
+            ),
+          for (final m in p.months) _monthRow(c, m, p.paceMonthly),
+        ],
+      ),
     ];
+  }
+
+  Widget _scenarioTile(
+    BudgetController c,
+    ScenarioResult s,
+    int recorded,
+    bool selected,
+  ) {
+    final sb = SbTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final change = s.projectedYearEnd - recorded;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected
+            ? sb.pastelTeal.withValues(alpha: 0x14 / 255)
+            : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(SbRadius.md),
+          side: BorderSide(
+            color: selected ? scheme.primary : sb.borderColor,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: ValueKey('savings-scenario-select-${s.scenario.name}'),
+          onTap: () => setState(() => _scenario = s.scenario),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: SbSpace.base,
+              vertical: SbSpace.md,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: SbSpace.xxs,
+              children: [
+                Text(
+                  s.scenario.label,
+                  style: SbType.caption1.style.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: selected ? scheme.primary : sb.textPrimary,
+                  ),
+                ),
+                Text(
+                  _m(s.projectedYearEnd),
+                  key: ValueKey('savings-scenario-${s.scenario.name}'),
+                  style: SbType.caption2.style.copyWith(
+                    color: sb.textSecondary,
+                  ),
+                ),
+                Text(
+                  forecastChangeText(c, recorded, s.projectedYearEnd),
+                  key: ValueKey('scenario-change-${s.scenario.method}'),
+                  style: SbType.caption2.style.copyWith(
+                    color: change < 0 ? sb.errorText : scheme.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// RN "YYYY month by month": recorded months solid, the current and future
+  /// months as the lighter Forecast bars (PROJECTED_ALPHA).
+  Widget _monthChart(BudgetController c, SavingsProjection p) {
+    final sb = SbTheme.of(context);
+    final bars = <SbBar>[
+      for (final m in p.months)
+        () {
+          final forecast = m.status != MonthStatus.actual;
+          final value = forecast ? m.projectedNet : (m.actualNet ?? 0);
+          final base = value < 0 ? sb.chartNegative : sb.pastelTeal;
+          return (
+            value: value,
+            color: forecast ? base.withAlpha(0x66) : base,
+            label: _shortMonths[m.month - 1],
+            outline: null,
+          );
+        }(),
+    ];
+    Widget legend(Color color, String label) => Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: SbSpace.xs,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        Text(
+          label,
+          style: SbType.caption2.style.copyWith(color: sb.textSecondary),
+        ),
+      ],
+    );
+    return _card(
+      key: const ValueKey('savings-projection-chart'),
+      gap: SbSpace.sm,
+      children: [
+        Text(
+          '${p.year} month by month',
+          style: SbType.headline.style.copyWith(color: sb.textPrimary),
+        ),
+        Row(
+          spacing: SbSpace.base,
+          children: [
+            legend(sb.pastelTeal, 'Saved'),
+            legend(sb.pastelTeal.withAlpha(0x66), 'Forecast'),
+          ],
+        ),
+        SbBarChart(
+          bars: bars,
+          allowNegative: true,
+          axisLabel: (minor) => formatMoney(
+            Money(minor, currency: c.view.currency),
+            displayCurrency: c.view.currency,
+            abbreviate: true,
+          ),
+          semanticsLabel:
+              'Savings by month, ${p.year}: '
+              '${[for (final b in bars) '${b.label} ${_m(b.value)}'].join(', ')}',
+        ),
+      ],
+    );
+  }
+
+  Widget _monthRow(BudgetController c, ProjectionMonth m, int pace) {
+    final sb = SbTheme.of(context);
+    final meta = projectionMonthMeta(c, m, pace);
+    final current = m.status == MonthStatus.current;
+    final tone = m.goalHit == null
+        ? null
+        : m.goalAttainmentPct != null
+        ? m.goalAttainmentPct! >= 100
+        : m.goalHit!;
+    // RN monthGoalTone: hit success, near/miss chartNegative; AC-UI-01 text
+    // colours (U3): positive accent, negative errorText.
+    final color = tone == true
+        ? Theme.of(context).colorScheme.primary
+        : tone == false || meta.amount < 0
+        ? sb.errorText
+        : m.status == MonthStatus.future
+        ? sb.textSecondary
+        : sb.textPrimary;
+    final noData = m.status == MonthStatus.actual && !m.hasData;
+    return Padding(
+      padding: const EdgeInsets.only(top: SbSpace.xs),
+      child: Material(
+        color: current
+            ? sb.pastelTeal.withValues(alpha: 0x0F / 255)
+            : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(SbRadius.md),
+          side: current
+              ? BorderSide(color: sb.pastelTeal.withValues(alpha: 0x66 / 255))
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: ValueKey('savings-projection-month-${m.month}'),
+          onTap: () => _target(c, m),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: SbSpace.base,
+              vertical: SbSpace.md,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _monthNames[m.month - 1],
+                        style: SbType.body.style.copyWith(
+                          fontWeight: current
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: sb.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        meta.caption,
+                        key: ValueKey(
+                          'savings-projection-month-caption-${m.month}',
+                        ),
+                        style: SbType.caption2.style.copyWith(
+                          color: sb.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: SbSpace.sm),
+                Text(
+                  noData ? '—' : _m(meta.amount),
+                  key: ValueKey('savings-projection-amount-${m.month}'),
+                  style: SbType.body.style.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+                Icon(Icons.chevron_right, size: 16, color: sb.textSecondary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _target(BudgetController c, ProjectionMonth month) async {
@@ -578,87 +1402,537 @@ class _SavingsPageState extends State<SavingsPage> {
 
   // ------------------------------------------------------------------- goals
 
+  /// RN SavingsGoalsView: "Savings goals", goal cards, full-width Add goal.
   List<Widget> _goals(BudgetController c) {
     final goals = c.savings.goals;
-    return [
-      Align(
-        alignment: Alignment.centerLeft,
-        child: FilledButton.icon(
-          key: const ValueKey('savings-add-goal'),
-          onPressed: c.saving ? null : () => _open(GoalForm(controller: c)),
-          icon: const Icon(Icons.add),
-          label: const Text('Add goal'),
+    final sb = SbTheme.of(context);
+    final add = SizedBox(
+      width: double.infinity,
+      child: FilledButton.icon(
+        key: const ValueKey('savings-add-goal'),
+        style: FilledButton.styleFrom(
+          // AC-UI-01: RN pastel fill + white is < 4.5:1 (U5 D1).
+          backgroundColor: Theme.of(context).colorScheme.primary,
+          foregroundColor: Theme.of(context).colorScheme.onPrimary,
+          minimumSize: const Size.fromHeight(52),
+          shape: const StadiumBorder(),
+        ),
+        onPressed: c.saving ? null : () => _open(GoalForm(controller: c)),
+        icon: const Icon(Icons.add_circle_outline),
+        label: Text(
+          'Add goal',
+          style: SbType.headline.style.copyWith(
+            color: Theme.of(context).colorScheme.onPrimary,
+          ),
         ),
       ),
-      if (goals.isEmpty)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 24),
-          child: Text('No savings goals yet.'),
-        ),
-      for (final g in goals)
-        Card(
-          key: ValueKey('savings-goal-${g.id}'),
-          child: ListTile(
-            title: Text(g.name),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${_money(c, g.current)} / ${_money(c, g.target)}'
-                  ' · ${g.status.name}',
-                ),
-                LinearProgressIndicator(
-                  value: g.target == 0
-                      ? 0
-                      : (g.current / g.target).clamp(0, 1).toDouble(),
-                ),
-                if (g.paceCents != null)
-                  Text('${_money(c, g.paceCents!)} / month to stay on pace'),
-              ],
-            ),
-            onTap: () => _open(GoalForm(controller: c, goal: g)),
-            trailing: PopupMenuButton<String>(
-              tooltip: 'Goal actions',
-              onSelected: (action) => _run(context, () async {
-                switch (action) {
-                  case 'achieved':
-                    await c.setSavingsGoalStatus(
-                      g.id,
-                      SavingsGoalStatus.achieved,
-                    );
-                  case 'archived':
-                    await c.setSavingsGoalStatus(
-                      g.id,
-                      SavingsGoalStatus.archived,
-                    );
-                  case 'active':
-                    await c.setSavingsGoalStatus(
-                      g.id,
-                      SavingsGoalStatus.active,
-                    );
-                  case 'delete':
-                    await c.deleteSavingsGoal(g.id);
-                }
-              }),
-              itemBuilder: (_) => [
-                if (g.status != SavingsGoalStatus.achieved)
-                  const PopupMenuItem(
-                    value: 'achieved',
-                    child: Text('Mark achieved'),
-                  ),
-                if (g.status != SavingsGoalStatus.archived)
-                  const PopupMenuItem(
-                    value: 'archived',
-                    child: Text('Archive'),
-                  ),
-                if (g.status != SavingsGoalStatus.active)
-                  const PopupMenuItem(value: 'active', child: Text('Reopen')),
-                const PopupMenuItem(value: 'delete', child: Text('Delete')),
-              ],
+    );
+    return [
+      Padding(
+        padding: const EdgeInsets.only(bottom: SbSpace.md),
+        child: Semantics(
+          header: true,
+          child: Text(
+            'Savings goals',
+            style: SbType.title3.style.copyWith(
+              fontWeight: FontWeight.w600,
+              color: sb.textPrimary,
             ),
           ),
         ),
+      ),
+      if (goals.isEmpty)
+        _card(
+          key: const ValueKey('savings-goals-empty'),
+          gap: SbSpace.xs,
+          children: [
+            Icon(Icons.flag_outlined, size: 72, color: sb.pastelTeal),
+            const SizedBox(height: SbSpace.sm),
+            Text(
+              'No savings goals yet',
+              textAlign: TextAlign.center,
+              style: SbType.title3.style.copyWith(
+                fontWeight: FontWeight.w700,
+                color: sb.textPrimary,
+              ),
+            ),
+            Text(
+              'Build a safety pillow or set a custom goal, and we’ll pace '
+              'your monthly savings toward it.',
+              textAlign: TextAlign.center,
+              style: SbType.body.style.copyWith(color: sb.textSecondary),
+            ),
+            const SizedBox(height: SbSpace.lg),
+            add,
+          ],
+        )
+      else ...[
+        for (final g in goals) _goalCard(c, g),
+        const SizedBox(height: SbSpace.sm),
+        add,
+      ],
     ];
+  }
+
+  Widget _goalCard(BudgetController c, SavingsGoal g) {
+    final sb = SbTheme.of(context);
+    final pace = g.status == SavingsGoalStatus.achieved
+        ? 'Fully funded'
+        : (g.paceCents ?? 0) > 0
+        ? 'Set aside ${_m(g.paceCents!)}/mo to stay on track'
+        : (g.monthlyAllocation ?? 0) > 0
+        ? 'Allocating ${_m(g.monthlyAllocation!)}/mo'
+        : null;
+    return Padding(
+      key: ValueKey('savings-goal-${g.id}'),
+      padding: const EdgeInsets.only(bottom: SbSpace.md),
+      child: SbCard(
+        variant: SbCardVariant.surface,
+        padding: const EdgeInsets.all(SbSpace.lg),
+        onTap: () => _open(GoalForm(controller: c, goal: g)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: SbSpace.sm,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: SbSpace.xxs,
+                    children: [
+                      Text(
+                        g.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: SbType.headline.style.copyWith(
+                          color: sb.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        [
+                          g.type == 'emergency_fund'
+                              ? 'Safety pillow'
+                              : 'Custom goal',
+                          if (g.status != SavingsGoalStatus.active)
+                            g.status.name,
+                        ].join(' · '),
+                        style: SbText.label(context),
+                      ),
+                    ],
+                  ),
+                ),
+                // RN edits status in the goal form; Flutter keeps the
+                // existing actions menu in the chevron's place (D4).
+                _goalMenu(c, g),
+              ],
+            ),
+            Text.rich(
+              key: ValueKey('savings-goal-amount-${g.id}'),
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: _m(g.current),
+                    style: SbType.title3.style.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: sb.textPrimary,
+                    ),
+                  ),
+                  TextSpan(
+                    text: ' of ${_m(g.target)}',
+                    style: SbType.body.style.copyWith(color: sb.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            _Progress(
+              value: g.current,
+              max: g.target,
+              height: 8,
+              color: g.status == SavingsGoalStatus.achieved
+                  ? sb.success
+                  : sb.pastelTeal,
+            ),
+            if (pace != null) Text(pace, style: SbText.label(context)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _goalMenu(BudgetController c, SavingsGoal g) =>
+      PopupMenuButton<String>(
+        tooltip: 'Goal actions',
+        icon: Icon(Icons.more_horiz, color: SbTheme.of(context).textSecondary),
+        onSelected: (action) => _run(context, () async {
+          switch (action) {
+            case 'achieved':
+              await c.setSavingsGoalStatus(g.id, SavingsGoalStatus.achieved);
+            case 'archived':
+              await c.setSavingsGoalStatus(g.id, SavingsGoalStatus.archived);
+            case 'active':
+              await c.setSavingsGoalStatus(g.id, SavingsGoalStatus.active);
+            case 'delete':
+              await c.deleteSavingsGoal(g.id);
+          }
+        }),
+        itemBuilder: (_) => [
+          if (g.status != SavingsGoalStatus.achieved)
+            const PopupMenuItem(
+              value: 'achieved',
+              child: Text('Mark achieved'),
+            ),
+          if (g.status != SavingsGoalStatus.archived)
+            const PopupMenuItem(value: 'archived', child: Text('Archive')),
+          if (g.status != SavingsGoalStatus.active)
+            const PopupMenuItem(value: 'active', child: Text('Reopen')),
+          const PopupMenuItem(value: 'delete', child: Text('Delete')),
+        ],
+      );
+}
+
+/// RN ProgressBar / goal progressTrack: a rounded track (divider) with a fill
+/// at value/max, clamped 0..1.
+class _Progress extends StatelessWidget {
+  const _Progress({
+    required this.value,
+    required this.max,
+    required this.height,
+    required this.color,
+  });
+  final int value, max;
+  final double height;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = max <= 0 ? 0.0 : (value / max).clamp(0.0, 1.0).toDouble();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(height / 2),
+      child: SizedBox(
+        height: height,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: SbTheme.of(context).divider),
+            FractionallySizedBox(
+              alignment: Alignment.centerLeft,
+              widthFactor: ratio,
+              child: ColoredBox(color: color),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// RN ForecastBridge.tsx: net saved so far → expected change → estimated
+/// year-end total, each with a bar on one shared scale.
+class _ForecastBridge extends StatelessWidget {
+  const _ForecastBridge({
+    required this.recorded,
+    required this.yearEnd,
+    required this.hasCurrentMonth,
+    required this.money,
+  });
+  final int recorded, yearEnd;
+  final bool hasCurrentMonth;
+  final String Function(int minor) money;
+
+  @override
+  Widget build(BuildContext context) {
+    final sb = SbTheme.of(context);
+    final change = yearEnd - recorded;
+    final decreasing = change < 0;
+    // Text colour: AC-UI-01 accent / errorText (RN primary / chartNegative).
+    final changeText = decreasing
+        ? sb.errorText
+        : Theme.of(context).colorScheme.primary;
+    final changeBar = decreasing ? sb.chartNegative : sb.pastelTeal;
+    final low = math.min(0, math.min(recorded, yearEnd));
+    final span = math.max(1, math.max(0, math.max(recorded, yearEnd)) - low);
+    Widget bar(int value, Color color) => ClipRRect(
+      borderRadius: BorderRadius.circular(5),
+      child: SizedBox(
+        height: 10,
+        child: LayoutBuilder(
+          builder: (context, box) => Stack(
+            children: [
+              Positioned.fill(child: ColoredBox(color: sb.divider)),
+              Positioned(
+                left: box.maxWidth * (math.min(0, value) - low) / span,
+                width: box.maxWidth * value.abs() / span,
+                top: 0,
+                bottom: 0,
+                child: ColoredBox(color: color),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    Widget line(String label, Widget value) => Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: SbType.caption1.style.copyWith(color: sb.textPrimary),
+          ),
+        ),
+        value,
+      ],
+    );
+    return Column(
+      key: const ValueKey('forecast-bridge'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: SbSpace.sm,
+      children: [
+        line(
+          'Net saved so far',
+          Text(
+            money(recorded),
+            key: const ValueKey('savings-projection-to-date'),
+            style: SbType.subheadline.style.copyWith(
+              fontWeight: FontWeight.w600,
+              color: SbText.signed(context, recorded),
+            ),
+          ),
+        ),
+        bar(recorded, sb.textTertiary),
+        Container(
+          padding: const EdgeInsets.only(left: SbSpace.md),
+          decoration: BoxDecoration(
+            border: Border(left: BorderSide(color: changeBar, width: 3)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                decreasing
+                    ? '↓ Expected decrease'
+                    : change > 0
+                    ? '↑ Expected additional savings'
+                    : '→ No further net change',
+                style: SbType.caption1.style.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: changeText,
+                ),
+              ),
+              Text(
+                '${change < 0
+                    ? '−'
+                    : change > 0
+                    ? '+'
+                    : ''}'
+                '${money(change.abs())}',
+                key: const ValueKey('forecast-remaining-change'),
+                style: SbType.title2.style.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: changeText,
+                ),
+              ),
+              Text(
+                hasCurrentMonth
+                    ? 'Rest of this month + future months'
+                    : 'Remaining months',
+                style: SbType.caption2.style.copyWith(color: sb.textSecondary),
+              ),
+            ],
+          ),
+        ),
+        line(
+          '= Estimated year-end total',
+          Text(
+            money(yearEnd),
+            style: SbType.subheadline.style.copyWith(
+              fontWeight: FontWeight.w700,
+              color: yearEnd < 0 ? sb.errorText : changeText,
+            ),
+          ),
+        ),
+        bar(yearEnd, yearEnd < 0 ? sb.chartNegative : changeBar),
+        if (decreasing)
+          Text(
+            '${recorded > 0 ? 'From now to year end, this scenario expects remaining expenses to exceed additional income. That could use part of your recorded savings.' : 'From now to year end, remaining expenses are forecast to exceed additional income, reducing your annual net total.'}'
+            ' Your recorded savings have not changed.',
+            key: const ValueKey('forecast-decrease-explanation'),
+            style: SbType.caption2.style.copyWith(color: sb.textSecondary),
+          ),
+      ],
+    );
+  }
+}
+
+/// RN SavingsMonthlyView (embedded in Spending → Monthly through
+/// BudgetMonthlyPaymentsView): the month's total with Manage, Add and Import,
+/// then the payments due that month. Distribution and loan details stay on
+/// the Monthly payments screen (proposal P-U6-3).
+class MonthlyPaymentsSection extends StatelessWidget {
+  const MonthlyPaymentsSection({
+    super.key,
+    required this.controller,
+    required this.year,
+    required this.month,
+  });
+  final BudgetController controller;
+  final int year, month;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final sb = SbTheme.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final view = recurringPayments(c.savings, year: year, month: month);
+    final due = [
+      for (final p in view.items)
+        if (p.active && view.countsInMonth(p)) p,
+    ];
+    String m(int v) => savingsMoney(c, v);
+    void open(Widget page) =>
+        Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => page));
+    final label = '${_monthNames[month - 1]} $year';
+    return Column(
+      key: const ValueKey('savings-monthly'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(SbSpace.base),
+          decoration: BoxDecoration(
+            color: sb.backgroundSecondary,
+            borderRadius: BorderRadius.circular(SbRadius.lg),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Monthly payments · $label',
+                      style: SbText.label(context),
+                    ),
+                    Text(
+                      m(view.total),
+                      key: const ValueKey('savings-monthly-total'),
+                      style: SbType.title2.style.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: sb.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              FilledButton.icon(
+                key: const ValueKey('monthly-payments-manage'),
+                style: FilledButton.styleFrom(
+                  // AC-UI-01: RN pastel fill + white is < 4.5:1 (U5 D1).
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                  minimumSize: const Size(0, 48),
+                  shape: const StadiumBorder(),
+                ),
+                onPressed: () => open(
+                  RecurringPaymentsPage(
+                    controller: c,
+                    year: year,
+                    month: month,
+                  ),
+                ),
+                icon: const Icon(Icons.tune, size: 16),
+                label: Text(
+                  'Manage',
+                  style: SbType.caption1.style.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: SbSpace.md),
+          child: Row(
+            spacing: SbSpace.md,
+            children: [
+              _cta(
+                context,
+                key: const ValueKey('monthly-payments-add'),
+                icon: Icons.add,
+                label: 'Add',
+                onPressed: c.saving
+                    ? null
+                    : () => open(RecurringPaymentForm(controller: c)),
+              ),
+              _cta(
+                context,
+                key: const ValueKey('monthly-payments-import'),
+                icon: Icons.auto_awesome_outlined,
+                label: 'Import',
+                onPressed: () => open(
+                  SavingsImportPage(
+                    controller: c,
+                    initialScope: SavingsImportScope.recurring,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (due.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: SbSpace.xl),
+            child: Column(
+              spacing: SbSpace.xs,
+              children: [
+                Text(
+                  'No monthly payments in $label.',
+                  key: const ValueKey('monthly-payments-empty'),
+                  textAlign: TextAlign.center,
+                  style: SbType.body.style.copyWith(color: sb.textSecondary),
+                ),
+                Text(
+                  'Add one, or import a bill, statement or loan schedule.',
+                  textAlign: TextAlign.center,
+                  style: SbType.footnote.style.copyWith(
+                    color: sb.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          _card(
+            key: const ValueKey('savings-monthly-list'),
+            children: [
+              for (final p in due)
+                InkWell(
+                  key: ValueKey('savings-monthly-item-${p.id}'),
+                  onTap: c.saving
+                      ? null
+                      : () => open(
+                          RecurringPaymentForm(controller: c, payment: p),
+                        ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: _row(
+                      context,
+                      p.label,
+                      m(p.amount),
+                      caption: [
+                        p.groupLabel ?? 'Other',
+                        if (p.dayOfMonth != null) 'day ${p.dayOfMonth}',
+                      ].join(' · '),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
   }
 }
 
@@ -1374,8 +2648,16 @@ class _SavingsHistoryPageState extends State<SavingsHistoryPage> {
 /// RN `SavingsImportScreen.tsx` over the deterministic text rung: paste,
 /// analyze, review and select, then confirm. Cancelling writes nothing.
 class SavingsImportPage extends StatefulWidget {
-  const SavingsImportPage({required this.controller, super.key});
+  const SavingsImportPage({
+    required this.controller,
+    this.initialScope = SavingsImportScope.all,
+    super.key,
+  });
   final BudgetController controller;
+
+  /// RN SavingsImport `scope`: income from the Income tab, recurring from
+  /// Monthly payments.
+  final SavingsImportScope initialScope;
 
   @override
   State<SavingsImportPage> createState() => _SavingsImportPageState();
@@ -1383,7 +2665,7 @@ class SavingsImportPage extends StatefulWidget {
 
 class _SavingsImportPageState extends State<SavingsImportPage> {
   final _text = TextEditingController();
-  SavingsImportScope _scope = SavingsImportScope.all;
+  late SavingsImportScope _scope = widget.initialScope;
   SavingsImportDraft? _draft;
   String? _job;
   final _off = <String>{};
