@@ -32,7 +32,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-SUB-01 | Purchase and restore change entitlement; cancellation/expiry/offline cache behave consistently. | unit + store sandbox | Open |
 | AC-OBS-01 | Runtime error and product event arrive with release context but without secrets or financial fields. | integration | Open |
 | AC-DATA-01 | Export opens successfully and local/account deletion removes every owned record and key. | integration + journey | **Pass (Flutter, Android)** 2026-12-05 stand `da1205174259-r1`, `da1205174404-r2`; journey `dt12051831-f2cc`, `dt12051846-9579` at `1165678` (app code identical to main), see below |
-| AC-UI-01 | Critical flows pass phone/tablet responsive, keyboard, screen-reader labels, dark mode, and offline/error checks. | component + visual/native | Open |
+| AC-UI-01 | Critical flows pass phone/tablet responsive, keyboard, screen-reader labels, dark mode, and offline/error checks. | component + visual/native | **Pass (Flutter, Android + host tablet)** 2026-12-05 journey `uq12051935-47b1`, `uq12051939-3646` at main `7abfbf3`; no iPad simulator pass, see below |
 
 ## Email sign-in and online session lifecycle
 
@@ -661,3 +661,32 @@ Gaps:
 - RN only logs out after account deletion; the port wipes the device, per SB-DATA-1.
 - Deletion of a sole-member household cannot be observed from the client.
 - "Opens successfully" means the share sheet appeared and the staged file read back.
+
+## AC-UI-01 quality pass · 2026-12-05
+
+Governing: SB-QUALITY-1. RN e112797 has almost no accessibility labels, so the baseline is the authority.
+
+`test/ui_quality/` holds 61 tests. Every critical flow is rendered on phone (390×844) and tablet (1024×1366), in light and dark, plus a phone at font scale 2.0:
+- sign-in, vault and lock;
+- dashboard, transaction editor, spending list;
+- planning, savings, pension and wishes;
+- households, backup, data & privacy.
+
+Each render checks for no layout errors, the Android and iOS tap-target, labeled-tap-target and text-contrast guidelines, and a label on every interactive control. 14 keyboard tests cover Tab traversal plus Enter/Space activation. Offline and error states are checked too.
+
+Failures fixed:
+- 15 overflows at font 2.0;
+- 5 missing labels and 8 small tap targets, all on the invite-key field;
+- 1 off-screen account-deletion error.
+
+Device screenshots also showed nav and tab labels breaking mid-word at font 2.0. The nav now shows icons only when its labels do not fit, with semantics kept, and the tab rows scroll.
+
+The Android journey visits 39 screens in light and dark at font 2.0, offline, with semantics checks and screenshots. Runs:
+- `uq12051907-1900`, `uq12051926-9112`: FAIL (journey-script bugs);
+- `uq12051935-47b1`, `uq12051939-3646`: PASS at `7abfbf3`.
+
+Limits:
+- Tablet coverage is host-only; no iPad simulator pass was run.
+- TalkBack itself is not driven; its semantics data is checked.
+- Keyboard and the lock screen are host-only.
+- The planning sort and savings scenario labels may wrap at font 2.0.
