@@ -260,7 +260,12 @@ Future<void> _tour(WidgetTester tester, {required bool signOut}) async {
   await _homeTab(tester, 'Dashboard');
 
   _reach('households');
-  await _shell.more(tester, 'settings-row-household-members');
+  await _homeTab(tester, 'More');
+  await _inspect(tester, 'more');
+  await _tap(
+    tester,
+    find.byKey(const ValueKey('settings-row-household-members')),
+  );
   await _waitFor(tester, find.text('Join a household'));
   await _inspect(tester, 'households');
   await _tap(tester, find.byKey(const Key('households-join')));

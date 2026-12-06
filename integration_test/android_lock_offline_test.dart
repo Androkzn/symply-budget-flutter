@@ -118,6 +118,10 @@ Future<void> _offlineSetup(WidgetTester tester) async {
   await _registerAndSignIn(tester);
   await _createBudget(tester, 'Offline budget $_runId');
   await _acceptEnrollmentOffer(tester);
+  // _acceptEnrollmentOffer leaves the More tab selected (U2 shell: tabs keep
+  // their own state; Back only pops the pushed biometric settings page).
+  // Home has the "Add account" / "Add category" dashboard actions.
+  await _shell.tab(tester, 'Home');
   _reach('seed-budget');
   await _tapLabel(tester, 'Add account');
   await _enterKey(tester, 'name', _accountName);
