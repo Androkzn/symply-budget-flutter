@@ -516,7 +516,7 @@ Future<void> _signOut(WidgetTester tester) async {
   final before = await _me(token);
   _notes['meBeforeSignOut'] = before;
   _require('tokenLiveBeforeSignOut', before == 200);
-  await _shell.more(tester, 'settings-row-sign-out');
+  await _shell.signOut(tester);
   await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
   _require('sessionCleared', await store.read() == null);
   for (var attempt = 0; attempt < 40; attempt++) {

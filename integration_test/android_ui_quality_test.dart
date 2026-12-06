@@ -310,6 +310,9 @@ Future<void> _tour(WidgetTester tester, {required bool signOut}) async {
   if (!signOut) return;
   _reach('sign-out');
   await _shell.more(tester, 'settings-row-sign-out');
+  await _waitFor(tester, find.byKey(const ValueKey('sign-out-confirm-dialog')));
+  await _inspect(tester, 'sign-out-confirm');
+  await _tap(tester, find.byKey(const ValueKey('sign-out-confirm-ok')));
   await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
   await _inspect(tester, 'signed-out');
   await _enterLabel(tester, 'Email', _email);

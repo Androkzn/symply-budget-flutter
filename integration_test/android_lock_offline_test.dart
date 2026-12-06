@@ -237,7 +237,7 @@ Future<void> _lockSetup(WidgetTester tester) async {
     () => find.byKey(const Key('auth-biometric-skip')).evaluate().isEmpty,
   );
   _reach('settings-cancel');
-  await _shell.more(tester, 'settings-row-biometric');
+  await _shell.tab(tester, 'More'); // Face ID toggle is inline (U8)
   await _waitFor(tester, find.byKey(const Key('settings-toggle-biometric')));
   _require(
     'toggleOff',
@@ -259,7 +259,7 @@ Future<void> _lockSetup(WidgetTester tester) async {
   _await('finger-ok');
   await _waitFor(tester, find.text('Enabled for quick sign in'));
   _checks['enabledViaSettings'] = true;
-  await _tap(tester, find.byTooltip('Back'));
+  await _shell.tab(tester, 'Home');
   await _waitFor(tester, find.byType(BudgetHome));
   await _signOutToQuickSignIn(tester);
 }
@@ -336,14 +336,14 @@ Future<void> _biometricThenOff(WidgetTester tester) async {
     find.byKey(const Key('auth-biometric-skip')).evaluate().isEmpty,
   );
   _reach('setting-off');
-  await _shell.more(tester, 'settings-row-biometric');
+  await _shell.tab(tester, 'More'); // Face ID toggle is inline (U8)
   await _waitFor(tester, find.text('Enabled for quick sign in'));
   await _tapKey(tester, 'settings-toggle-biometric');
   await _waitFor(tester, find.text('Enable for faster login'));
-  await _tap(tester, find.byTooltip('Back'));
+  await _shell.tab(tester, 'Home');
   await _waitFor(tester, find.byType(BudgetHome));
   _reach('sign-out-off');
-  await _shell.more(tester, 'settings-row-sign-out');
+  await _shell.signOut(tester);
   await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
   _require('noQuickSignIn', find.byType(QuickSignInPage).evaluate().isEmpty);
 }
@@ -412,10 +412,10 @@ Future<void> _acceptEnrollmentOffer(WidgetTester tester) async {
     () => find.byKey(const Key('auth-biometric-enable')).evaluate().isEmpty,
   );
   _reach('enrollment-check');
-  await _shell.more(tester, 'settings-row-biometric');
+  await _shell.tab(tester, 'More'); // Face ID toggle is inline (U8)
   await _waitFor(tester, find.text('Enabled for quick sign in'));
   _checks['enrolledViaOffer'] = true;
-  await _tap(tester, find.byTooltip('Back'));
+  await _shell.tab(tester, 'Home');
   await _waitFor(tester, find.byType(BudgetHome));
 }
 
@@ -435,7 +435,7 @@ Future<void> _signOutToQuickSignIn(
     // Quick sign-in opens the local budget only; no online session exists.
     _require('noOnlineSession', token == null);
   }
-  await _shell.more(tester, 'settings-row-sign-out');
+  await _shell.signOut(tester);
   await _waitFor(tester, find.byType(QuickSignInPage));
   _require('sessionCleared', await store.read() == null);
   _require(

@@ -61,6 +61,14 @@ class ShellNav {
     await _pause(tester);
   }
 
+  /// More > Sign out, then "Sign out" on the confirm dialog (RN
+  /// SettingsScreen.tsx:192-198 handleSignOut, U8).
+  Future<void> signOut(WidgetTester tester) async {
+    await more(tester, 'settings-row-sign-out');
+    await _tap(tester, find.byKey(const ValueKey('sign-out-confirm-ok')));
+    await _pause(tester);
+  }
+
   /// Home header avatar (Profile), then the row with [key].
   Future<void> profile(WidgetTester tester, String key) async {
     await tab(tester, 'Home');
