@@ -95,6 +95,9 @@ class SyncScheduler extends ChangeNotifier {
 
   /// Whether a round is in flight right now (foreground or background).
   bool get inFlight => _flight != null;
+
+  /// Completes when the current round (if any) has finished.
+  Future<void> get settled => _flight ?? Future<void>.value();
   BudgetController? get budget => _budget;
 
   void attach(BudgetController? budget) {

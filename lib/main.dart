@@ -16,6 +16,7 @@ import 'households/household_runtime.dart';
 import 'households/households_page.dart';
 import 'lock/biometric_lock.dart';
 import 'lock/lock_pages.dart';
+import 'sync/background_entry.dart';
 import 'vault/vault_access.dart';
 import 'vault/vault_page.dart';
 
@@ -29,6 +30,7 @@ Future<void> main() async {
     biometric: lock,
   );
   await localAccess.restore(configuredBackend: runtime.backend);
+  unawaited(registerBackgroundSync());
   runApp(_RunApp(runtime: runtime, localAccess: localAccess, lock: lock));
 }
 

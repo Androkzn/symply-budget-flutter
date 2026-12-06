@@ -173,6 +173,18 @@ void main() {
     expect(h.engine.log, ['recover', 'sync']);
   });
 
+  test('joinInFlight reports the already-running round without a second',
+      () async {
+    final h = H();
+    h.engine.holdSync = Completer<void>();
+    h.scheduler.attach(h.budget);
+    await pumpEventQueue();
+    final run = h.task.run(joinInFlight: true);
+    h.engine.holdSync!.complete();
+    expect((await run).status, BackgroundSyncStatus.synced);
+    expect(h.engine.log, ['recover', 'sync']);
+  });
+
   test('kill mid-round then retry: next run re-runs recover+sync', () async {
     final h = H();
     h.scheduler.attach(h.budget);

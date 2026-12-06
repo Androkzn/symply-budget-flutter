@@ -46,11 +46,15 @@ class BackgroundSyncTask {
 
   /// Run one background wake. Concurrent calls share the same run
   /// (idempotent, single-flight). Never throws.
-  Future<BackgroundSyncResult> run() {
+  ///
+  /// With [joinInFlight] an already-running scheduler round is awaited and
+  /// reported instead of skipped as busy. The cold-start entry uses it: the
+  /// attach of a freshly unlocked budget IS the single round of that wake.
+  Future<BackgroundSyncResult> run({bool joinInFlight = false}) {
     final running = _flight;
     if (running != null) return running;
     late Future<BackgroundSyncResult> flight;
-    flight = _run().whenComplete(() {
+    flight = _run(joinInFlight).whenComplete(() {
       if (identical(_flight, flight)) _flight = null;
     });
     return _flight = flight;
@@ -64,7 +68,7 @@ class BackgroundSyncTask {
     }
   }
 
-  Future<BackgroundSyncResult> _run() async {
+  Future<BackgroundSyncResult> _run(bool joinInFlight) async {
     try {
       final budget = scheduler.budget;
       if (budget == null || budget.locked) {
@@ -85,9 +89,13 @@ class BackgroundSyncTask {
       }
       // A foreground round is already doing this work; never start a second.
       if (scheduler.inFlight) {
-        return const BackgroundSyncResult.skipped(BackgroundSkip.busy);
+        if (!joinInFlight) {
+          return const BackgroundSyncResult.skipped(BackgroundSkip.busy);
+        }
+        await scheduler.settled;
+      } else {
+        await scheduler.trigger();
       }
-      await scheduler.trigger();
       switch (scheduler.phase) {
         case SyncPhase.failed:
         case SyncPhase.stopped:
