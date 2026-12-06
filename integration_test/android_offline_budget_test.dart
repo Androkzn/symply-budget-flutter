@@ -577,7 +577,7 @@ Future<void> _addTransaction(
   String? destination,
 }) async {
   await _tab(tester, 'Spending');
-  await _tapLabel(tester, 'Add transaction');
+  await _openAddTransaction(tester);
   await _waitFor(tester, find.byKey(const ValueKey('field-amount')));
   if (kind != 'Expense') await _choose(tester, 'Transaction type', kind);
   await _choose(tester, 'Account', _chequing);
@@ -600,8 +600,8 @@ Future<void> _editTransaction(
   await _tab(tester, 'Spending');
   final edit = find.byWidgetPredicate(
     (widget) =>
-        widget is IconButton &&
-        (widget.tooltip ?? '').startsWith('Edit $payee on '),
+        widget is Tooltip &&
+        (widget.message ?? '').startsWith('Edit $payee on '),
   );
   await _tap(tester, edit);
   await _waitFor(tester, find.text('Edit transaction'));
@@ -833,3 +833,10 @@ Future<void> _write(String verdict) async {
 }
 
 const _shell = ShellNav(_tap, _settle);
+
+/// U5: the Spending add flows sit behind the RN "+ Add" corner FAB
+/// (budget-add-menu) and its sheet.
+Future<void> _openAddTransaction(WidgetTester tester) async {
+  await _tap(tester, find.byKey(const ValueKey('budget-add-menu')));
+  await _tap(tester, find.byKey(const ValueKey('add-sheet-transaction')));
+}

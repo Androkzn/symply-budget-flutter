@@ -161,10 +161,7 @@ void main() {
 
           _reach('offline-add-expense');
           await _tab(tester, 'Spending');
-          await _tap(
-            tester,
-            find.widgetWithText(OutlinedButton, 'Add transaction'),
-          );
+          await _openAddTransaction(tester);
           await _enterKey(tester, 'amount', '12.34');
           await _enterKey(tester, 'payee', 'Synthetic offline market');
           await _save(tester);
@@ -512,4 +509,11 @@ void _report(String verdict) {
       flush: true,
     )
     ..renameSync(result.path);
+}
+
+/// U5: the Spending add flows sit behind the RN "+ Add" corner FAB
+/// (budget-add-menu) and its sheet.
+Future<void> _openAddTransaction(WidgetTester tester) async {
+  await _tap(tester, find.byKey(const ValueKey('budget-add-menu')));
+  await _tap(tester, find.byKey(const ValueKey('add-sheet-transaction')));
 }

@@ -184,7 +184,7 @@ Future<void> _setup(WidgetTester tester) async {
   await _enterKey(tester, 'name', 'Groceries');
   await _save(tester);
   await _homeTab(tester, 'Spending');
-  await _tapLabel(tester, 'Add transaction');
+  await _openAddTransaction(tester);
   await _waitFor(tester, find.byKey(const ValueKey('field-amount')));
   await _choose(tester, 'Account', 'Chequing');
   await _choose(tester, 'Category', 'Groceries');
@@ -211,21 +211,20 @@ Future<void> _tour(WidgetTester tester, {required bool signOut}) async {
   await _inspect(tester, 'dashboard');
   await _homeTab(tester, 'Spending');
   await _inspect(tester, 'spending');
-  await _tapLabel(tester, 'Add transaction');
+  await _openAddTransaction(tester);
   await _waitFor(tester, find.byKey(const ValueKey('field-amount')));
   await _inspect(tester, 'add-transaction');
   await _back(tester, () => find.byKey(const ValueKey('field-amount')));
   await _tap(
     tester,
     find.byWidgetPredicate(
-      (w) =>
-          w is IconButton && (w.tooltip ?? '').startsWith('Edit Corner store'),
+      (w) => w is Tooltip && (w.message ?? '').startsWith('Edit Corner store'),
     ),
   );
   await _waitFor(tester, find.text('Edit transaction'));
   await _inspect(tester, 'edit-transaction');
   await _back(tester, () => find.text('Edit transaction'));
-  await _tapLabel(tester, 'Filter & select');
+  await _tap(tester, find.byKey(const ValueKey('spending-see-all')));
   await _waitFor(tester, find.byType(SpendingListPage));
   await _inspect(tester, 'spending-list');
   await _back(tester, () => find.byType(SpendingListPage));
@@ -618,3 +617,10 @@ Future<void> _write(String verdict) async {
 }
 
 const _shell = ShellNav(_tap, _settle);
+
+/// U5: the Spending add flows sit behind the RN "+ Add" corner FAB
+/// (budget-add-menu) and its sheet.
+Future<void> _openAddTransaction(WidgetTester tester) async {
+  await _tap(tester, find.byKey(const ValueKey('budget-add-menu')));
+  await _tap(tester, find.byKey(const ValueKey('add-sheet-transaction')));
+}

@@ -152,7 +152,7 @@ Future<void> _offlineUnlock(
   _require('totalsMatchSetup', _sameTotals(before, input['before']));
   _reach('add-expense');
   await _tab(tester, 'Spending');
-  await _tapLabel(tester, 'Add transaction');
+  await _openAddTransaction(tester);
   await _enterKey(tester, 'amount', '12.34');
   await _enterKey(tester, 'payee', _offlinePayee);
   await _save(tester);
@@ -660,3 +660,10 @@ Future<void> _write(String verdict) async {
 }
 
 const _shell = ShellNav(_tap, _settle);
+
+/// U5: the Spending add flows sit behind the RN "+ Add" corner FAB
+/// (budget-add-menu) and its sheet.
+Future<void> _openAddTransaction(WidgetTester tester) async {
+  await _tap(tester, find.byKey(const ValueKey('budget-add-menu')));
+  await _tap(tester, find.byKey(const ValueKey('add-sheet-transaction')));
+}

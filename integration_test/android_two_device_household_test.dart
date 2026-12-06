@@ -187,7 +187,7 @@ Future<void> _ownerSetup(WidgetTester tester) async {
   await _enterKey(tester, 'name', _categoryName);
   await _save(tester);
   await _tab(tester, 'Spending');
-  await _tapLabel(tester, 'Add transaction');
+  await _openAddTransaction(tester);
   await _enterKey(tester, 'amount', _expenseAmount);
   await _enterKey(tester, 'payee', _preInvitePayee);
   if (_canary['note'] case final String note) {
@@ -365,15 +365,15 @@ Future<void> _offlineEdit(WidgetTester tester) async {
   final before = _ids(_budget(tester));
   _reach('offline-add-expense');
   await _tab(tester, 'Spending');
-  await _tapLabel(tester, 'Add transaction');
+  await _openAddTransaction(tester);
   await _enterKey(tester, 'amount', _offlineAmount);
   await _enterKey(tester, 'payee', _offlinePayee);
   await _save(tester);
   _reach('offline-edit-shared-expense');
   final edit = find.byWidgetPredicate(
     (widget) =>
-        widget is IconButton &&
-        (widget.tooltip ?? '').startsWith('Edit ${_input['contestedPayee']} '),
+        widget is Tooltip &&
+        (widget.message ?? '').startsWith('Edit ${_input['contestedPayee']} '),
   );
   await _tap(tester, edit);
   await _enterKey(tester, 'payee', _editPayee);
@@ -1804,3 +1804,10 @@ Future<void> _write(String verdict) async {
 }
 
 const _shell = ShellNav(_tap, _settle);
+
+/// U5: the Spending add flows sit behind the RN "+ Add" corner FAB
+/// (budget-add-menu) and its sheet.
+Future<void> _openAddTransaction(WidgetTester tester) async {
+  await _tap(tester, find.byKey(const ValueKey('budget-add-menu')));
+  await _tap(tester, find.byKey(const ValueKey('add-sheet-transaction')));
+}
