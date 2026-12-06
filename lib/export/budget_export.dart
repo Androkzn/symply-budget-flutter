@@ -1,5 +1,8 @@
 // RN e112797: exportSelection, budgetLedgerExport and xlsxWriter. Flutter's
 // supported ledger schema differs; only actual supported tables are exported.
+// Every EntityKind belongs to exactly one section ([exportSectionKinds]); RN
+// exportSelection.ts:63-163 lists planning, sub-budgets, income, recurring,
+// savings goals, registered accounts and wishes as sections of their own.
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -15,6 +18,103 @@ enum ExportSection {
   transfers,
   categories,
   monthlyBudgets,
+  // Appended: saved selections are keyed by name and new sections default on.
+  planning,
+  savings,
+  pension,
+  wishes,
+}
+
+/// Which ledger kinds each section exports. Together they cover every
+/// [EntityKind]; test/export/budget_export_test.dart pins that.
+const exportSectionKinds = <ExportSection, List<EntityKind>>{
+  ExportSection.summary: [EntityKind.settings],
+  ExportSection.accounts: [EntityKind.account],
+  ExportSection.spending: [EntityKind.transaction],
+  ExportSection.income: [EntityKind.transaction],
+  ExportSection.transfers: [EntityKind.transaction],
+  ExportSection.categories: [EntityKind.categoryGroup, EntityKind.category],
+  ExportSection.monthlyBudgets: [EntityKind.monthBudget],
+  ExportSection.planning: [
+    EntityKind.monthGoal,
+    EntityKind.subBudget,
+    EntityKind.plannedItem,
+  ],
+  ExportSection.savings: [
+    EntityKind.savingsIncome,
+    EntityKind.savingsSpending,
+    EntityKind.savingsGoal,
+    EntityKind.savingsRecurring,
+    EntityKind.savingsIncomeTemplate,
+    EntityKind.savingsTarget,
+  ],
+  ExportSection.pension: [
+    EntityKind.pensionAccount,
+    EntityKind.pensionTransaction,
+  ],
+  ExportSection.wishes: [EntityKind.wish, EntityKind.wishEntry],
+};
+
+const _kindTableNames = <EntityKind, String>{
+  EntityKind.monthGoal: 'Month Goals',
+  EntityKind.subBudget: 'Sub-budgets',
+  EntityKind.plannedItem: 'Planned Items',
+  EntityKind.savingsIncome: 'Savings Income',
+  EntityKind.savingsSpending: 'Savings Spending',
+  EntityKind.savingsGoal: 'Savings Goals',
+  EntityKind.savingsRecurring: 'Recurring Payments',
+  EntityKind.savingsIncomeTemplate: 'Income Templates',
+  EntityKind.savingsTarget: 'Savings Targets',
+  EntityKind.pensionAccount: 'Registered Accounts',
+  EntityKind.pensionTransaction: 'Registered Transactions',
+  EntityKind.wish: 'Wishes',
+  EntityKind.wishEntry: 'Wish Entries',
+};
+
+/// One row per live record of [kind], sorted by id; one column per schema
+/// field (Money split into `_minor` and `_currency`), then any extra stored
+/// field in name order. Nested values are canonical JSON, so the same ledger
+/// always produces the same bytes.
+ExportTable _kindTable(BudgetView view, EntityKind kind) {
+  final schema = entityFieldSchema(kind);
+  final records = [...view.of(kind).where((e) => !e.deleted)]
+    ..sort((a, b) => a.id.compareTo(b.id));
+  final extra = <String>{
+    for (final r in records)
+      ...r.fields.keys.where((k) => !schema.containsKey(k)),
+  }.toList()..sort();
+  Object? plain(Object? value) => switch (value) {
+    null => null,
+    bool b => b ? 1 : 0,
+    num() || String() => value,
+    _ => canonicalJson(value),
+  };
+  return ExportTable(
+    _kindTableNames[kind]!,
+    [
+      'id',
+      for (final f in schema.entries)
+        ...(f.value ? ['${f.key}_minor', '${f.key}_currency'] : [f.key]),
+      ...extra,
+    ],
+    [
+      for (final r in records)
+        [
+          r.id,
+          for (final f in schema.entries)
+            ...(f.value
+                ? switch (r.fields[f.key]) {
+                    null => [null, null],
+                    final money => [
+                      Money.fromJson(money).minor,
+                      Money.fromJson(money).currency,
+                    ],
+                  }
+                : [plain(r.fields[f.key])]),
+          for (final k in extra) plain(r.fields[k]),
+        ],
+    ],
+  );
 }
 
 extension ExportSectionLabel on ExportSection {
@@ -26,6 +126,10 @@ extension ExportSectionLabel on ExportSection {
     ExportSection.transfers => 'Transfers',
     ExportSection.categories => 'Categories',
     ExportSection.monthlyBudgets => 'Monthly Budgets',
+    ExportSection.planning => 'Planning',
+    ExportSection.savings => 'Savings',
+    ExportSection.pension => 'Registered Accounts',
+    ExportSection.wishes => 'Wishes',
   };
 }
 
@@ -185,6 +289,17 @@ List<ExportTable> budgetExportTables(
       ),
     );
   }
+  for (final section in const [
+    ExportSection.planning,
+    ExportSection.savings,
+    ExportSection.pension,
+    ExportSection.wishes,
+  ]) {
+    if (!selected.contains(section)) continue;
+    for (final kind in exportSectionKinds[section]!) {
+      tables.add(_kindTable(view, kind));
+    }
+  }
   return List.unmodifiable(tables);
 }
 
@@ -318,7 +433,11 @@ Uint8List workbookXlsx(List<ExportTable> tables) {
   for (var i = 0; i < tables.length; i++) {
     add('xl/worksheets/sheet${i + 1}.xml', _sheet(tables[i]));
   }
-  return Uint8List.fromList(ZipEncoder().encode(archive)!);
+  // A fixed entry time (the DOS epoch) makes equal tables produce equal bytes;
+  // the export time is in the Summary sheet, not in zip metadata.
+  return Uint8List.fromList(
+    ZipEncoder().encode(archive, modified: DateTime.utc(1980))!,
+  );
 }
 
 void _validate(List<ExportTable> tables) {
