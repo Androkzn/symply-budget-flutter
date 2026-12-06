@@ -19,6 +19,7 @@ class SpendingListPage extends StatefulWidget {
     required this.controller,
     required this.month,
     this.onOpen,
+    this.initialFilter = const SpendingFilter(),
   });
 
   final BudgetController controller;
@@ -27,13 +28,17 @@ class SpendingListPage extends StatefulWidget {
   final String month;
   final void Function(BudgetEntity transaction)? onOpen;
 
+  /// Starting filter, e.g. one category when opened from a Home
+  /// "Spending by category" row (RN onCategoryPress drill-down).
+  final SpendingFilter initialFilter;
+
   @override
   State<SpendingListPage> createState() => _SpendingListPageState();
 }
 
 class _SpendingListPageState extends State<SpendingListPage> {
   final _search = TextEditingController();
-  var _filter = const SpendingFilter();
+  late var _filter = widget.initialFilter;
   bool _allMonths = false;
   bool _selecting = false;
   final _selected = <String>{};
