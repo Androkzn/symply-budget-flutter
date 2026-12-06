@@ -1,3 +1,4 @@
+import '../planning/planning_model.dart' show monthCap;
 import 'savings_model.dart';
 
 /// Pure savings projections over one [SavingsLedger]. Ports of RN `e112797`
@@ -696,6 +697,8 @@ int? _median(List<int> v) {
   return s.length.isOdd ? s[mid] : roundDiv(s[mid - 1] + s[mid], 2);
 }
 
+int _max0(int v) => v < 0 ? 0 : v;
+
 /// Deterministic cash-flow forecast for [year] as seen from `nowYear`/`nowMonth`
 /// (scenarioProjection.ts:30-191 over localSavingsProjector.ts:690-1031).
 SavingsProjection savingsProjection(
@@ -921,12 +924,20 @@ SavingsProjection savingsProjection(
           'Future income entries are treated as that month’s full income plan; check that all paychecks are entered.',
         );
       }
-      // No planned (Planning-tab) budget exists in this ledger: the spending
-      // estimate comes from history alone (scenarioProjection.ts:109-118).
-      final estimatedSpend = quantile(spendHistory, sc.spendQ);
+      // The month's Planning cap anchors Base; history dispersion supplies
+      // the scenario spread (scenarioProjection.ts:103-118).
+      final planned = monthCap(l.view, monthKey(year, m))?.minorUnits;
+      final medianSpend = quantile(spendHistory, 2);
+      final estimatedSpend = planned != null
+          ? _max0(planned + quantile(spendHistory, sc.spendQ) - medianSpend)
+          : quantile(spendHistory, sc.spendQ);
       final floor = l.spendIn(p).total;
       final spending = floor > estimatedSpend ? floor : estimatedSpend;
-      final spendingSource = recent.isNotEmpty ? 'history' : 'missing';
+      final spendingSource = planned != null
+          ? 'budget'
+          : recent.isNotEmpty
+          ? 'history'
+          : 'missing';
       if (spendingSource == 'missing') {
         warnings.add(
           'Some months have no variable-spending estimate. The forecast may overstate savings.',

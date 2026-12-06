@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
+import 'package:symply_budget_flutter/planning/planning_actions.dart' show PlanningActions;
 import 'package:symply_budget_flutter/savings/savings_actions.dart';
 
 String _id(int v) =>
@@ -625,6 +626,32 @@ void main() {
           3,
         ),
       );
+    });
+
+    test('a Planning month cap anchors Base spending '
+        '(scenarioProjection.ts:103-118)', () async {
+      final before = c.savingsProjectionFor(2026);
+      final future = before.months.firstWhere(
+        (m) => m.status == MonthStatus.future,
+      );
+      expect(future.breakdown!.spendingSource, isNot('budget'));
+      await c.setMonthCap(
+        '2026-${future.month.toString().padLeft(2, '0')}',
+        _m(777700),
+      );
+      final after = c.savingsProjectionFor(2026);
+      final m = after.months[future.month - 1];
+      expect(m.breakdown!.spendingSource, 'budget');
+      expect(m.breakdown!.spending, 777700);
+      expect(
+        m.projectedNet,
+        m.breakdown!.income - m.breakdown!.recurring - 777700,
+      );
+      // Other months keep their history-based estimate.
+      final other = before.months.firstWhere(
+        (x) => x.status == MonthStatus.future && x.month != future.month,
+      );
+      expect(after.months[other.month - 1].projectedNet, other.projectedNet);
     });
 
     test('a cleared target or deleted applied row can be set again '
