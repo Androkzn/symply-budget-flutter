@@ -502,6 +502,7 @@ class SpendingSection extends StatelessWidget {
                           style: SbType.footnote.style.copyWith(
                             fontWeight: FontWeight.w600,
                             color: primary,
+                            fontFamily: _appFont(context),
                           ),
                         ),
                         Icon(Icons.chevron_right, size: 16, color: primary),
@@ -881,12 +882,20 @@ class SpendingAddFab extends StatelessWidget {
         icon: const Icon(Icons.add_circle_outline),
         label: Text(
           'Add',
-          style: SbType.headline.style.copyWith(color: scheme.onPrimary),
+          style: SbType.headline.style.copyWith(
+            color: scheme.onPrimary,
+            fontFamily: _appFont(context),
+          ),
         ),
       ),
     );
   }
 }
+
+/// Button themes set a label style without a family; pin the app text
+/// font so the label never falls back (host screenshot showed boxes, U5).
+String? _appFont(BuildContext context) =>
+    Theme.of(context).textTheme.bodyMedium?.fontFamily;
 
 String _titleCase(String text) =>
     '${text[0].toUpperCase()}${text.substring(1)}';

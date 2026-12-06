@@ -187,7 +187,14 @@ class _BudgetHomeState extends State<BudgetHome> {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, sbTabBarInset(context)),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              // Spending: room for the + Add FAB so the last row's amount
+              // is never under it (host screenshot, U5).
+              sbTabBarInset(context) + (_tab == 2 ? 72 : 0),
+            ),
             child: Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
