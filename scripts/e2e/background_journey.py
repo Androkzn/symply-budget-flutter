@@ -99,14 +99,17 @@ class BackgroundJourney(ob.BudgetJourney):
         before = len(self.read_log())
         expect_total = before + 1
         tried: list[str] = []
-        for _ in range(4):
+        self.kill_background(label)
+        # A cold process start makes WorkManager reschedule everything (new job
+        # ids, cancelling the forced one), so keep that process and force the
+        # NEW ids: still an OS-started background process, not the UI.
+        for _ in range(8):
             ids = [i for i in self.job_ids() if i not in self.used_jobs]
             if not ids:
                 break
             job = ids[0]
             self.used_jobs.add(job)
             tried.append(job)
-            self.kill_background(label)
             self.rec.run(
                 td.adb(self.serial, "shell", "cmd", "jobscheduler", "run", "-f", "-n", "androidx.work.systemjobscheduler", td.PACKAGE, job),
                 label=f"{label}-run-job-{job}",
