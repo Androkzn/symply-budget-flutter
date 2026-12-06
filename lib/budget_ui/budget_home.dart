@@ -29,6 +29,7 @@ class BudgetHome extends StatefulWidget {
     this.householdsBuilder,
     this.securityBuilder,
     this.onBackup,
+    this.dataBuilder,
   });
 
   final BudgetController controller;
@@ -41,6 +42,9 @@ class BudgetHome extends StatefulWidget {
 
   /// Opens encrypted backup and restore; absent when the app has no vault.
   final Future<void> Function(BuildContext context)? onBackup;
+
+  /// SB-DATA-1 "Data & privacy" (erase this device, delete account).
+  final WidgetBuilder? dataBuilder;
 
   @override
   State<BudgetHome> createState() => _BudgetHomeState();
@@ -220,6 +224,16 @@ class _BudgetHomeState extends State<BudgetHome> {
                         : () => Navigator.of(context)
                               .push<void>(MaterialPageRoute(builder: security)),
                     icon: const Icon(Icons.fingerprint),
+                  ),
+                if (widget.dataBuilder case final data?)
+                  IconButton(
+                    tooltip: 'Data & privacy',
+                    onPressed: busy
+                        ? null
+                        : () =>
+                              Navigator.of(context)
+                                  .push<void>(MaterialPageRoute(builder: data)),
+                    icon: const Icon(Icons.privacy_tip_outlined),
                   ),
                 IconButton(
                   tooltip: 'Sign out',
