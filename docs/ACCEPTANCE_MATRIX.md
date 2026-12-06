@@ -20,7 +20,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-PENSION-01 | Pension contributions, accounts, goals, members, import, and backfill preserve totals and ownership. | domain + journey | **Pass (Flutter, Android)** 2026-12-05 `pn12051633-b63d`, `pn12051636-647a` at main `5e23041`, see below |
 | AC-MORT-01 | Shared golden vectors cover zero-rate, Canadian fixed, variable, accelerated, renewal, and trigger-rate mortgages. | golden-vector unit | **Pass (Flutter)** 2026-12-05, see below |
 | AC-WISH-01 | Wish lifecycle and collaboration converge across two devices. | domain + journey | **Pass (Flutter, Android)** 2026-12-05 `wd12051550-f455`, `wd12051603-9b56` (`9579bc9`), `wd12051620-4932` at main `5e23041`, see below |
-| AC-AI-01 | BYOK consent/key lifecycle and entitlement gates fail closed and never leak provider keys. | unit + API integration | Open |
+| AC-AI-01 | BYOK consent/key lifecycle and entitlement gates fail closed and never leak provider keys. | unit + API integration | Local layer Pass (Flutter) 2026-12-05 at merge; **API half blocked: openapi has no AI/entitlement operations**, see below |
 | AC-AI-02 | Receipt/document extraction remains a draft until confirmation; cancellation persists nothing. | integration + journey | Open |
 | AC-BACKUP-01 | Backup/restore round-trips supported data; wrong phrase, corrupt header, and unsupported version fail cleanly. | integration + native | **Pass (Flutter, Android)** 2026-12-05 `bk12051233-71ab`, `bk12051237-6dd0` (branch `d19b1a5`), `bk12051251-6f7b` (integrated main `f9691d1`), see below |
 | AC-BACKUP-02 | Drive backup upload/list/restore and offline/error fallback preserve the local recovery path. | integration + native | Open |
@@ -690,3 +690,25 @@ Limits:
 - TalkBack itself is not driven; its semantics data is checked.
 - Keyboard and the lock screen are host-only.
 - The planning sort and savings scenario labels may wrap at font 2.0.
+
+## AC-AI-01 BYOK local layer · 2026-12-05
+
+`lib/ai/` holds:
+- a provider key vault: scoped secure storage, a failed read throws, delete clears the key, consent, model and active provider;
+- consent per provider with a version (re-key keeps it; a failed consent write rolls the key back);
+- a model and provider preference;
+- an entitlement gate that fails closed.
+
+The gate denies on: features off, provider off, no answer, offline, stale (more than 15 min), expired lease, server denial, no key, no consent.
+
+The tests (`test/ai/ai_byok_test.dart`, 20) prove the key never appears in exceptions, logs, the vault, the relay outbox, the backup payload or any export.
+
+RN e112797 sources: `aiKeyVault.ts:17-80`, `aiProviderSecrets.ts:18-37`, `app/ai-access/connect.tsx`, `aiAccess.ts:120-124`, `useAIEntitlement.ts:60-64,104`.
+
+Deviations:
+- Delete throws on failure, where RN swallows the error.
+- Consent is stored on the device, because RN keeps it on the server and there is no contract for that.
+
+Blocked:
+- `specification/openapi.yaml` has no `/ai-access`, `/ai-credentials`, `/ai-preferences`, `/ai-models` or `ai-usage` operations, so the API-integration half, key sharing and usage visibility cannot be built without inventing a contract.
+- No settings screen hosts the entry yet; the RN placement is the Settings/More row.
