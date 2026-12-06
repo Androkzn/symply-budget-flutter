@@ -8,6 +8,9 @@ import '../domain/operations.dart';
 import '../domain/projections.dart';
 import '../domain/state.dart';
 import '../domain/validation.dart';
+import '../savings/savings_actions.dart'
+    show SavingsLedger, savingsOverview, savingsProjection, savingsTrend;
+import 'home_dashboard.dart';
 import 'mortgage_page.dart';
 import 'spending_list_page.dart';
 import '../export/export_page.dart';
@@ -213,35 +216,120 @@ class _BudgetHomeState extends State<BudgetHome> {
   String _money(Money m) =>
       formatMoney(m, displayCurrency: widget.controller.view.currency);
 
-  List<Widget> _dashboard(BudgetView view, MonthSummary summary) => [
-    _totals(summary),
-    const _Heading('Accounts'),
-    const Text('Current balances · all dates'),
-    if (view.accounts.isEmpty)
-      const _Notice('Start with an account and its opening balance.'),
-    for (final account in view.accounts)
-      Card(
-        child: ListTile(
-          leading: const Icon(Icons.account_balance_wallet_outlined),
-          title: Text(account.name),
-          subtitle: Text(
-            '${account.type}${account.archived ? ' · Archived' : ''}',
-          ),
-          trailing: Text(
-            _money(accountBalance(view, account.id)),
-            key: ValueKey('balance-${account.id}'),
+  String _minor(int minor) => formatMinor(
+    minor,
+    widget.controller.view.currency,
+    displayCurrency: widget.controller.view.currency,
+  );
+
+  /// RN BudgetDashboardView.tsx order: Left card, Savings summary, Cashflow
+  /// trend, Spending by category (Insights: NOTES proposal P1). Accounts,
+  /// the add buttons and Recent activity are Flutter-only and stay below
+  /// (NOTES D3).
+  List<Widget> _dashboard(BudgetView view, MonthSummary summary) {
+    final year = int.parse(_month.substring(0, 4));
+    final month = int.parse(_month.substring(5, 7));
+    final now = widget.controller.currentMonth;
+    final ledger = SavingsLedger.from(view, currentMonth: now);
+    final overview = savingsOverview(ledger, year, month);
+    final projection = savingsProjection(
+      ledger,
+      year,
+      nowYear: int.parse(now.substring(0, 4)),
+      nowMonth: int.parse(now.substring(5, 7)),
+    );
+    final today = DateTime.now();
+    final currentPeriod =
+        '${today.year.toString().padLeft(4, '0')}-'
+        '${today.month.toString().padLeft(2, '0')}';
+    void toSavings() => setState(() => _tab = 1);
+    return [
+      const SizedBox(height: SbSpace.base),
+      HomeBalanceCard(
+        balance: homeBalance(view, summary),
+        year: year,
+        month: month,
+        today: today,
+        money: _money,
+      ),
+      HomeSavingsSummary(
+        overview: overview,
+        projection: (
+          year: projection.year,
+          yearEnd: projection.projectedYearEnd,
+          cashFlowYearEnd: projection.projectedCashFlowYearEnd,
+        ),
+        money: _minor,
+        onOpenOverview: toSavings,
+        onOpenProjection: toSavings,
+        onAddIncome: toSavings,
+      ),
+      HomeCashflowTrend(
+        trend: savingsTrend(ledger, year, 12, 12),
+        year: year,
+        viewedPeriod: _month,
+        currentPeriod: currentPeriod,
+        money: _minor,
+        axisMoney: (minor) => formatMoney(
+          Money(minor, currency: view.currency),
+          displayCurrency: view.currency,
+          abbreviate: true,
+        ),
+        onMonthTap: widget.controller.saving
+            ? null
+            : (y, m) => setState(
+                () => _month =
+                    '${y.toString().padLeft(4, '0')}-${m.toString().padLeft(2, '0')}',
+              ),
+      ),
+      HomeCategorySpending(
+        rows: buildCategorySpendingRows(summary),
+        totalSpent: summary.totals.spent.minor,
+        month: month,
+        money: _minor,
+        onOpen: (row) => Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => SpendingListPage(
+              controller: widget.controller,
+              month: _month,
+              initialFilter: SpendingFilter(
+                categoryIds: row.categoryIds.toSet(),
+              ),
+              onOpen: (t) => _open(_EditorKind.transaction, entity: t),
+            ),
           ),
         ),
       ),
-    _action('Add account', Icons.add, () => _open(_EditorKind.account)),
-    const _Heading('Category progress'),
-    if (summary.categories.isEmpty)
-      const _Notice('Create a category, then plan your monthly allocation.'),
-    for (final line in summary.categories) _categoryCard(line),
-    _action('Add category', Icons.add, () => _open(_EditorKind.category)),
-    const _Heading('Recent activity'),
-    ..._activity(view, limit: 5),
-  ];
+      const _Heading('Accounts'),
+      const Text('Current balances · all dates'),
+      if (view.accounts.isEmpty)
+        const _Notice('Start with an account and its opening balance.'),
+      for (final account in view.accounts)
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.account_balance_wallet_outlined),
+            title: Text(account.name),
+            subtitle: Text(
+              '${account.type}${account.archived ? ' · Archived' : ''}',
+            ),
+            trailing: Text(
+              _money(accountBalance(view, account.id)),
+              key: ValueKey('balance-${account.id}'),
+            ),
+          ),
+        ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          _action('Add account', Icons.add, () => _open(_EditorKind.account)),
+          _action('Add category', Icons.add, () => _open(_EditorKind.category)),
+        ],
+      ),
+      const _Heading('Recent activity'),
+      ..._activity(view, limit: 5),
+    ];
+  }
 
   Widget _totals(MonthSummary summary) => LayoutBuilder(
     builder: (context, constraints) => Wrap(

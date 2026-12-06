@@ -86,7 +86,7 @@ void main() {
     await c.setMonthCap('2026-07', const Money(50000));
     await _mount(tester, BudgetHome(controller: c, onLock: c.lock));
     final dashboard = {
-      for (final k in ['Spent', 'Budgeted', 'Income'])
+      for (final k in ['Spent', 'Budgeted', 'Remaining', 'Income'])
         k: _text(tester, 'total-$k'),
     };
     // Home shows RN whole units (U3); the planning page still shows cents
@@ -95,7 +95,10 @@ void main() {
     await _mount(tester, PlanningPage(controller: c));
     expect(_text(tester, 'planning-month'), 'July 2026');
     expect(dashboard['Spent'], formatMoney(totals.spent));
-    expect(dashboard['Budgeted'], formatMoney(totals.budgeted));
+    // RN BudgetDashboardView: with a cap set, Home "Budget" is the cap
+    // (plannedBudget) and "Remaining" is cap − spent, as on Planning (U4).
+    expect(dashboard['Budgeted'], formatMoney(const Money(50000)));
+    expect(dashboard['Remaining'], formatMoney(const Money(45500)));
     expect(dashboard['Income'], formatMoney(totals.income));
     expect(_text(tester, 'plan-Spent'), totals.spent.toString());
     expect(_text(tester, 'plan-Budgeted'), totals.budgeted.toString());

@@ -438,10 +438,14 @@ Future<Map<String, Object?>> _expectValues(
     'chequing': _text(tester, 'balance-$chequing'),
     'savings': _text(tester, 'balance-$savings'),
   };
+  // Home follows RN BudgetDashboardView (no per-category allocation cards);
+  // the "Spent · Planned" line lives on the Planning tab (U4).
+  await _tab(tester, 'Planning');
   final categoryLine = find.textContaining(r'Spent $');
   ui['category'] = categoryLine.evaluate().length == 1
       ? tester.widget<Text>(categoryLine).data
       : null;
+  await _tab(tester, 'Dashboard');
   final budget = _budget(tester);
   ui['transactions'] = budget.view.transactions.length;
 

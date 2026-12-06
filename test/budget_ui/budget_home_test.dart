@@ -480,4 +480,45 @@ void main() {
     await goTo(tester, 'Pension');
     expect(find.byType(PensionPage), findsOneWidget);
   });
+
+  testWidgets('Home follows RN: Left card, savings, trend, categories '
+      '(AC-UI-PARITY-HOME)', (tester) async {
+    final h = Harness();
+    await mount(tester, h);
+    await account(tester, 'Everyday account', '1000');
+    await category(tester);
+    await tapText(tester, 'Spending');
+    await tapText(tester, 'Add transaction');
+    await enter(tester, 'amount', '12.34');
+    await enter(tester, 'payee', 'Market');
+    await tapText(tester, 'Save');
+    await goTo(tester, 'Home');
+    double top(String text) => tester.getTopLeft(find.text(text).first).dy;
+    expect(top('Committed'), lessThan(top('Savings summary')));
+    expect(top('Savings summary'), lessThan(top('Cashflow trend')));
+    expect(top('Cashflow trend'), lessThan(top('Spending by category')));
+    expect(top('Spending by category'), lessThan(top('Accounts')));
+    // No allocations or cap yet: the RN no-budget message, keys still there.
+    expect(find.byKey(const ValueKey('home-no-budget')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('total-Spent'))).data,
+      r'$12',
+    );
+    expect(find.text('100% of spending'), findsOneWidget);
+    // RN onCategoryPress: the row drills into that category's spending.
+    await tapText(tester, 'Groceries');
+    expect(find.byType(SpendingListPage), findsOneWidget);
+    expect(find.textContaining('Market'), findsWidgets);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    // No savings income: the RN prompt; Add income opens the Savings tab.
+    expect(
+      find.text(
+        'Add your income for November to see your savings for this month.',
+      ),
+      findsOneWidget,
+    );
+    await tapText(tester, 'Add income');
+    expect(find.byType(SavingsPage), findsOneWidget);
+  });
 }
