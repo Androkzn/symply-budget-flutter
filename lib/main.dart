@@ -100,48 +100,57 @@ class SymplyBudgetApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final local = localAccess;
-    if (local == null) return _application();
-    return AnimatedBuilder(
-      animation: local,
-      builder: (context, _) => _application(),
+    // One messenger for the app's lifetime: a message shown as the account
+    // changes (the erase/delete summary) outlives the MaterialApp rebuild.
+    return _AppMessenger(
+      builder: (messenger) => local == null
+          ? _application(messenger)
+          : AnimatedBuilder(
+              animation: local,
+              builder: (context, _) => _application(messenger),
+            ),
     );
   }
 
-  Widget _application() => MaterialApp(
-    // Account changes dispose routes and their plaintext form buffers.
-    key: ValueKey(localAccess?.phase),
-    title: 'Symply Budget',
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1F766C)),
-      useMaterial3: true,
-    ),
-    darkTheme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF1F766C),
-        brightness: Brightness.dark,
-      ),
-      useMaterial3: true,
-    ),
-    home: switch (localAccess?.phase) {
-      VaultAccessPhase.loading => const _SplashPage(),
-      VaultAccessPhase.unlocked => _home(),
-      VaultAccessPhase.quickSignIn when lock != null => QuickSignInPage(
-        access: localAccess!,
-        lock: lock!,
-      ),
-      VaultAccessPhase.setup ||
-      VaultAccessPhase.locked ||
-      VaultAccessPhase.destroyed ||
-      VaultAccessPhase.failed ||
-      VaultAccessPhase.quickSignIn => VaultPage(access: localAccess!),
-      _ => AuthBoundary(
-        controller: controller,
-        setupBusy: localAccess?.busy ?? false,
-        setupError: localAccess?.error,
-        onOpenVault: localAccess == null || backend == null ? null : _openVault,
-      ),
-    },
-  );
+  Widget _application(GlobalKey<ScaffoldMessengerState> messenger) =>
+      MaterialApp(
+        // Account changes dispose routes and their plaintext form buffers.
+        key: ValueKey(localAccess?.phase),
+        scaffoldMessengerKey: messenger,
+        title: 'Symply Budget',
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1F766C)),
+          useMaterial3: true,
+        ),
+        darkTheme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF1F766C),
+            brightness: Brightness.dark,
+          ),
+          useMaterial3: true,
+        ),
+        home: switch (localAccess?.phase) {
+          VaultAccessPhase.loading => const _SplashPage(),
+          VaultAccessPhase.unlocked => _home(),
+          VaultAccessPhase.quickSignIn when lock != null => QuickSignInPage(
+            access: localAccess!,
+            lock: lock!,
+          ),
+          VaultAccessPhase.setup ||
+          VaultAccessPhase.locked ||
+          VaultAccessPhase.destroyed ||
+          VaultAccessPhase.failed ||
+          VaultAccessPhase.quickSignIn => VaultPage(access: localAccess!),
+          _ => AuthBoundary(
+            controller: controller,
+            setupBusy: localAccess?.busy ?? false,
+            setupError: localAccess?.error,
+            onOpenVault: localAccess == null || backend == null
+                ? null
+                : _openVault,
+          ),
+        },
+      );
 
   Widget _home() {
     final scope = localAccess!.account!.scope;
@@ -277,4 +286,21 @@ class _SessionRecoveryPage extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Owns the [ScaffoldMessengerState] key so its state is reparented, not
+/// recreated, when the keyed [MaterialApp] is rebuilt for a new phase.
+class _AppMessenger extends StatefulWidget {
+  const _AppMessenger({required this.builder});
+  final Widget Function(GlobalKey<ScaffoldMessengerState> key) builder;
+
+  @override
+  State<_AppMessenger> createState() => _AppMessengerState();
+}
+
+class _AppMessengerState extends State<_AppMessenger> {
+  final _key = GlobalKey<ScaffoldMessengerState>();
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_key);
 }

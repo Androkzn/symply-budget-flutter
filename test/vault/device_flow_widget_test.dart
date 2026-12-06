@@ -126,4 +126,46 @@ void main() {
       expect(api.revoked, ['fixture-access']);
     },
   );
+
+  testWidgets(
+    'a message shown as the account phase changes survives the app rebuild '
+    '(AC-DATA-01 erase summary)',
+    (tester) async {
+      final (first, vault, accounts) = await prepare();
+      await first.createDevice('Summary budget', 'CAD');
+      await first.lock();
+      final auth = AuthController(
+        sessionStore: MemorySessionStore(StoredSession(session())),
+        transport: FixtureTransport(),
+      );
+      final access = VaultAccessController(
+        accounts: accounts,
+        open: (_) async => vault,
+        onReauthenticate: auth.signOut,
+      );
+      addTearDown(first.dispose);
+      addTearDown(access.dispose);
+      addTearDown(auth.dispose);
+      await access.restore(configuredBackend: backend);
+      await tester.pumpWidget(
+        SymplyBudgetApp(
+          controller: auth,
+          localAccess: access,
+          backend: backend,
+        ),
+      );
+      await tester.pumpAndSettle();
+      // DataControlsPage captures the messenger before the phase changes and
+      // shows the summary once the wipe returns.
+      final messenger = ScaffoldMessenger.of(
+        tester.element(find.byType(BudgetHome)),
+      );
+      await tester.tap(find.byTooltip('Sign out'));
+      messenger.showSnackBar(const SnackBar(content: Text('Erased 3 items')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(find.byType(BudgetHome), findsNothing);
+      expect(find.text('Erased 3 items'), findsOneWidget);
+    },
+  );
 }
