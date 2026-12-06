@@ -4,7 +4,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 
 | ID | Expected outcome | Required layer | Full-case status |
 |---|---|---|---|
-| AC-AUTH-01 | Register, sign in, rotate refresh, sign out; replaying a refresh token revokes its family. | API integration + journey | Open |
+| AC-AUTH-01 | Register, sign in, rotate refresh, sign out; replaying a refresh token revokes its family. | API integration + journey | **Pass (Flutter)** 2026-12-05 stand `au17965206301`, `au17965206332` at `3b10dbe`; journey layer per the Android/iOS rows; recover-access has no contract operation (AUTH_CONTRACT), see below |
 | AC-AUTH-02 | Valid Google/Apple identity signs in; invalid issuer, audience, expiry, signature, or unverified identity fails. | unit + API integration | Open |
 | AC-OFFLINE-01 | Sign in, go offline, restart, unlock, add an expense, and observe updated totals. | native journey | **Pass (Flutter, Android)** 2026-12-05 `lo12051212-0c57`, `lo12051225-16fa` (branch), `lo12051243-904a` (integrated main `f9691d1`), see below |
 | AC-LOCK-01 | Lock policy covers biometric success/failure, passcode fallback, retry limits, and demo bypass. | unit + native | Android subset Pass 2026-12-05 (same runs, plus `lo12051243-904a` on integrated main `f9691d1`); demo bypass N/A (no demo session in Flutter); **iOS Face ID/Touch ID not run** (blocked: physical biometric needs a person at the device, and the simulator has no Secure Enclave) |
@@ -630,3 +630,20 @@ At `9a77667` the fold adopted RN `projection.ts:28-32`: a delete is final, and a
 | backup_restore_journey | `bk12051725-118a` | AC-BACKUP-01 |
 
 The full host suite at `9a77667` was 938 pass, 16 skip.
+
+## AC-AUTH-01 stand lifecycle · 2026-12-05
+
+`test/integration/auth_lifecycle_stand_test.dart` runs against the isolated Spring stand and is skipped without `SYMPLY_GATE_API_BASE`. Register, login and refresh use the app's `SpringAuthApi`; the negative cases are raw probes. The test checks:
+- register gives 201, and a duplicate email gives 409;
+- login with device metadata is stable and sets `no-store`;
+- refresh rotates both tokens;
+- replaying a used refresh gives 401 `auth.token_reused` and revokes the family: the newest refresh and its bearer get 401;
+- after logout, refresh and the bearer get 401;
+- a wrong password and an unknown email return identical 401 `auth.invalid_credentials` problems.
+
+Runs `au17965206301` and `au17965206332` at `3b10dbe`: 7/7 pass. RN e112797 has no family revocation; the authority is openapi `refresh` ("revokes the whole session family").
+
+Gaps:
+- Recover-access has no operation in the pinned contract (AUTH_CONTRACT).
+- Logout revoking refresh follows the reading "session family of the presented access token".
+- Response timing is not compared.
