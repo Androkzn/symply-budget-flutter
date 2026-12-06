@@ -14,6 +14,8 @@ import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/vault/local_account.dart';
 
+import 'support/shell_nav.dart';
+
 const _scope =
     '0609ee264561c3036e278194b9c5a5d3b533e9569612b9e157e78ee5b4a74010';
 const _run = String.fromEnvironment('SYMPLY_IOS_GATE_ID');
@@ -55,7 +57,9 @@ void main() {
         );
         _require(find.text('PIN').evaluate().isEmpty);
         _check('normalAppEntryWithoutPin');
-        await _tap(tester, find.byTooltip('Export budget'));
+        // Home header avatar (Profile) > Export (current shell; U2 - no
+        // toolbar export icon).
+        await _shell.profile(tester, 'budget-settings-export-link');
         await _wait(
           tester,
           () => find.text('Choose what to export').evaluate().isNotEmpty,
@@ -88,8 +92,18 @@ void main() {
   );
 }
 
+const _shell = ShellNav(_tap, _settle);
+
 void _require(bool value) {
   if (!value) throw StateError('Native export check failed.');
+}
+
+Future<void> _settle(WidgetTester tester, Duration duration) async {
+  final end = DateTime.now().add(duration);
+  while (DateTime.now().isBefore(end)) {
+    await tester.pump(const Duration(milliseconds: 100));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
 }
 
 void _check(String name) {

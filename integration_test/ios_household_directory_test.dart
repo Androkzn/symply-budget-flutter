@@ -8,13 +8,16 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:symply_budget_flutter/auth/auth.dart';
 import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
 import 'package:symply_budget_flutter/domain/operations.dart';
-import 'package:symply_budget_flutter/households/household_directory_page.dart';
+import 'package:symply_budget_flutter/households/households_page.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/vault/encrypted_vault.dart';
 import 'package:symply_budget_flutter/vault/local_account.dart';
+
+import 'support/shell_nav.dart';
 
 const _run = String.fromEnvironment('SYMPLY_IOS_GATE_ID');
 const _endpoint = String.fromEnvironment('SYMPLY_AUTH_API_BASE_URL');
@@ -85,25 +88,29 @@ void main() {
         );
         _require(find.text('PIN').evaluate().isEmpty);
         _check('normalBudgetWithoutPin');
-        await tester.tap(find.byTooltip('Open navigation menu'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Households'));
+        // More hub > Invite & Household (current shell; U2/U8 - no drawer).
+        await _shell.more(tester, 'settings-row-household-members');
         await _until(
           tester,
-          () => find.byType(HouseholdDirectoryPage).evaluate().isNotEmpty,
+          () => find.byType(HouseholdsPage).evaluate().isNotEmpty,
         );
         _stage = 'real-directory-load';
         await _until(
           tester,
           () =>
-              find.text('No shared households yet').evaluate().isNotEmpty ||
-              find.text('Household').evaluate().isNotEmpty ||
+              find
+                  .text('No shared households on this device yet.')
+                  .evaluate()
+                  .isNotEmpty ||
+              find
+                  .byKey(const ValueKey('households-share'))
+                  .evaluate()
+                  .isNotEmpty ||
               find.text('Try again').evaluate().isNotEmpty,
         );
         _require(find.text('Try again').evaluate().isEmpty);
         _check('normalAppTypedDirectoryLoaded');
-        await tester.pageBack();
-        await tester.pumpAndSettle();
+        await _shell.backToTabs(tester);
         _require(find.byType(BudgetHome).evaluate().isNotEmpty);
         _require((await accounts.read())?.scope == selected.scope);
         _require(
@@ -120,6 +127,25 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
+}
+
+const _shell = ShellNav(_tap, _settle);
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await _until(tester, () => finder.evaluate().isNotEmpty);
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  _require(finder.hitTestable().evaluate().length == 1);
+  await tester.tap(finder);
+  await tester.pump();
+}
+
+Future<void> _settle(WidgetTester tester, Duration duration) async {
+  final end = DateTime.now().add(duration);
+  while (DateTime.now().isBefore(end)) {
+    await tester.pump(const Duration(milliseconds: 100));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
 }
 
 Future<void> _until(WidgetTester tester, bool Function() condition) async {
