@@ -20,6 +20,9 @@ class SpendingListPage extends StatefulWidget {
     required this.month,
     this.onOpen,
     this.initialFilter = const SpendingFilter(),
+    this.initialFiltersOpen = false,
+    this.initialSelecting = false,
+    this.initialAllMonths = false,
   });
 
   final BudgetController controller;
@@ -32,6 +35,10 @@ class SpendingListPage extends StatefulWidget {
   /// "Spending by category" row (RN onCategoryPress drill-down).
   final SpendingFilter initialFilter;
 
+  /// Spending tab entry points (U5): RN "Filter" opens the filter sheet,
+  /// "Select" starts multi-select, the claims link spans every month.
+  final bool initialFiltersOpen, initialSelecting, initialAllMonths;
+
   @override
   State<SpendingListPage> createState() => _SpendingListPageState();
 }
@@ -39,8 +46,8 @@ class SpendingListPage extends StatefulWidget {
 class _SpendingListPageState extends State<SpendingListPage> {
   final _search = TextEditingController();
   late var _filter = widget.initialFilter;
-  bool _allMonths = false;
-  bool _selecting = false;
+  late bool _allMonths = widget.initialAllMonths;
+  late bool _selecting = widget.initialSelecting;
   final _selected = <String>{};
   String? _error;
 
@@ -259,6 +266,7 @@ class _SpendingListPageState extends State<SpendingListPage> {
         set.contains(value) ? ({...set}..remove(value)) : {...set, value};
     return ExpansionTile(
       key: const ValueKey('spending-filters'),
+      initiallyExpanded: widget.initialFiltersOpen,
       tilePadding: EdgeInsets.zero,
       title: Text(active == 0 ? 'Filters' : 'Filters ($active)'),
       children: [

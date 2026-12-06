@@ -64,7 +64,14 @@ Future<void> mount(
   await tester.pumpAndSettle();
 }
 
+/// Spending tab (U5): the add flows sit behind the RN "+ Add" corner FAB
+/// (key budget-add-menu), so an add label not on screen opens that sheet.
 Future<void> tapText(WidgetTester tester, String text) async {
+  final fab = find.byKey(const ValueKey('budget-add-menu'));
+  if (find.text(text).evaluate().isEmpty && fab.evaluate().isNotEmpty) {
+    await tester.tap(fab);
+    await tester.pumpAndSettle();
+  }
   final finder = find.text(text).last;
   await tester.ensureVisible(finder);
   await tester.tap(finder);
@@ -465,13 +472,25 @@ void main() {
     expect(find.byType(SavingsPage), findsNothing);
   });
 
-  testWidgets('Filter & select opens the spending list', (tester) async {
+  testWidgets('Spending FAB opens the add sheet with every add flow (U5)', (
+    tester,
+  ) async {
     final h = Harness();
     await mount(tester, h);
     await tester.tap(find.text('Spending').last);
     await tester.pumpAndSettle();
-    await tapText(tester, 'Filter & select');
-    expect(find.byType(SpendingListPage), findsOneWidget);
+    expect(
+      find.widgetWithText(OutlinedButton, 'Add transaction'),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('budget-add-menu')));
+    await tester.pumpAndSettle();
+    for (final kind in ['transaction', 'account', 'category']) {
+      expect(find.byKey(ValueKey('add-sheet-$kind')), findsOneWidget);
+    }
+    await tester.tap(find.byKey(const ValueKey('add-sheet-account')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('field-name')), findsOneWidget);
   });
 
   testWidgets('More → Pension opens the pension page', (tester) async {

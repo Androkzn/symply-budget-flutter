@@ -78,7 +78,14 @@ Future<Harness> mount(WidgetTester tester) async {
   return h;
 }
 
+/// Spending tab (U5): the add flows sit behind the RN "+ Add" corner FAB
+/// (key budget-add-menu), so an add label not on screen opens that sheet.
 Future<void> tapText(WidgetTester tester, String text) async {
+  final fab = find.byKey(const ValueKey('budget-add-menu'));
+  if (find.text(text).evaluate().isEmpty && fab.evaluate().isNotEmpty) {
+    await tester.tap(fab);
+    await tester.pumpAndSettle();
+  }
   final finder = find.text(text).last;
   await tester.ensureVisible(finder);
   await tester.tap(finder);
@@ -114,7 +121,7 @@ Future<void> toggle(WidgetTester tester, String key) async {
 
 Future<void> openEditor(WidgetTester tester, String payee) async {
   final edit = find.byWidgetPredicate(
-    (w) => w is IconButton && (w.tooltip ?? '').startsWith('Edit $payee on '),
+    (w) => w is Tooltip && (w.message ?? '').startsWith('Edit $payee on '),
   );
   await tester.ensureVisible(edit);
   await tester.tap(edit);
@@ -148,7 +155,14 @@ void main() {
       h.restored.fingerprint,
       BudgetState.fold(h.controller.operations).fingerprint,
     );
-    expect(find.textContaining(r'Hardware · $113'), findsOneWidget);
+    // U5 RN row: payee over the chips, whole-unit amount on the right.
+    expect(find.text('Hardware'), findsWidgets);
+    expect(
+      tester
+          .widget<Text>(find.byKey(ValueKey('spending-amount-${row.id}')))
+          .data,
+      r'$113',
+    );
 
     // Reopened, the row shows its pre-tax subtotal and an amount tax line;
     // saving it unchanged does not drift.
@@ -320,7 +334,12 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(h.only.amount.minor, 5650);
     expect(h.only.tax.minor, 650);
-    expect(find.textContaining(r'Lamps · $57'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(ValueKey('spending-amount-${h.only.id}')))
+          .data,
+      r'$57',
+    );
 
     await openEditor(tester, 'Lamps');
     await tapText(tester, 'Return purchase');
@@ -331,7 +350,7 @@ void main() {
     await tapText(tester, 'Record return');
     expect(h.controller.view.transactions, isEmpty);
     expect(h.restored.view.transactions, isEmpty);
-    expect(find.text('No transactions this month.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('spending-empty')), findsOneWidget);
   });
 
   testWidgets('income and transfers offer no expense detail', (tester) async {

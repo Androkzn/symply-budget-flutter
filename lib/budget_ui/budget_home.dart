@@ -13,6 +13,7 @@ import '../savings/savings_actions.dart'
 import 'home_dashboard.dart';
 import 'mortgage_page.dart';
 import 'spending_list_page.dart';
+import 'spending_tab.dart';
 import '../export/export_page.dart';
 import '../pension/pension_page.dart';
 import '../planning/planning_page.dart';
@@ -64,6 +65,7 @@ class BudgetHome extends StatefulWidget {
 class _BudgetHomeState extends State<BudgetHome> {
   late String _month;
   int _tab = 0;
+  SpendingSegment _segment = SpendingSegment.spent;
 
   @override
   void initState() {
@@ -156,6 +158,7 @@ class _BudgetHomeState extends State<BudgetHome> {
             ),
             _ => _budgetTab(),
           },
+          floatingActionButton: _tab == 2 ? _addFab() : null,
           bottomNavigationBar: SbTabBar(
             items: _tabs,
             currentIndex: _tab,
@@ -200,7 +203,7 @@ class _BudgetHomeState extends State<BudgetHome> {
                       ),
                     if (_tab == 0) ..._dashboard(view, summary),
                     if (_tab == 3) ..._planning(view, summary),
-                    if (_tab == 2) ..._spending(view),
+                    if (_tab == 2) ..._spending(view, summary),
                   ],
                 ),
               ),
@@ -440,41 +443,21 @@ class _BudgetHomeState extends State<BudgetHome> {
     _action('Add category', Icons.add, () => _open(_EditorKind.category)),
   ];
 
-  List<Widget> _spending(BudgetView view) => [
-    const _Heading('Transactions'),
-    Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        _action(
-          'Add transaction',
-          Icons.add,
-          () => _open(_EditorKind.transaction),
-        ),
-        _action(
-          'Filter & select',
-          Icons.filter_list,
-          () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => SpendingListPage(
-                controller: widget.controller,
-                month: _month,
-                onOpen: (t) => _open(_EditorKind.transaction, entity: t),
-              ),
-            ),
-          ),
-        ),
-        _action(
-          'Add account',
-          Icons.account_balance_wallet_outlined,
-          () => _open(_EditorKind.account),
-        ),
-        _action(
-          'Add category',
-          Icons.category_outlined,
-          () => _open(_EditorKind.category),
-        ),
-      ],
+  /// RN BudgetSpendingsView.tsx: the Spent | Monthly bar, then the Spent tab
+  /// sections (spending_tab.dart). The add flows sit behind the "+ Add"
+  /// corner FAB ([_addFab]); Filter / Select / See all open the spending list.
+  List<Widget> _spending(BudgetView view, MonthSummary summary) => [
+    Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 16),
+      child: SbSegmentControl<SpendingSegment>(
+        key: const Key('spending-segment'),
+        segments: const {
+          SpendingSegment.spent: 'Spent',
+          SpendingSegment.monthly: 'Monthly',
+        },
+        selected: _segment,
+        onChanged: (s) => setState(() => _segment = s),
+      ),
     ),
     if (!view.accounts.any((a) => !a.archived))
       const _Notice('Add an account before recording transactions.'),
@@ -482,8 +465,81 @@ class _BudgetHomeState extends State<BudgetHome> {
       const _Notice(
         'Add a category for expenses and income. Transfers need two accounts.',
       ),
-    ..._activity(view),
+    if (_segment == SpendingSegment.monthly)
+      MonthlyPlaceholder(monthLabel: _monthLabel(context, _month))
+    else
+      SpentView(
+        view: view,
+        data: spentMonth(view, _month, summary),
+        money: _money,
+        busy: widget.controller.saving,
+        onEdit: (t) => _open(_EditorKind.transaction, entity: t),
+        onSeeAll: () => _openList(),
+        onFilter: () => _openList(filtersOpen: true),
+        onSelect: () => _openList(selecting: true),
+        onClaims: () => _openList(
+          allMonths: true,
+          filter: SpendingFilter(claimTypes: claimTypeLabels.keys.toSet()),
+        ),
+      ),
   ];
+
+  void _openList({
+    bool filtersOpen = false,
+    bool selecting = false,
+    bool allMonths = false,
+    SpendingFilter filter = const SpendingFilter(),
+  }) => unawaited(
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => SpendingListPage(
+          controller: widget.controller,
+          month: _month,
+          onOpen: (t) => _open(_EditorKind.transaction, entity: t),
+          initialFilter: filter,
+          initialFiltersOpen: filtersOpen,
+          initialSelecting: selecting,
+          initialAllMonths: allMonths,
+        ),
+      ),
+    ),
+  );
+
+  /// RN CornerFab "+ Add" (BudgetScreen.tsx useCornerAction, testID
+  /// budget-add-menu): opens the add sheet with the existing add flows.
+  Widget _addFab() => SpendingAddFab(
+    onPressed: widget.controller.saving ? null : _openAddSheet,
+  );
+
+  Future<void> _openAddSheet() async {
+    final kind = await showModalBottomSheet<_EditorKind>(
+      context: context,
+      useSafeArea: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (kind, label, icon) in const [
+              (_EditorKind.transaction, 'Add transaction', Icons.add),
+              (
+                _EditorKind.account,
+                'Add account',
+                Icons.account_balance_wallet_outlined,
+              ),
+              (_EditorKind.category, 'Add category', Icons.category_outlined),
+            ])
+              ListTile(
+                key: ValueKey('add-sheet-${kind.name}'),
+                leading: Icon(icon),
+                title: Text(label),
+                onTap: () => Navigator.of(sheet).pop(kind),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (kind != null && mounted) await _open(kind);
+  }
 
   List<Widget> _activity(BudgetView view, {int? limit}) {
     final entries =

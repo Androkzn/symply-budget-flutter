@@ -33,7 +33,13 @@ Future<void> _spendingTab(WidgetTester tester) =>
 Future<void> _addTransaction(WidgetTester tester) async {
   await _home(tester);
   await _spendingTab(tester);
-  await _tap(tester, find.widgetWithText(OutlinedButton, 'Add transaction'));
+  await _openAddTransaction(tester);
+}
+
+/// U5: the add flows sit behind the RN "+ Add" corner FAB and its sheet.
+Future<void> _openAddTransaction(WidgetTester tester) async {
+  await _tap(tester, find.byKey(const ValueKey('budget-add-menu')));
+  await _tap(tester, find.byKey(const ValueKey('add-sheet-transaction')));
 }
 
 Future<void> _editTransaction(WidgetTester tester) async {
@@ -42,7 +48,7 @@ Future<void> _editTransaction(WidgetTester tester) async {
   await _tap(
     tester,
     find.byWidgetPredicate(
-      (w) => w is IconButton && (w.tooltip ?? '').startsWith('Edit Costco on '),
+      (w) => w is Tooltip && (w.message ?? '').startsWith('Edit Costco on '),
     ),
   );
 }
@@ -127,10 +133,8 @@ void main() {
       tester,
       destination('Spending'),
       key: LogicalKeyboardKey.space,
-      activated: () => find
-          .widgetWithText(OutlinedButton, 'Add transaction')
-          .evaluate()
-          .isNotEmpty,
+      activated: () =>
+          find.byKey(const ValueKey('budget-add-menu')).evaluate().isNotEmpty,
     );
   });
 
@@ -140,7 +144,7 @@ void main() {
     applySurface(tester, phoneDark);
     final h = await _home(tester);
     await _spendingTab(tester);
-    await _tap(tester, find.widgetWithText(OutlinedButton, 'Add transaction'));
+    await _openAddTransaction(tester);
     await tester.enterText(find.byKey(const ValueKey('field-amount')), '12.50');
     final before = h.writes.length;
     await expectKeyboardActivation(
