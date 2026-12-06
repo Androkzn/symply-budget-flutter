@@ -9,6 +9,7 @@ import '../../domain/budget.dart';
 import '../../domain/budget_controller.dart';
 import '../../savings/savings_model.dart' show seededUuid;
 import '../ai_entitlement.dart';
+import 'receipt_currency.dart';
 import 'receipt_draft.dart';
 import 'receipt_extractor.dart';
 
@@ -204,7 +205,15 @@ class ReceiptDraftSession extends ChangeNotifier {
   /// Idempotent: a second call (double tap) shares the first call's result;
   /// row ids derive from [jobId], so even a fresh session replaying the same
   /// job writes nothing twice. Every row is validated before the write.
-  Future<ReceiptConfirmResult> confirm({String? accountId}) {
+  ///
+  /// A receipt in a currency other than the budget's needs [exchangeRate] (the
+  /// member's typed rate; no rate service exists in the contract): the lines
+  /// are converted once here, from the printed figures. Without one it is
+  /// rejected (`exchange_rate_required`).
+  Future<ReceiptConfirmResult> confirm({
+    String? accountId,
+    ExchangeRate? exchangeRate,
+  }) {
     final running = _confirmRun;
     if (running != null) return running;
     final done = _result;
@@ -212,7 +221,7 @@ class ReceiptDraftSession extends ChangeNotifier {
     if (_state != ReceiptSessionState.review || _draft == null) {
       return Future.error(StateError('No receipt draft is open for review'));
     }
-    final run = _confirm(accountId);
+    final run = _confirm(accountId, exchangeRate);
     _confirmRun = run;
     run.then(
       (_) {},
@@ -227,8 +236,11 @@ class ReceiptDraftSession extends ChangeNotifier {
     return run;
   }
 
-  Future<ReceiptConfirmResult> _confirm(String? accountId) async {
-    final draft = _draft!;
+  Future<ReceiptConfirmResult> _confirm(
+    String? accountId,
+    ExchangeRate? exchangeRate,
+  ) async {
+    var draft = _draft!;
     final currency = controller.view.currency;
     final account =
         accountId ??
@@ -241,9 +253,17 @@ class ReceiptDraftSession extends ChangeNotifier {
       throw const ReceiptConfirmException('account_required');
     }
     final foreign = draft.receiptCurrency;
-    if (foreign != null && foreign != currency) {
+    if (needsConversion(foreign, currency)) {
       // RN blocks Save without a rate (BudgetReceiptScanScreen.tsx:1146-1155).
-      throw const ReceiptConfirmException('exchange_rate_required');
+      if (exchangeRate == null) {
+        throw const ReceiptConfirmException('exchange_rate_required');
+      }
+      draft = convertReceiptDraft(
+        draft,
+        exchangeRate,
+        to: currency,
+        exponents: Money.exponents,
+      );
     }
     if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(draft.purchaseDate)) {
       throw const ReceiptConfirmException('invalid_date');
