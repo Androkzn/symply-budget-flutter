@@ -31,7 +31,7 @@ The full product scope is the 37 requirements and 29 acceptance cases in [the pi
 | AC-WIDGET-01 | App update reaches widget and Watch; household/currency changes replace stale snapshots. | native integration | Open |
 | AC-SUB-01 | Purchase and restore change entitlement; cancellation/expiry/offline cache behave consistently. | unit + store sandbox | Open |
 | AC-OBS-01 | Runtime error and product event arrive with release context but without secrets or financial fields. | integration | Open |
-| AC-DATA-01 | Export opens successfully and local/account deletion removes every owned record and key. | integration + journey | Open |
+| AC-DATA-01 | Export opens successfully and local/account deletion removes every owned record and key. | integration + journey | **Pass (Flutter, Android)** 2026-12-05 stand `da1205174259-r1`, `da1205174404-r2`; journey `dt12051831-f2cc`, `dt12051846-9579` at `1165678` (app code identical to main), see below |
 | AC-UI-01 | Critical flows pass phone/tablet responsive, keyboard, screen-reader labels, dark mode, and offline/error checks. | component + visual/native | Open |
 
 ## Email sign-in and online session lifecycle
@@ -647,3 +647,17 @@ Gaps:
 - Recover-access has no operation in the pinned contract (AUTH_CONTRACT).
 - Logout revoking refresh follows the reading "session family of the presented access token".
 - Response timing is not compared.
+
+## AC-DATA-01 export, local wipe and account deletion · 2026-12-05
+
+- **Export** covers every entity kind, including planning, savings, pension and wishes; a test fails if any kind lacks a section. XLSX is deterministic (fixed zip timestamps). CSV and XLSX are parsed back in tests.
+- **Local wipe** ("Erase budget data on this device", inline confirm) removes all secure-storage entries, the vault files (with the backup phrase, relay outbox/inbox and signer caches), native device keys, cached DEKs and temp export copies. It returns a before/after report, as RN `localDataReset.ts:47-91`, `BudgetDangerZoneCard.tsx:133-139` do.
+- **Account deletion** calls `DELETE /me` and wipes the device only after 204. Expired tokens get one refresh. 401, 429, 5xx and offline leave the device unchanged.
+- **Stand evidence:** after deletion, both devices' tokens and the old password get 401, and re-registration starts clean. Runs `da1205174259-r1` and `da1205174404-r2`: 17 pass, 2 gaps.
+- **Android journey:** export, erase, delete account, then a cold start in a clean app. The first runs found a test bug (seeding without an active category) and an app bug: the erase summary was lost when `MaterialApp` rebuilt on the vault phase. It is fixed by a persistent messenger, with a host test. Runs: `dt12051821-d708` FAIL (app bug), `dt12051830-902f` FAIL (stand 429), `dt12051843-e49c` FAIL (flutter_tools lost the debug connection), `dt12051831-f2cc` and `dt12051846-9579` PASS.
+
+Gaps:
+- Saved backup files in `Documents/budget-backups` are kept, as RN keeps them. This is an open user decision.
+- RN only logs out after account deletion; the port wipes the device, per SB-DATA-1.
+- Deletion of a sole-member household cannot be observed from the client.
+- "Opens successfully" means the share sheet appeared and the staged file read back.
