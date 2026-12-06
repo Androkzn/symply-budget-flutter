@@ -50,7 +50,9 @@ class _DrillPage extends StatelessWidget {
 }
 
 /// RN src/screens/main/SettingsScreen.tsx (the More tab) with
-/// src/components/navigation/TabOverflowSection.tsx at the top.
+/// src/components/navigation/TabOverflowSection.tsx at the top, in RN order
+/// (user reference more-1..4, 2026-12-06). Rows whose RN screen is not ported
+/// yet open [_NotPortedPage], which says so.
 class _MoreTab extends StatelessWidget {
   const _MoreTab({required this.home, required this.month});
 
@@ -61,9 +63,13 @@ class _MoreTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = home.controller;
     final busy = c.saving;
+    final colors = SbTheme.of(context);
     VoidCallback? open(WidgetBuilder builder) =>
         busy ? null : () => unawaited(_push(context, builder));
+    VoidCallback? later(String title, String rnSource) =>
+        open((_) => _NotPortedPage(title: title, rnSource: rnSource));
     final year = int.parse(month.substring(0, 4));
+    const gap = SizedBox(height: SbSpace.md);
     return SingleChildScrollView(
       key: const ValueKey('settings-screen'),
       padding: EdgeInsets.fromLTRB(
@@ -84,18 +90,29 @@ class _MoreTab extends StatelessWidget {
             onTap: open((_) => PensionPage(controller: c)),
           ),
           SbSettingRow(
-            key: const ValueKey('more-tab-wishes'),
-            icon: 'goal',
-            title: 'Wishes',
-            onTap: open((_) => WishesPage(controller: c)),
-          ),
-          SbSettingRow(
             key: const ValueKey('more-tab-mortgage'),
             icon: 'housing',
             title: 'Mortgage',
             onTap: open((_) => MortgagePage(onLock: home.onLock)),
           ),
-          const SizedBox(height: SbSpace.md),
+          SbSettingRow(
+            key: const ValueKey('more-tab-wishes'),
+            icon: 'goal',
+            title: 'Wishes',
+            onTap: open((_) => WishesPage(controller: c)),
+          ),
+          gap,
+          const SbGroupLabel('Customization'),
+          SbSettingRow(
+            key: const ValueKey('more-customize-tabs'),
+            icon: 'filter',
+            title: 'Customize Tabs',
+            onTap: later(
+              'Customize Tabs',
+              'src/screens/settings/TabCustomizationScreen.tsx',
+            ),
+          ),
+          gap,
           // INSIGHTS: Budget's year-scale views.
           const SbGroupLabel('Insights'),
           SbSettingRow(
@@ -118,7 +135,17 @@ class _MoreTab extends StatelessWidget {
             subtitle: 'Import & monthly history',
             onTap: open((_) => SavingsHistoryPage(controller: c, year: year)),
           ),
-          const SizedBox(height: SbSpace.md),
+          SbSettingRow(
+            key: const ValueKey('settings-row-budget-compare-years'),
+            icon: 'insights',
+            title: 'Compare years',
+            subtitle: 'Year-over-year',
+            onTap: later(
+              'Compare years',
+              'src/screens/budget/savings/SavingsCompareYearsScreen.tsx',
+            ),
+          ),
+          gap,
           const SbGroupLabel('Account'),
           if (home.householdsBuilder case final households?)
             SbSettingRow(
@@ -131,23 +158,133 @@ class _MoreTab extends StatelessWidget {
           if (home.securityBuilder case final security?)
             SbSettingRow(
               key: const ValueKey('settings-row-biometric'),
-              icon: 'fingerprint',
-              title: 'Biometrics',
-              subtitle: 'Quick sign in',
+              icon: 'face-id',
+              title: 'Face ID',
+              subtitle: 'Enable for faster login',
               onTap: open(security),
             ),
+          gap,
+          const SbGroupLabel('Preferences'),
+          SbSettingRow(
+            key: const ValueKey('settings-row-appearance'),
+            icon: 'globe',
+            title: 'Appearance',
+            subtitle: 'Dark mode, theme settings',
+            onTap: later(
+              'Appearance',
+              'src/screens/settings/AppearanceScreen.tsx',
+            ),
+          ),
+          SbSettingRow(
+            key: const ValueKey('settings-row-currency'),
+            icon: 'currency',
+            title: 'Currency',
+            subtitle: c.view.currency,
+            onTap: later('Currency', 'src/screens/settings/CurrencyScreen.tsx'),
+          ),
+          SbSettingRow(
+            key: const ValueKey('settings-row-region'),
+            icon: 'location-pin',
+            title: 'Region',
+            subtitle: 'Set for accurate receipt sales tax',
+            onTap: later('Region', 'src/screens/settings/RegionScreen.tsx'),
+          ),
+          gap,
+          const SbGroupLabel('AI'),
+          SbSettingRow(
+            key: const ValueKey('settings-row-ai-providers'),
+            icon: 'insights',
+            title: 'Manage AI access',
+            subtitle: 'Bring your own AI provider key',
+            onTap: later('Manage AI access', 'app/ai-access/index.tsx'),
+          ),
+          gap,
+          const SbGroupLabel('Notifications'),
+          SbSettingRow(
+            key: const ValueKey('settings-row-notification-settings'),
+            icon: 'notifications',
+            title: 'Notification Settings',
+            subtitle: 'Manage push and email notifications',
+            onTap: later(
+              'Notification Settings',
+              'src/screens/settings/NotificationSettingsScreen.tsx',
+            ),
+          ),
+          gap,
+          const SbGroupLabel('Data sharing'),
+          SbSettingRow(
+            key: const ValueKey('settings-row-data-sharing'),
+            icon: 'share',
+            title: 'Data sharing',
+            subtitle: 'View or revoke Soft Transfer permissions',
+            onTap: later('Data sharing', 'RN More → DATA SHARING'),
+          ),
+          gap,
+          const SbGroupLabel('More Symply apps'),
+          SbSettingRow(
+            key: const ValueKey('settings-row-symply-apps'),
+            icon: 'cube',
+            title: 'Symply apps',
+            subtitle: 'Install the rest of the family and share your profile',
+            onTap: later('Symply apps', 'RN More → MORE SYMPLY APPS'),
+          ),
+          gap,
+          const SbGroupLabel('Account'),
           SbSettingRow(
             key: const ValueKey('settings-row-sign-out'),
             icon: 'sign-out',
             title: 'Sign out',
             chevron: false,
-            titleColor: SbTheme.of(context).errorText,
+            titleColor: colors.errorText,
             onTap: home.onLock,
+          ),
+          gap,
+          const SbGroupLabel('About'),
+          SbSettingRow(
+            key: const ValueKey('settings-row-terms'),
+            icon: 'document-scan',
+            title: 'Terms of Service',
+            onTap: later(
+              'Terms of Service',
+              'src/screens/settings/TermsOfServiceScreen.tsx',
+            ),
+          ),
+          SbSettingRow(
+            key: const ValueKey('settings-row-privacy'),
+            icon: 'privacy',
+            title: 'Privacy Policy',
+            onTap: later(
+              'Privacy Policy',
+              'src/screens/settings/PrivacyPolicyScreen.tsx',
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+/// A More row whose RN screen is not ported yet: the RN header and an honest
+/// note instead of a dead tap.
+class _NotPortedPage extends StatelessWidget {
+  const _NotPortedPage({required this.title, required this.rnSource});
+
+  final String title;
+  final String rnSource;
+
+  @override
+  Widget build(BuildContext context) => _DrillPage(
+    title: title,
+    children: [
+      SbCard(
+        child: Text(
+          '$title is not available in this version of Symply Budget yet.',
+          key: ValueKey('not-ported-${title.toLowerCase()}'),
+          style: TextStyle(color: SbTheme.of(context).textSecondary),
+        ),
+      ),
+    ],
+  );
 }
 
 /// RN src/screens/budget/BudgetSettingsScreen.tsx (the header gear):

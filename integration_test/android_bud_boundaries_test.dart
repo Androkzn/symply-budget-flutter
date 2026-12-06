@@ -271,13 +271,14 @@ Future<void> _offlineDetail(WidgetTester tester) async {
   await _save(tester);
   _out['paintId'] = _row(tester, _paint).id;
   final home = tester.element(find.byType(BudgetHome));
+  // Read the controller before pushing: the route builder may rebuild while
+  // the finder is mid-traversal.
+  final budget = _budget(tester);
   unawaited(
     Navigator.of(home).push<void>(
       MaterialPageRoute(
-        builder: (_) => SpendingListPage(
-          controller: _budget(tester),
-          month: _budget(tester).currentMonth,
-        ),
+        builder: (_) =>
+            SpendingListPage(controller: budget, month: budget.currentMonth),
       ),
     ),
   );
