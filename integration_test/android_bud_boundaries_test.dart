@@ -285,8 +285,14 @@ Future<void> _offlineDetail(WidgetTester tester) async {
   );
   await _waitFor(tester, find.byKey(const ValueKey('spending-search')));
   await _enter(tester, find.byKey(const ValueKey('spending-search')), 'pets');
-  _notes['step5Rows'] = _visibleRows(); // Diagnostic for the open step5 failure.
-  _require('step5-filterClaimWords', _visibleRows() == ['$_vet · \$30']);
+  final step5Rows = _visibleRows();
+  _notes['step5Rows'] = step5Rows;
+  // Dart List == is identity: compare the contents (the original check could
+  // never pass, a defect since the journey was written).
+  _require(
+    'step5-filterClaimWords',
+    step5Rows.length == 1 && step5Rows.single == '$_vet · \$30',
+  );
   await _enter(tester, find.byKey(const ValueKey('spending-search')), '');
   _reach('step5-bulk-tags');
   await _tap(tester, find.byKey(const ValueKey('toggle-select')));
