@@ -92,6 +92,9 @@ class SyncScheduler extends ChangeNotifier {
   /// The last trigger stopped at [maxRounds] with work left.
   bool _moreWork = false;
   bool get moreWork => _moreWork;
+
+  /// Whether a round is in flight right now (foreground or background).
+  bool get inFlight => _flight != null;
   BudgetController? get budget => _budget;
 
   void attach(BudgetController? budget) {
