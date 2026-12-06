@@ -184,7 +184,8 @@ Future<void> _pushPage(
   FakeReceiptExtractor extractor, {
   AiGateDecision Function()? gate,
 }) async {
-  final context = tester.element(find.byType(BudgetHome));
+  await _waitFor(tester, find.byType(BudgetHome));
+  final context = tester.element(find.byType(BudgetHome).first);
   unawaited(
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
