@@ -58,4 +58,13 @@ void main() {
     expect(formatIsoMonthDay('2026-12-01'), 'Dec 1');
     expect(formatIsoMonthDay('not a date'), 'not a date');
   });
+
+  test(r'money: RN budgetFormat summaries ("$6,236", sign first)', () {
+    expect(formatMinor(623550, 'CAD', displayCurrency: 'CAD'), r'$6,236');
+    expect(formatMinor(-233449, 'CAD', displayCurrency: 'CAD'), r'-$2,334');
+    expect(formatMinor(-233450, 'CAD', displayCurrency: 'CAD'), r'-$2,335');
+    expect(formatMinor(0, 'CAD', displayCurrency: 'CAD'), r'$0');
+    expect(formatIsoMonthDay('2026-11-30'), 'Nov 30');
+    expect(formatIsoMonthDay('2026-11-01', withYear: true), 'Nov 1, 2026');
+  });
 }

@@ -4,16 +4,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/sb_theme.dart';
 
-export '../theme/sb_theme.dart' show SbAppBackground, SbTheme;
+export '../theme/sb_theme.dart' show SbAppBackground, SbTheme, sbHairline;
 export 'appearance.dart';
 export 'format.dart';
 export 'shell.dart';
 
-enum SbCardVariant { elevated, outlined, filled }
+enum SbCardVariant { elevated, outlined, filled, surface }
 
 /// RN src/components/ui/Card.tsx: backgroundSecondary fill, radius lg,
 /// padding base; elevated adds the 0/4/12 card shadow, outlined a 1 px
-/// borderColor edge.
+/// borderColor edge. [SbCardVariant.surface] is the app-wide card look the
+/// Material [Card] gets through CardTheme: the elevated shadow plus a
+/// hairline borderColor edge, which is how RN's elevated cards read on the
+/// user's light reference (white on the mint gradient).
 class SbCard extends StatelessWidget {
   const SbCard({
     super.key,
@@ -39,10 +42,17 @@ class SbCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: c.backgroundSecondary,
         borderRadius: shape,
-        border: variant == SbCardVariant.outlined
-            ? Border.all(color: c.borderColor)
-            : null,
-        boxShadow: variant == SbCardVariant.elevated
+        border: switch (variant) {
+          SbCardVariant.outlined => Border.all(color: c.borderColor),
+          SbCardVariant.surface => Border.all(
+            color: c.borderColor,
+            width: sbHairline,
+          ),
+          _ => null,
+        },
+        boxShadow:
+            variant == SbCardVariant.elevated ||
+                variant == SbCardVariant.surface
             ? c.shadowCard.boxShadows
             : null,
       ),
@@ -54,6 +64,75 @@ class SbCard extends StatelessWidget {
             ),
     );
   }
+}
+
+/// The RN Typography roles screens reach for by meaning rather than size
+/// (src/components/ui/Typography.tsx over designTokens Typography).
+abstract final class SbText {
+  /// Small grey label: RN SavingsStatCell label (caption1, textSecondary).
+  static TextStyle label(BuildContext context) =>
+      SbType.caption1.style.copyWith(color: SbTheme.of(context).textSecondary);
+
+  /// Bold mid-size value: RN SavingsStatCell value (title3, bold).
+  static TextStyle value(BuildContext context, {Color? color}) =>
+      SbType.title3.style.copyWith(
+        fontWeight: FontWeight.w700,
+        color: color ?? SbTheme.of(context).textPrimary,
+      );
+
+  /// Colour for a signed amount. RN SavingsStatCell paints negatives in
+  /// chartNegative (#F97316, 2.8:1 on white); AC-UI-01 keeps AA, so negatives
+  /// use errorText. [accentPositive] paints positives in the accent text
+  /// colour (RN Savings Projection "+$1,472", Home "Saved so far").
+  static Color signed(
+    BuildContext context,
+    int minor, {
+    bool accentPositive = false,
+  }) {
+    final c = SbTheme.of(context);
+    if (minor < 0) return c.errorText;
+    final accent = accentPositive && minor > 0;
+    return accent ? Theme.of(context).colorScheme.primary : c.textPrimary;
+  }
+}
+
+/// RN BudgetDashboardView.tsx SavingsStatCell: a grey caption label over a
+/// bold title3 value; negatives take the signed colour.
+class SbStat extends StatelessWidget {
+  const SbStat({
+    super.key,
+    required this.label,
+    required this.value,
+    this.minor = 0,
+    this.accentPositive = false,
+    this.valueKey,
+  });
+
+  final String label;
+  final String value;
+
+  /// The signed amount behind [value], for its colour.
+  final int minor;
+  final bool accentPositive;
+  final Key? valueKey;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(label, style: SbText.label(context)),
+      const SizedBox(height: SbSpace.xxs),
+      Text(
+        value,
+        key: valueKey,
+        style: SbText.value(
+          context,
+          color: SbText.signed(context, minor, accentPositive: accentPositive),
+        ),
+      ),
+    ],
+  );
 }
 
 /// Section title in the RN overline style (designTokens Typography.overline,

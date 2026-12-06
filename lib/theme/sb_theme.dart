@@ -72,6 +72,9 @@ class _SbPageTransitionsBuilder extends PageTransitionsBuilder {
   );
 }
 
+/// RN StyleSheet.hairlineWidth at the common 2x-3x densities.
+const double sbHairline = 0.5;
+
 TextStyle _t(SbTextToken token, Color color) =>
     token.style.copyWith(color: color);
 
@@ -184,7 +187,8 @@ ThemeData buildSymplyTheme(Brightness brightness) {
       titleTextStyle: _t(SbType.titleSmall, primaryText),
     ),
     // RN Card.tsx variant=elevated: backgroundSecondary, radius lg, shadow
-    // 0/4/12 at 8 % (30 % dark).
+    // 0/4/12 at 8 % (30 % dark), plus a hairline borderColor edge
+    // (SbCardVariant.surface; see ui_kit SbCard).
     cardTheme: CardThemeData(
       color: c.backgroundSecondary,
       surfaceTintColor: Colors.transparent,
@@ -192,6 +196,7 @@ ThemeData buildSymplyTheme(Brightness brightness) {
       elevation: 3,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(SbRadius.lg),
+        side: BorderSide(color: c.borderColor, width: sbHairline),
       ),
     ),
     // RN FloatingTabBar ((tabs)/_layout.tsx) colours; the shell packet ports

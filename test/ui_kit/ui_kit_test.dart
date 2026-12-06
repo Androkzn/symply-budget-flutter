@@ -102,4 +102,102 @@ void main() {
     await tester.tap(find.text('Sign in with Email'));
     expect(taps, 1);
   });
+
+  testWidgets('SbText roles and SbStat follow RN SavingsStatCell', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        const Column(
+          children: [
+            SbStat(label: 'Left', value: r'-$2,334', minor: -233400),
+            SbStat(label: 'Budget', value: r'$2,000', minor: 200000),
+            SbStat(
+              label: 'Expected',
+              value: r'+$1,472',
+              minor: 147200,
+              accentPositive: true,
+            ),
+          ],
+        ),
+      ),
+    );
+    final ctx = tester.element(find.text('Left'));
+    final c = SbTheme.of(ctx);
+    TextStyle style(String text) => tester.widget<Text>(find.text(text)).style!;
+    // Small grey caption1 label, bold title3 value.
+    expect(style('Left').fontSize, 12);
+    expect(style('Left').color, c.textSecondary);
+    expect(style(r'$2,000').fontSize, 20);
+    expect(style(r'$2,000').fontWeight, FontWeight.w700);
+    expect(style(r'$2,000').color, c.textPrimary);
+    // Signed colours: AA-safe negative, accent positive on request.
+    expect(style(r'-$2,334').color, c.errorText);
+    expect(style(r'+$1,472').color, Theme.of(ctx).colorScheme.primary);
+  });
+
+  testWidgets('cards: CardTheme and SbCard surface carry the hairline edge', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        const SbCard(variant: SbCardVariant.surface, child: Text('surface')),
+      ),
+    );
+    final ctx = tester.element(find.text('surface'));
+    final c = SbTheme.of(ctx);
+    final shape = Theme.of(ctx).cardTheme.shape! as RoundedRectangleBorder;
+    expect(shape.borderRadius, BorderRadius.circular(16));
+    expect(shape.side.color, c.borderColor);
+    expect(shape.side.width, sbHairline);
+    expect(Theme.of(ctx).cardTheme.color, c.backgroundSecondary);
+    final box =
+        tester
+                .widget<DecoratedBox>(
+                  find
+                      .ancestor(
+                        of: find.text('surface'),
+                        matching: find.byType(DecoratedBox),
+                      )
+                      .first,
+                )
+                .decoration
+            as BoxDecoration;
+    expect(box.color, c.backgroundSecondary);
+    expect(box.border, Border.all(color: c.borderColor, width: sbHairline));
+    expect(box.boxShadow, c.shadowCard.boxShadows);
+  });
+
+  testWidgets('SbMonthHeader.year: RN unit=year arrows and the bare row', (
+    tester,
+  ) async {
+    var year = 2026;
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) => SbMonthHeader.year(
+            label: '$year',
+            pinned: false,
+            onPrev: () => setState(() => year--),
+            onNext: null,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('2026'), findsOneWidget);
+    expect(find.byTooltip('Previous year'), findsOneWidget);
+    expect(find.byTooltip('Next year'), findsOneWidget);
+    final band = tester.widget<Container>(
+      find
+          .ancestor(of: find.text('2026'), matching: find.byType(Container))
+          .first,
+    );
+    expect(band.color, isNull);
+    await tester.tap(find.byTooltip('Previous year'));
+    await tester.pump();
+    expect(find.text('2025'), findsOneWidget);
+    await tester.tap(find.byTooltip('Next year'));
+    await tester.pump();
+    expect(find.text('2025'), findsOneWidget);
+  });
 }
