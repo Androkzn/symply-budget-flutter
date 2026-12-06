@@ -117,11 +117,26 @@ Future<void> _export(WidgetTester tester) async {
   final budget = _budget(tester);
   await budget.addAccount('Chequing', const Money(150000));
   final account = budget.view.accounts.single.id;
+  // Non-transfer transactions need an active category; a fresh account has
+  // none, so seed one first (same shape as android_backup_restore_test).
+  final group = budget.newId();
+  await budget.edit(
+    entity: EntityKind.categoryGroup,
+    id: group,
+    fields: {'name': 'Income', 'order': 0},
+  );
+  final category = budget.newId();
+  await budget.edit(
+    entity: EntityKind.category,
+    id: category,
+    fields: {'groupId': group, 'name': 'Salary', 'order': 0, 'archived': false},
+  );
   await budget.addTransaction(
     kind: 'income',
     amount: const Money(420000),
     accountId: account,
     date: '2026-12-01',
+    categoryId: category,
     payee: 'Employer',
   );
   await budget.edit(
