@@ -237,6 +237,11 @@ Widget _row(
   );
 }
 
+/// A label inside a Material button takes the button's text style, whose
+/// family is not the app's; pin the theme font so it never falls back (U5).
+String? _appFont(BuildContext context) =>
+    Theme.of(context).textTheme.bodyMedium?.fontFamily;
+
 /// RN budgetCtaLayout.ts addCta: an equal-width CTA (radius lg, padding
 /// md/base, min tap target), outline 1.5 px or filled primary.
 Widget _cta(
@@ -266,6 +271,7 @@ Widget _cta(
         Text(
           label,
           style: SbType.caption1.style.copyWith(
+            fontFamily: _appFont(context),
             fontWeight: FontWeight.w600,
             color: onPressed == null ? null : fg,
           ),
@@ -1422,6 +1428,7 @@ class _SavingsPageState extends State<SavingsPage> {
         label: Text(
           'Add goal',
           style: SbType.headline.style.copyWith(
+            fontFamily: _appFont(context),
             color: Theme.of(context).colorScheme.onPrimary,
           ),
         ),
@@ -1709,16 +1716,33 @@ class _ForecastBridge extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                decreasing
-                    ? '↓ Expected decrease'
-                    : change > 0
-                    ? '↑ Expected additional savings'
-                    : '→ No further net change',
-                style: SbType.caption1.style.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: changeText,
-                ),
+              // RN prefixes ↑/↓/→ glyphs; an icon avoids a font without them.
+              Row(
+                spacing: SbSpace.xs,
+                children: [
+                  Icon(
+                    decreasing
+                        ? Icons.arrow_downward
+                        : change > 0
+                        ? Icons.arrow_upward
+                        : Icons.arrow_forward,
+                    size: 14,
+                    color: changeText,
+                  ),
+                  Flexible(
+                    child: Text(
+                      decreasing
+                          ? 'Expected decrease'
+                          : change > 0
+                          ? 'Expected additional savings'
+                          : 'No further net change',
+                      style: SbType.caption1.style.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: changeText,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               Text(
                 '${change < 0
@@ -1845,6 +1869,7 @@ class MonthlyPaymentsSection extends StatelessWidget {
                 label: Text(
                   'Manage',
                   style: SbType.caption1.style.copyWith(
+                    fontFamily: _appFont(context),
                     fontWeight: FontWeight.w600,
                     color: scheme.onPrimary,
                   ),
