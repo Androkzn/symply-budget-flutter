@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
-import 'package:symply_budget_flutter/planning/planning_actions.dart' show PlanningActions;
+import 'package:symply_budget_flutter/planning/planning_actions.dart'
+    show PlanningActions;
 import 'package:symply_budget_flutter/savings/savings_actions.dart';
 
 String _id(int v) =>

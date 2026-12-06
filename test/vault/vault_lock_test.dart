@@ -208,6 +208,71 @@ void main() {
     },
   );
 
+  group('holder liveness (killed foreground process)', () {
+    final original = VaultLock.processAlive;
+    tearDown(() => VaultLock.processAlive = original);
+
+    String lease(String name, String content) {
+      final path = '${root.path}/$name.lock';
+      // Fresh mtime: only the holder's liveness can make it stale.
+      File(path).writeAsStringSync(content);
+      return path;
+    }
+
+    test('a lease whose pid is gone is broken at once', () async {
+      final path = lease('dead', '424242:token');
+      final asked = <int>[];
+      VaultLock.processAlive = (pid) {
+        asked.add(pid);
+        return false;
+      };
+      final lock = VaultLock.at(path);
+      final watch = Stopwatch()..start();
+      await lock.acquire(wait: const Duration(seconds: 5));
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+      expect(asked, [424242]);
+      expect(lock.held, isTrue);
+      expect(File(path).readAsStringSync(), startsWith('$pid:'));
+      await lock.release();
+      expect(File(path).existsSync(), isFalse);
+    });
+
+    test('a live, unknowable or unparsable holder keeps exclusion', () async {
+      for (final (name, content, alive) in [
+        ('live', '424242:token', true),
+        ('unknown', '424242:token', null),
+        ('opaque', 'other:token', false),
+        ('own', '$pid:token', false),
+      ]) {
+        VaultLock.processAlive = (_) => alive;
+        final lock = VaultLock.at(lease(name, content));
+        expect(await lock.tryAcquire(), isFalse, reason: name);
+        await expectLater(
+          lock.acquire(wait: const Duration(milliseconds: 200)),
+          throwsA(isA<VaultBusy>()),
+          reason: name,
+        );
+      }
+    });
+
+    test('the staleAfter timeout still breaks a lease whose holder cannot '
+        'be judged', () async {
+      VaultLock.processAlive = (_) => null;
+      final path = lease('old', '424242:token');
+      File(
+        path,
+      ).setLastModifiedSync(DateTime.now().subtract(const Duration(hours: 1)));
+      expect(await VaultLock.at(path).tryAcquire(), isTrue);
+    });
+
+    test('the real probe sees this process and a missing pid', () {
+      final alive = original(pid);
+      if (alive == null) return; // no readable /proc on this platform
+      expect(alive, isTrue);
+      expect(original(0x7ffffff0), isFalse);
+    });
+  });
+
   test('a write never rolls back operations another engine committed', () {
     BudgetOp op(String id, int ms) => BudgetOp(
       opId: id,

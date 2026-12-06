@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 /// The vault is held by another engine (a background wake or the foreground
 /// app) and did not become free within the caller's wait. Nothing was written.
 class VaultBusy implements Exception {
@@ -24,6 +26,13 @@ class VaultBusy implements Exception {
 /// refreshed for [staleAfter] belongs to an isolate that died mid-round (for
 /// example WorkManager stopping the engine) and is broken. Within one isolate
 /// the lock is reentrant, so a write inside the isolate's own round enters.
+///
+/// A killed process cannot wait out [staleAfter] usefully, so the lease also
+/// records the holder's pid and a holder that is provably gone (its
+/// `/proc/<pid>` is absent: Android and Linux; both engines share one uid, so
+/// the entry is visible while the holder lives) is broken at once. Anything
+/// not provable (another platform, an unreadable lease, a recycled pid) falls
+/// back to the [staleAfter] timeout, so exclusion is never weakened.
 class VaultLock {
   VaultLock._(this.path, this.staleAfter, this.heartbeat);
 
@@ -40,6 +49,18 @@ class VaultLock {
   /// The lock file next to the vault snapshots in [directory].
   factory VaultLock.forDirectory(Directory directory) =>
       VaultLock.at('${directory.path}/.vault.lock');
+
+  /// Whether process [pid] is alive: null when this platform cannot say.
+  /// Replaceable in tests.
+  @visibleForTesting
+  static bool? Function(int pid) processAlive = _procAlive;
+
+  static bool? _procAlive(int pid) {
+    if (!(Platform.isAndroid || Platform.isLinux)) return null;
+    // Without a readable /proc (hidepid, sandbox) absence proves nothing.
+    if (!Directory('/proc/self').existsSync()) return null;
+    return Directory('/proc/$pid').existsSync();
+  }
 
   static final _handles = <String, VaultLock>{};
   static final _random = Random.secure();
@@ -135,6 +156,13 @@ class VaultLock {
 
   Future<bool> _breakIfStale(File file) async {
     try {
+      final holder = await _deadHolder(file);
+      if (holder != null) {
+        // Delete only the lease we judged: a new holder may have replaced it.
+        if (await file.readAsString() != holder) return true;
+        await file.delete();
+        return true;
+      }
       final modified = await file.lastModified();
       if (DateTime.now().difference(modified) < staleAfter) return false;
       await file.delete();
@@ -143,5 +171,14 @@ class VaultLock {
       // Released between our create and stat: try again.
       return true;
     }
+  }
+
+  /// The lease content when its recorded holder process is provably dead.
+  Future<String?> _deadHolder(File file) async {
+    final content = await file.readAsString();
+    final holderPid = int.tryParse(content.split(':').first);
+    // Our own pid is a live isolate (or this one): never judged here.
+    if (holderPid == null || holderPid <= 0 || holderPid == pid) return null;
+    return processAlive(holderPid) == false ? content : null;
   }
 }
