@@ -263,10 +263,15 @@ Future<void> _tour(WidgetTester tester, {required bool signOut}) async {
   await _inspect(tester, 'join');
   await _enter(tester, find.byKey(const Key('join-code')), 'ABCD2345');
   await _tap(tester, find.byKey(const Key('join-submit')));
-  if (find.byKey(const Key('join-confirm')).evaluate().isNotEmpty ||
-      find.text('Join this household?').evaluate().isNotEmpty) {
-    await _tap(tester, find.widgetWithText(FilledButton, 'Join'));
-  }
+  // The confirmation dialog has its own "Join" button over the page's one.
+  await _waitFor(tester, find.byKey(const Key('join-confirm')));
+  await _tap(
+    tester,
+    find.descendant(
+      of: find.byKey(const Key('join-confirm')),
+      matching: find.widgetWithText(FilledButton, 'Join'),
+    ),
+  );
   await _waitFor(tester, find.byKey(const Key('join-error')));
   _out['joinOfflineMessage'] = tester
       .widget<Text>(find.byKey(const Key('join-error')))
