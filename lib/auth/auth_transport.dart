@@ -3,11 +3,19 @@ class AuthUser {
     required this.id,
     required this.email,
     required this.displayName,
+    this.createdAt,
   });
 
   final String id;
   final String email;
   final String displayName;
+
+  /// openapi `User.createdAt`; the server has always sent it (login,
+  /// register and /me all return the full `User` object), but no client
+  /// field read it until Profile needed "Member since" (AC-UI-PARITY-PROFILE).
+  /// Nullable so a session persisted before this field existed still
+  /// restores: [SessionStore] tolerates its absence.
+  final DateTime? createdAt;
 }
 
 class Session {
