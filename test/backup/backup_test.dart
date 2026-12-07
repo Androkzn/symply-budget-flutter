@@ -221,7 +221,14 @@ void main() {
       'v3 preserves household names and attachment bytes inside encryption',
       () async {
         expect(createdBundle.json, isNot(contains('Synthetic household')));
-        expect(createdBundle.json, isNot(contains('AA==')));
+        // Exclude saltB64: it is 16 random bytes whose base64 can
+        // legitimately end in "AA==" by chance (~1/16 of exports), which is
+        // unrelated to whether plaintext leaked into the bundle. Checking
+        // everything else (format/meta/ciphertext) still proves the
+        // plaintext attachment bytes never appear outside encryption.
+        final withoutSalt = _map(jsonDecode(createdBundle.json))
+          ..remove('saltB64');
+        expect(jsonEncode(withoutSalt), isNot(contains('AA==')));
         final result = await codec.verify(createdBundle.json, phrase);
         expect(result.status, BackupStatus.ok);
         expect(result.sections, hasLength(2));
