@@ -103,10 +103,8 @@ class _BudgetHomeState extends State<BudgetHome> {
 
   Future<void> _open(_EditorKind kind, {BudgetEntity? entity}) async {
     if (widget.controller.locked || widget.controller.saving) return;
-    await showModalBottomSheet<void>(
+    await showSbSheet<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
       builder: (_) => _BudgetEditor(
         controller: widget.controller,
         onLock: widget.onLock,
@@ -536,30 +534,45 @@ class _BudgetHomeState extends State<BudgetHome> {
   );
 
   Future<void> _openAddSheet() async {
-    final kind = await showModalBottomSheet<_EditorKind>(
+    // RN BudgetAddActionsSheet.tsx:124-185 (variant "spent"): content sheet
+    // titled "Add a spending", ✕ close, AddActionRow list with gap md.
+    // Account / category rows are the Flutter add flows the RN sheet has no
+    // row for; receipt, return and AI rows are not ported (NOTES D1).
+    final kind = await showSbSheet<_EditorKind>(
       context: context,
-      useSafeArea: true,
-      builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (kind, label, icon) in const [
-              (_EditorKind.transaction, 'Add transaction', Icons.add),
-              (
-                _EditorKind.account,
-                'Add account',
-                Icons.account_balance_wallet_outlined,
-              ),
-              (_EditorKind.category, 'Add category', Icons.category_outlined),
-            ])
-              ListTile(
-                key: ValueKey('add-sheet-${kind.name}'),
-                leading: Icon(icon),
-                title: Text(label),
-                onTap: () => Navigator.of(sheet).pop(kind),
-              ),
-          ],
-        ),
+      builder: (sheet) => SbSheetScaffold(
+        title: 'Add a spending',
+        closeKey: const ValueKey('budget-add-actions-close'),
+        gap: SbSpace.md,
+        children: [
+          for (final (kind, label, description, icon) in const [
+            (
+              _EditorKind.transaction,
+              'Add Manually',
+              'Enter the amount, date and category yourself',
+              Icons.payments_outlined,
+            ),
+            (
+              _EditorKind.account,
+              'Add account',
+              'Track a chequing, savings, credit or cash balance',
+              Icons.account_balance_wallet_outlined,
+            ),
+            (
+              _EditorKind.category,
+              'Add category',
+              'Group spendings under a new budget category',
+              Icons.category_outlined,
+            ),
+          ])
+            SbActionRow(
+              key: ValueKey('add-sheet-${kind.name}'),
+              icon: icon,
+              title: label,
+              description: description,
+              onTap: () => Navigator.of(sheet).pop(kind),
+            ),
+        ],
       ),
     );
     if (kind != null && mounted) await _open(kind);

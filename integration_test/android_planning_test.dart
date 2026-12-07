@@ -239,7 +239,15 @@ Future<void> _offlinePlan(WidgetTester tester) async {
   await _choose(tester, 'Sub-budget category', _category);
   await _tap(tester, find.text('Percent of cap'));
   await _enterKey(tester, 'sub-value', '10');
-  await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
+  await _tap(
+    tester,
+    find
+        .ancestor(
+          of: find.text('Save'),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        )
+        .first,
+  );
   await _waitUntil(
     tester,
     () =>
@@ -267,7 +275,15 @@ Future<void> _offlinePlan(WidgetTester tester) async {
   await _enterKey(tester, 'title', _item);
   await _enterKey(tester, 'min', '120.00');
   await _enterKey(tester, 'date', '$month-28');
-  await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
+  await _tap(
+    tester,
+    find
+        .ancestor(
+          of: find.text('Save'),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        )
+        .first,
+  );
   await _waitUntil(
     tester,
     () =>
@@ -513,6 +529,11 @@ Future<void> _homeTab(WidgetTester tester, String name) =>
 
 /// Opens the dropdown labelled [label] and picks [choice] from its menu.
 Future<void> _choose(WidgetTester tester, String label, String choice) async {
+  if (label == 'Transaction type') {
+    // RN Type pills (BudgetItemFormScreen.tsx:1459-1514), not a dropdown.
+    await _tap(tester, find.byKey(ValueKey('kind-${choice.toLowerCase()}')));
+    return;
+  }
   final field = find.byWidgetPredicate(
     (widget) =>
         widget is DropdownButtonFormField<String> &&
@@ -582,7 +603,15 @@ Future<void> _tapLabel(WidgetTester tester, String label) => _tap(
 );
 
 Future<void> _save(WidgetTester tester) async {
-  await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
+  await _tap(
+    tester,
+    find
+        .ancestor(
+          of: find.text('Save'),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        )
+        .first,
+  );
   await _waitUntil(
     tester,
     () =>

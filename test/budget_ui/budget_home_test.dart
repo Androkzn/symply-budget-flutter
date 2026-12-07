@@ -105,6 +105,14 @@ Future<void> category(WidgetTester tester) async {
 }
 
 Future<void> select(WidgetTester tester, String label, String text) async {
+  if (label == 'Transaction type') {
+    // RN Type pills (BudgetItemFormScreen.tsx:1459-1514), not a dropdown.
+    final pill = find.byKey(ValueKey('kind-${text.toLowerCase()}'));
+    await tester.ensureVisible(pill);
+    await tester.tap(pill);
+    await tester.pumpAndSettle();
+    return;
+  }
   final dropdown = find.byWidgetPredicate(
     (widget) =>
         widget is DropdownButtonFormField<String> &&
@@ -131,7 +139,7 @@ void main() {
       await enter(tester, 'amount', '250.25');
       await tapText(tester, 'Save');
       await tapText(tester, 'Spending');
-      await tapText(tester, 'Add transaction');
+      await tapText(tester, 'Add Manually');
       await enter(tester, 'amount', '12.34');
       await enter(tester, 'payee', 'Market');
       await tapText(tester, 'Save');
@@ -186,7 +194,7 @@ void main() {
       await account(tester, 'Chequing', '100.00');
       await account(tester, 'Savings', '20.00');
       await tapText(tester, 'Spending');
-      await tapText(tester, 'Add transaction');
+      await tapText(tester, 'Add Manually');
       await select(tester, 'Transaction type', 'Transfer');
       await enter(tester, 'amount', '10.05');
       await select(tester, 'Destination account', 'Savings');
@@ -244,7 +252,14 @@ void main() {
       await tester.pump();
       expect(h.controller.saving, isTrue);
       expect(h.controller.view.accounts, isEmpty);
-      expect(find.text('Saving…'), findsOneWidget);
+      // RN SheetHeader rightLoading (:145-146): the Save label is a spinner.
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('budget-editor-save')),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
       h.pending!.complete();
       await tester.pumpAndSettle();
       expect(h.controller.view.accounts, isEmpty);
@@ -266,7 +281,7 @@ void main() {
       await account(tester, 'Savings', '0');
       await category(tester);
       await tapText(tester, 'Spending');
-      await tapText(tester, 'Add transaction');
+      await tapText(tester, 'Add Manually');
       await select(tester, 'Transaction type', 'Income');
       await enter(tester, 'amount', '20.01');
       await tapText(tester, 'Save');
@@ -340,13 +355,14 @@ void main() {
     await tester.pumpAndSettle();
     await tapText(tester, 'Spending');
     expect(find.text('December 2026'), findsOneWidget);
-    await tapText(tester, 'Add transaction');
+    await tapText(tester, 'Add Manually');
+    // RN date picker row (BudgetItemFormScreen.tsx:1807-1825).
     expect(
-      tester
-          .widget<TextFormField>(find.byKey(const ValueKey('field-date')))
-          .controller!
-          .text,
-      '2026-12-01',
+      find.descendant(
+        of: find.byKey(const ValueKey('field-date')),
+        matching: find.text('Tue, Dec 1, 2026'),
+      ),
+      findsOneWidget,
     );
     // The editor sheet covers the shell, so the lock arrives from outside
     // (the owner's onLock, as More → Sign out calls it).
@@ -550,7 +566,7 @@ void main() {
     await account(tester, 'Everyday account', '1000');
     await category(tester);
     await tapText(tester, 'Spending');
-    await tapText(tester, 'Add transaction');
+    await tapText(tester, 'Add Manually');
     await enter(tester, 'amount', '12.34');
     await enter(tester, 'payee', 'Market');
     await tapText(tester, 'Save');

@@ -9,6 +9,7 @@ export 'appearance.dart';
 export 'auth_wave.dart';
 export 'charts.dart';
 export 'format.dart';
+export 'sheets.dart';
 export 'shell.dart';
 
 enum SbCardVariant { elevated, outlined, filled, surface }

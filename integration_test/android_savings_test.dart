@@ -256,7 +256,15 @@ Future<void> _savings(WidgetTester tester) async {
   await _scrollTo(tester, 'savings-projection-month-$m');
   await _tapKey(tester, 'savings-projection-month-$m');
   await _enter(tester, 'target', '1000');
-  await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
+  await _tap(
+    tester,
+    find
+        .ancestor(
+          of: find.text('Save'),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        )
+        .first,
+  );
   await _waitUntil(tester, () => budget.savings.targets[month] == 100000);
 
   _reach('import');

@@ -1128,7 +1128,15 @@ Future<void> _expectUi(
 }
 
 Future<void> _saveWishForm(WidgetTester tester) async {
-  await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
+  await _tap(
+    tester,
+    find
+        .ancestor(
+          of: find.text('Save'),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        )
+        .first,
+  );
   await _waitUntil(
     tester,
     () => find.byType(WishForm).evaluate().isEmpty && !_budget(tester).saving,
@@ -1407,7 +1415,15 @@ Future<void> _addWish(WidgetTester tester) async {
   await _enterKey(tester, 'title', _canary['wishTitle'] as String);
   await _enterKey(tester, 'notes', _canary['wishNotes'] as String);
   await _enterKey(tester, 'estimate', _canary['wishEstimate'] as String);
-  await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
+  await _tap(
+    tester,
+    find
+        .ancestor(
+          of: find.text('Save'),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        )
+        .first,
+  );
   await _waitUntil(
     tester,
     () =>
@@ -1759,7 +1775,15 @@ Future<void> _tapIn(WidgetTester tester, Finder scope, String text) async {
 }
 
 Future<void> _save(WidgetTester tester) async {
-  await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
+  await _tap(
+    tester,
+    find
+        .ancestor(
+          of: find.text('Save'),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        )
+        .first,
+  );
   await _waitUntil(
     tester,
     () =>

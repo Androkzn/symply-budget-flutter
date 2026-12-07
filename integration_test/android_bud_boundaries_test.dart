@@ -204,7 +204,15 @@ Future<void> _offlineDetail(WidgetTester tester) async {
   await _enterKey(tester, 'taxRate', '30.01');
   await _choose(tester, 'Insurance claim', 'Health');
   await _enterKey(tester, 'followUp', '2026-02-30');
-  await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
+  await _tap(
+    tester,
+    find
+        .ancestor(
+          of: find.text('Save'),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        )
+        .first,
+  );
   await _settle(tester, const Duration(milliseconds: 600));
   for (final message in [
     'Use at most 10 tags.',
@@ -240,7 +248,7 @@ Future<void> _offlineDetail(WidgetTester tester) async {
   // Step 4: a partial return of 56.50 halves the spending and its tax.
   _reach('step4-return');
   await _openEditor(tester, _hardware);
-  await _tapLabel(tester, 'Return purchase');
+  await _tap(tester, find.byKey(const ValueKey('budget-item-return')));
   await _waitFor(tester, find.byKey(const ValueKey('field-returnAmount')));
   await _enter(
     tester,
@@ -249,13 +257,16 @@ Future<void> _offlineDetail(WidgetTester tester) async {
   );
   _require(
     'step4-effectShown',
-    find.text('This spending is reduced to CAD 56.50.').evaluate().isNotEmpty,
+    find.text(r'This spending drops to $57.').evaluate().isNotEmpty,
   );
-  await _tap(tester, find.widgetWithText(FilledButton, 'Record return'));
+  await _tap(tester, find.byKey(const ValueKey('budget-return-submit')));
   await _waitUntil(
     tester,
     () =>
-        find.byType(AlertDialog).evaluate().isEmpty &&
+        find
+            .byKey(const ValueKey('budget-return-summary'))
+            .evaluate()
+            .isEmpty &&
         find.byKey(const ValueKey('field-amount')).evaluate().isEmpty &&
         !_budget(tester).saving,
   );
@@ -302,30 +313,16 @@ Future<void> _offlineDetail(WidgetTester tester) async {
     await _tap(tester, find.byKey(ValueKey('select-${_out[key]}')));
   }
   await _tapLabel(tester, 'Edit 2'); // OutlinedButton.icon subclass
-  await _waitFor(tester, find.text('Edit selected'));
-  await _tap(
-    tester,
-    find.byWidgetPredicate(
-      (w) =>
-          w is DropdownButtonFormField<String> &&
-          w.decoration.labelText == 'Field',
-    ),
-  );
-  await _tap(
-    tester,
-    find
-        .descendant(
-          of: find.byType(DropdownMenuItem<String>),
-          matching: find.text('Tags'),
-        )
-        .last,
-  );
+  // RN BudgetBulkEditSheet.tsx menu (:28-34, :134-160).
+  await _waitFor(tester, find.text('Edit 2 spendings'));
+  await _tap(tester, find.byKey(const ValueKey('budget-bulk-edit-tags')));
   await _enter(tester, find.byKey(const ValueKey('field-bulkValue')), 'Deck');
-  await _tap(tester, find.widgetWithText(FilledButton, 'Apply'));
+  await _tap(tester, find.byKey(const ValueKey('budget-bulk-edit-apply')));
   await _waitUntil(
     tester,
     () =>
-        find.byType(AlertDialog).evaluate().isEmpty && !_budget(tester).saving,
+        find.byKey(const ValueKey('field-bulkValue')).evaluate().isEmpty &&
+        !_budget(tester).saving,
   );
   _require(
     'step5-bulkTags',
@@ -549,6 +546,11 @@ BudgetEntity _row(WidgetTester tester, String payee) =>
         .firstWhere((t) => t.fields['payee'] == payee);
 
 Future<void> _choose(WidgetTester tester, String label, String choice) async {
+  if (label == 'Transaction type') {
+    // RN Type pills (BudgetItemFormScreen.tsx:1459-1514), not a dropdown.
+    await _tap(tester, find.byKey(ValueKey('kind-${choice.toLowerCase()}')));
+    return;
+  }
   final field = find.byWidgetPredicate(
     (widget) =>
         widget is DropdownButtonFormField<String> &&
@@ -620,7 +622,15 @@ Future<void> _tapLabel(WidgetTester tester, String label) => _tap(
 );
 
 Future<void> _save(WidgetTester tester) async {
-  await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
+  await _tap(
+    tester,
+    find
+        .ancestor(
+          of: find.text('Save'),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        )
+        .first,
+  );
   await _waitUntil(
     tester,
     () =>

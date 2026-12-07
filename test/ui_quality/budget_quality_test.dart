@@ -95,7 +95,7 @@ void main() {
   testWidgets('add transaction: a rejected save shows why', (tester) async {
     await auditScreen(tester, 'add-transaction-error', (t) async {
       await _addTransaction(t);
-      await _tap(t, find.widgetWithText(FilledButton, 'Save'));
+      await _tap(t, find.byKey(const ValueKey('budget-editor-save')));
       await expectMessage(t, 'Enter an exact amount');
     });
   });
@@ -119,8 +119,10 @@ void main() {
       tester,
       find.widgetWithText(OutlinedButton, 'Add account'),
       key: LogicalKeyboardKey.enter,
-      activated: () =>
-          find.widgetWithText(FilledButton, 'Save').evaluate().isNotEmpty,
+      activated: () => find
+          .byKey(const ValueKey('budget-editor-save'))
+          .evaluate()
+          .isNotEmpty,
     );
   });
 
@@ -149,7 +151,7 @@ void main() {
     final before = h.writes.length;
     await expectKeyboardActivation(
       tester,
-      find.widgetWithText(FilledButton, 'Save'),
+      find.byKey(const ValueKey('budget-editor-save')),
       key: LogicalKeyboardKey.enter,
       activated: () => h.writes.length > before,
     );

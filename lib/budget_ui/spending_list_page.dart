@@ -4,8 +4,9 @@ import '../domain/budget_controller.dart';
 import '../domain/money.dart';
 import '../domain/operations.dart';
 import '../domain/state.dart';
-import '../domain/validation.dart';
 import '../ui_kit/format.dart';
+import '../ui_kit/sheets.dart';
+import '../theme/sb_theme.dart';
 
 /// Spent list with search, category/tag/claim filters, sort and bulk
 /// edit/delete (RN e112797 BudgetSpendingsView Spent tab, spendingFilters.ts,
@@ -131,10 +132,15 @@ class _SpendingListPageState extends State<SpendingListPage> {
   }
 
   Future<void> _bulkEdit(BudgetView view) async {
-    final edit = await showDialog<BulkEdit>(
+    final edit = await showSbSheet<BulkEdit>(
       context: context,
       builder: (_) => _BulkEditDialog(
         view: view,
+        count: _selected.length,
+        firstDate: view.transactions
+            .where((t) => _selected.contains(t.id))
+            .map((t) => t.date)
+            .firstOrNull,
         selectionTags: tagsOnSelection(view.transactions, _selected),
       ),
     );
@@ -428,18 +434,48 @@ class _SpendingListPageState extends State<SpendingListPage> {
 }
 
 /// One field, one value, every selected spending (BudgetBulkEditSheet.tsx).
+/// RN BudgetBulkEditSheet.tsx: one sheet that steps from a menu of fields
+/// (:134-160, FIELDS :28-34) into that field's input, titled "Edit N
+/// spendings" / "Field for N spendings" (:86-88) under the OverlaySheetHeader
+/// (:118), with an "All fields" back row (:120-132). Category rows apply on
+/// tap (:228-236); date is an inline calendar (:52-54, :306-322).
 class _BulkEditDialog extends StatefulWidget {
-  const _BulkEditDialog({required this.view, required this.selectionTags});
+  const _BulkEditDialog({
+    required this.view,
+    required this.count,
+    required this.selectionTags,
+    this.firstDate,
+  });
   final BudgetView view;
+  final int count;
+  final String? firstDate;
   final List<({String key, String name, int count})> selectionTags;
 
   @override
   State<_BulkEditDialog> createState() => _BulkEditDialogState();
 }
 
+const _bulkFields = [
+  ('category', 'Category', Icons.sell_outlined, 'Move them to one category'),
+  (
+    'date',
+    'Date',
+    Icons.calendar_today_outlined,
+    'Set the same day of purchase',
+  ),
+  ('name', 'Name', Icons.edit_outlined, 'Give them all the same name'),
+  (
+    'tags',
+    'Tags',
+    Icons.local_offer_outlined,
+    'Add or remove a tag on all of them',
+  ),
+];
+
 class _BulkEditDialogState extends State<_BulkEditDialog> {
-  String _field = 'category';
-  String? _categoryId;
+  String? _step;
+  late DateTime _date =
+      DateTime.tryParse(widget.firstDate ?? '') ?? DateTime.now();
   final _text = TextEditingController();
   final _remove = <String>{};
   String? _error;
@@ -450,17 +486,16 @@ class _BulkEditDialogState extends State<_BulkEditDialog> {
     super.dispose();
   }
 
+  String get _noun => '${widget.count} spending${widget.count == 1 ? '' : 's'}';
+
   void _apply() {
     final value = _text.text.trim();
-    final BulkEdit? edit = switch (_field) {
-      'category' => _categoryId == null ? null : BulkCategory(_categoryId!),
-      'date' => isIsoDate(value) ? BulkDate(value) : null,
+    final BulkEdit? edit = switch (_step) {
+      'date' => BulkDate(localDateKey(_date)),
       'name' => value.isEmpty ? null : BulkRename(value),
       _ => BulkTags(add: parseTagInput(value), remove: [..._remove]),
     };
-    final error = switch (_field) {
-      'category' when edit == null => 'Choose a category.',
-      'date' when edit == null => 'Enter a valid date as YYYY-MM-DD.',
+    final error = switch (_step) {
       // A spending must keep a name (bulkEditSpendings.ts:37-39).
       'name' when edit == null => 'Enter a name.',
       'tags' when bulkTagChange(edit!) == null =>
@@ -475,94 +510,135 @@ class _BulkEditDialogState extends State<_BulkEditDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Edit selected'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DropdownButtonFormField<String>(
-            key: ValueKey('Bulk field-$_field'),
-            initialValue: _field,
-            decoration: const InputDecoration(labelText: 'Field'),
-            items: const [
-              DropdownMenuItem(value: 'category', child: Text('Category')),
-              DropdownMenuItem(value: 'date', child: Text('Date')),
-              DropdownMenuItem(value: 'name', child: Text('Name')),
-              DropdownMenuItem(value: 'tags', child: Text('Tags')),
-            ],
-            onChanged: (value) => setState(() {
-              _field = value!;
-              _text.clear();
-              _error = null;
-            }),
+  Widget build(BuildContext context) {
+    final sb = SbTheme.of(context);
+    final accent = Theme.of(context).colorScheme.primary;
+    final step = _step;
+    final label = _bulkFields.where((f) => f.$1 == step).firstOrNull?.$2;
+    Widget applyButton() => FilledButton(
+      key: const ValueKey('budget-bulk-edit-apply'),
+      onPressed: _apply,
+      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+      child: Text('Apply to $_noun'),
+    );
+    return SbSheetScaffold(
+      title: step == null ? 'Edit $_noun' : '$label for $_noun',
+      closeKey: const ValueKey('budget-bulk-edit-close'),
+      gap: step == null ? 0 : SbSpace.base,
+      children: [
+        if (step == null)
+          for (final (field, title, icon, hint) in _bulkFields)
+            SbActionRow(
+              key: ValueKey('budget-bulk-edit-$field'),
+              plain: true,
+              icon: icon,
+              title: title,
+              description: hint,
+              onTap: () => setState(() {
+                _step = field;
+                _text.clear();
+                _error = null;
+              }),
+            )
+        else ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('budget-bulk-edit-back'),
+              onPressed: () => setState(() {
+                _step = null;
+                _error = null;
+              }),
+              style: TextButton.styleFrom(
+                foregroundColor: accent,
+                padding: EdgeInsets.zero,
+                textStyle: SbType.subheadline.style.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              icon: const Icon(Icons.chevron_left, size: SbMetrics.iconSm),
+              label: const Text('All fields'),
+            ),
           ),
-          const SizedBox(height: 12),
-          if (_field == 'category')
-            DropdownButtonFormField<String>(
-              key: ValueKey('Bulk category-$_categoryId'),
-              initialValue: _categoryId,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Category'),
-              items: [
+          if (step == 'category')
+            Column(
+              children: [
                 for (final c in widget.view.categories.where(
                   (c) => !c.archived,
                 ))
-                  DropdownMenuItem(value: c.id, child: Text(c.name)),
+                  Container(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: sb.borderColor,
+                          width: sbHairline,
+                        ),
+                      ),
+                    ),
+                    child: ListTile(
+                      key: ValueKey('budget-bulk-edit-category-${c.id}'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        radius: 16,
+                        backgroundColor: accent.withValues(alpha: 0.13),
+                        child: Icon(
+                          Icons.sell_outlined,
+                          size: 16,
+                          color: accent,
+                        ),
+                      ),
+                      title: Text(c.name, style: SbType.body.style),
+                      onTap: () => Navigator.pop(context, BulkCategory(c.id)),
+                    ),
+                  ),
               ],
-              onChanged: (value) => setState(() => _categoryId = value),
             )
-          else
+          else if (step == 'date') ...[
+            CalendarDatePicker(
+              key: const ValueKey('budget-bulk-edit-date'),
+              initialDate: _date,
+              firstDate: DateTime(2000),
+              lastDate: DateTime(2100, 12, 31),
+              onDateChanged: (date) => setState(() => _date = date),
+            ),
+            applyButton(),
+          ] else ...[
             TextField(
               key: const ValueKey('field-bulkValue'),
               controller: _text,
               decoration: InputDecoration(
-                labelText: switch (_field) {
-                  'date' => 'New date (YYYY-MM-DD)',
-                  'name' => 'New name',
-                  _ => 'Add tags (comma-separated)',
-                },
+                labelText: step == 'name' ? 'New name' : 'Add tags',
+                hintText: step == 'name' ? 'New name' : 'Comma-separated',
               ),
             ),
-          if (_field == 'tags' && widget.selectionTags.isNotEmpty) ...[
-            const Padding(
-              padding: EdgeInsets.only(top: 12),
-              child: Text('Remove tags'),
-            ),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final tag in widget.selectionTags)
-                  FilterChip(
-                    label: Text('#${tag.name} (${tag.count})'),
-                    selected: _remove.contains(tag.name),
-                    onSelected: (on) => setState(
-                      () =>
-                          on ? _remove.add(tag.name) : _remove.remove(tag.name),
+            if (step == 'tags' && widget.selectionTags.isNotEmpty) ...[
+              const SbFieldLabel('Remove tags'),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final tag in widget.selectionTags)
+                    FilterChip(
+                      label: Text('#${tag.name} (${tag.count})'),
+                      selected: _remove.contains(tag.name),
+                      onSelected: (on) => setState(
+                        () => on
+                            ? _remove.add(tag.name)
+                            : _remove.remove(tag.name),
+                      ),
                     ),
-                  ),
-              ],
-            ),
-          ],
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(
+                ],
+              ),
+            ],
+            if (_error != null)
+              Text(
                 _error!,
                 key: const ValueKey('bulk-error'),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-            ),
+            applyButton(),
+          ],
         ],
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(onPressed: _apply, child: const Text('Apply')),
-    ],
-  );
+      ],
+    );
+  }
 }

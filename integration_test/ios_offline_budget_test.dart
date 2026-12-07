@@ -415,7 +415,15 @@ Future<void> _tab(WidgetTester tester, String name) => _tap(
 );
 
 Future<void> _save(WidgetTester tester) async {
-  await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
+  await _tap(
+    tester,
+    find
+        .ancestor(
+          of: find.text('Save'),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        )
+        .first,
+  );
   await _waitUntil(
     tester,
     () =>

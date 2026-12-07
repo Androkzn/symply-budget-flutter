@@ -100,6 +100,14 @@ Future<void> enter(WidgetTester tester, String name, String value) async {
 }
 
 Future<void> select(WidgetTester tester, String label, String text) async {
+  if (label == 'Transaction type') {
+    // RN Type pills (BudgetItemFormScreen.tsx:1459-1514), not a dropdown.
+    final pill = find.byKey(ValueKey('kind-${text.toLowerCase()}'));
+    await tester.ensureVisible(pill);
+    await tester.tap(pill);
+    await tester.pumpAndSettle();
+    return;
+  }
   final dropdown = find.byWidgetPredicate(
     (widget) =>
         widget is DropdownButtonFormField<String> &&
@@ -136,7 +144,7 @@ void main() {
     tester,
   ) async {
     final h = await mount(tester);
-    await tapText(tester, 'Add transaction');
+    await tapText(tester, 'Add Manually');
     expect(find.byKey(const ValueKey('field-tags')), findsOneWidget);
     await enter(tester, 'amount', '100.00');
     await enter(tester, 'payee', 'Hardware');
@@ -192,7 +200,7 @@ void main() {
   ) async {
     final h = await mount(tester);
     final writes = h.writes.length;
-    await tapText(tester, 'Add transaction');
+    await tapText(tester, 'Add Manually');
     await enter(tester, 'amount', '10.00');
     await enter(tester, 'tags', [for (var i = 0; i < 11; i++) 't$i'].join(','));
     await toggle(tester, 'switch-discount');
@@ -240,7 +248,7 @@ void main() {
     tester,
   ) async {
     final h = await mount(tester);
-    await tapText(tester, 'Add transaction');
+    await tapText(tester, 'Add Manually');
     await enter(tester, 'amount', '100.00');
     await enter(tester, 'payee', 'Vet');
     await select(tester, 'Insurance claim', 'Pet');
@@ -270,7 +278,7 @@ void main() {
       'Partially reimbursed · 63% reimbursed',
     );
     // A claim cannot be returned (localBudgetApi.ts:1263).
-    expect(find.text('Return purchase'), findsNothing);
+    expect(find.text('Return item'), findsNothing);
     // Settling a partial claim drops the follow-up date.
     await toggle(tester, 'switch-settled');
     await tapText(tester, 'Save');
@@ -289,49 +297,45 @@ void main() {
 
   testWidgets('partial and full returns from the editor', (tester) async {
     final h = await mount(tester);
-    await tapText(tester, 'Add transaction');
+    await tapText(tester, 'Add Manually');
     await enter(tester, 'amount', '100.00');
     await enter(tester, 'payee', 'Lamps');
     await select(tester, 'Sales tax', 'Amount from receipt');
     await enter(tester, 'taxAmount', '13.00');
     await tapText(tester, 'Save');
     await openEditor(tester, 'Lamps');
-    await tapText(tester, 'Return purchase');
+    await tapText(tester, 'Return item');
     expect(
       text(tester, 'return-effect'),
       'The whole amount came back, so this spending is removed.',
     );
+    // RN BudgetReturnSheet.tsx:279-287: the commit names its outcome.
+    expect(find.text('Remove spending'), findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('field-returnAmount')),
       '0',
     );
     await tester.pump();
-    await tapText(tester, 'Record return');
+    // No positive amount: the commit is disabled (RN canSubmit :127-132).
     expect(
-      find.text('Enter a return amount greater than zero.'),
-      findsOneWidget,
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('budget-return-submit')),
+          )
+          .onPressed,
+      isNull,
     );
+    expect(text(tester, 'return-effect'), 'Enter what came back.');
     await tester.enterText(
       find.byKey(const ValueKey('field-returnAmount')),
       '56.50',
     );
-    await tester.enterText(
-      find.byKey(const ValueKey('field-returnDate')),
-      '2026-11-31',
-    );
     await tester.pump();
-    expect(
-      text(tester, 'return-effect'),
-      'This spending is reduced to CAD 56.50.',
-    );
-    await tapText(tester, 'Record return');
-    expect(find.text('Enter a valid date as YYYY-MM-DD.'), findsOneWidget);
-    await tester.enterText(
-      find.byKey(const ValueKey('field-returnDate')),
-      '2026-11-30',
-    );
-    await tapText(tester, 'Record return');
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(text(tester, 'return-effect'), r'This spending drops to $57.');
+    expect(find.text(r'Reduce to $57'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('budget-return-submit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('budget-return-summary')), findsNothing);
     expect(h.only.amount.minor, 5650);
     expect(h.only.tax.minor, 650);
     expect(
@@ -342,12 +346,13 @@ void main() {
     );
 
     await openEditor(tester, 'Lamps');
-    await tapText(tester, 'Return purchase');
+    await tapText(tester, 'Return item');
     await tester.enterText(
       find.byKey(const ValueKey('field-returnAmount')),
       '80.00',
     );
-    await tapText(tester, 'Record return');
+    await tester.pump();
+    await tapText(tester, 'Remove spending');
     expect(h.controller.view.transactions, isEmpty);
     expect(h.restored.view.transactions, isEmpty);
     expect(find.byKey(const ValueKey('spending-empty')), findsOneWidget);
@@ -355,7 +360,7 @@ void main() {
 
   testWidgets('income and transfers offer no expense detail', (tester) async {
     await mount(tester);
-    await tapText(tester, 'Add transaction');
+    await tapText(tester, 'Add Manually');
     await select(tester, 'Transaction type', 'Income');
     expect(find.byKey(const ValueKey('field-tags')), findsNothing);
     expect(find.byKey(const ValueKey('switch-discount')), findsNothing);

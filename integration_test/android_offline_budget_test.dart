@@ -641,6 +641,11 @@ Future<void> _editTransaction(
 
 /// Opens the dropdown labelled [label] and picks [choice] from its menu.
 Future<void> _choose(WidgetTester tester, String label, String choice) async {
+  if (label == 'Transaction type') {
+    // RN Type pills (BudgetItemFormScreen.tsx:1459-1514), not a dropdown.
+    await _tap(tester, find.byKey(ValueKey('kind-${choice.toLowerCase()}')));
+    return;
+  }
   final field = find.byWidgetPredicate(
     (widget) =>
         widget is DropdownButtonFormField<String> &&
@@ -717,7 +722,15 @@ Future<void> _tapLabel(WidgetTester tester, String label) => _tap(
 );
 
 Future<void> _save(WidgetTester tester) async {
-  await _tap(tester, find.widgetWithText(FilledButton, 'Save'));
+  await _tap(
+    tester,
+    find
+        .ancestor(
+          of: find.text('Save'),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        )
+        .first,
+  );
   await _waitUntil(
     tester,
     () =>

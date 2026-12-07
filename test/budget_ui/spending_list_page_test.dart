@@ -180,16 +180,21 @@ Future<void> selectRows(
   }
 }
 
+/// RN BudgetBulkEditSheet.tsx menu rows (:136-160); "All fields" goes back.
 Future<void> chooseField(WidgetTester tester, String field) async {
+  final back = find.byKey(const ValueKey('budget-bulk-edit-back'));
+  if (back.evaluate().isNotEmpty) {
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+  }
   await tester.tap(
-    find.byWidgetPredicate(
-      (w) =>
-          w is DropdownButtonFormField<String> &&
-          w.decoration.labelText == 'Field',
-    ),
+    find.byKey(ValueKey('budget-bulk-edit-${field.toLowerCase()}')),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.text(field).last);
+}
+
+Future<void> apply(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('budget-bulk-edit-apply')));
   await tester.pumpAndSettle();
 }
 
@@ -271,7 +276,8 @@ void main() {
       'bathroom, Deck',
     );
     await tapText(tester, '#Kitchen (2)');
-    await tapText(tester, 'Apply');
+    expect(find.text('Tags for 2 spendings'), findsOneWidget);
+    await apply(tester);
     expect(h.writes.length, writes + 1);
     expect(h.row('Costco').tags, ['Bathroom', 'Deck']); // household spelling
     expect(h.row('Mirror').tags, ['Bathroom', 'Deck']);
@@ -279,17 +285,11 @@ void main() {
 
     await selectRows(tester, h, ['Costco', 'Vet']);
     await tapText(tester, 'Edit 2');
-    await tester.tap(
-      find.byWidgetPredicate(
-        (w) =>
-            w is DropdownButtonFormField<String> &&
-            w.decoration.labelText == 'Category',
-      ),
-    );
+    expect(find.text('Edit 2 spendings'), findsOneWidget);
+    await chooseField(tester, 'Category');
+    // Category rows apply on tap (RN :228-236).
+    await tester.tap(find.byKey(ValueKey('budget-bulk-edit-category-$home')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Home').last);
-    await tester.pumpAndSettle();
-    await tapText(tester, 'Apply');
     expect(h.writes.length, writes + 2);
     expect(
       h.restored.view.transactions
@@ -305,30 +305,22 @@ void main() {
     final writes = h.writes.length;
     await selectRows(tester, h, ['Costco']);
     await tapText(tester, 'Edit 1');
-    await tapText(tester, 'Apply');
-    expect(find.text('Choose a category.'), findsOneWidget);
-    await chooseField(tester, 'Date');
-    await tester.enterText(
-      find.byKey(const ValueKey('field-bulkValue')),
-      '2026-02-29',
-    );
-    await tapText(tester, 'Apply');
-    expect(find.text('Enter a valid date as YYYY-MM-DD.'), findsOneWidget);
     await chooseField(tester, 'Name');
     await tester.enterText(
       find.byKey(const ValueKey('field-bulkValue')),
       '   ',
     );
-    await tapText(tester, 'Apply');
+    await apply(tester);
     expect(find.text('Enter a name.'), findsOneWidget);
     await chooseField(tester, 'Tags');
     await tester.enterText(
       find.byKey(const ValueKey('field-bulkValue')),
       ' # ',
     );
-    await tapText(tester, 'Apply');
+    await apply(tester);
     expect(find.text('Add or remove at least one tag.'), findsOneWidget);
-    await tapText(tester, 'Cancel');
+    await tester.tap(find.byKey(const ValueKey('budget-bulk-edit-close')));
+    await tester.pumpAndSettle();
     expect(h.writes.length, writes);
   });
 
@@ -340,11 +332,12 @@ void main() {
     await selectRows(tester, h, ['Costco']);
     await tapText(tester, 'Edit 1');
     await chooseField(tester, 'Date');
-    await tester.enterText(
-      find.byKey(const ValueKey('field-bulkValue')),
-      '2027-01-01',
-    );
-    await tapText(tester, 'Apply');
+    // Inline calendar (RN :52-54): one month on from the row's December.
+    await tester.tap(find.byTooltip('Next month'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1').last);
+    await tester.pumpAndSettle();
+    await apply(tester);
     expect(listed(tester), ['Vet', 'Mirror']);
     expect(h.row('Costco').date, '2027-01-01');
 
