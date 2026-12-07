@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/budget.dart';
 import '../domain/budget_controller.dart';
+import '../theme/tokens.g.dart';
 import '../ui_kit/ui_kit.dart';
 import 'pension_actions.dart';
 
@@ -32,8 +33,10 @@ const _tabLabels = {
   PensionTab.contributions: 'Contributions',
 };
 
+/// RN budgetFormat.ts formatBudgetCurrency (the Pension views' formatter):
+/// whole units, sign before the symbol ("$6,236", "-$2,334").
 String _money(BudgetController c, int minor) =>
-    Money(minor, currency: c.view.currency).toString();
+    formatMinor(minor, c.view.currency, displayCurrency: c.view.currency);
 
 String _message(Object error) => error is DomainException
     ? error.errors.map((e) => '${e.field}: ${e.code}').join(', ')
@@ -62,16 +65,6 @@ Widget _field(String key, String label, TextEditingController ctl) => Padding(
     controller: ctl,
     decoration: InputDecoration(labelText: label),
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-  ),
-);
-
-Widget _line(String label, String value, {Key? key}) => Padding(
-  padding: const EdgeInsets.symmetric(vertical: 2),
-  child: Row(
-    children: [
-      Expanded(child: Text(label)),
-      Text(value, key: key),
-    ],
   ),
 );
 
@@ -131,53 +124,106 @@ class _PensionPageState extends State<PensionPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Pension'),
-      actions: [
-        IconButton(
-          tooltip: 'Import',
-          icon: const Icon(Icons.upload_file_outlined),
-          onPressed: () =>
-              _open(PensionImportPage(controller: c, members: widget.members)),
-        ),
-      ],
-    ),
-    body: AnimatedBuilder(
-      animation: c,
-      builder: (context, _) {
-        if (c.locked) return const Center(child: Text('Budget locked'));
-        PensionOverview? o;
-        String? error;
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: c,
+    builder: (context, _) {
+      PensionOverview? o;
+      String? error;
+      if (!c.locked) {
         try {
           o = c.pensionOverviewFor(_year);
         } on LimitsNotConfigured catch (e) {
           error = '$e';
         }
-        final options = pensionMemberOptions(c, widget.members, o);
-        return ListView(
-          key: const ValueKey('pension-list'),
-          padding: const EdgeInsets.all(16),
+      }
+      final options = pensionMemberOptions(c, widget.members, o);
+      // PensionMemberSwitcher.tsx:47-50: a scope that left the roster falls
+      // back to Everyone.
+      final member = options.containsKey(_member) ? _member : null;
+      final colors = SbTheme.of(context);
+      return Scaffold(
+        body: Column(
           children: [
-            _yearRow(),
-            _memberChips(options),
-            _tabs(),
-            if (error != null)
-              Text(error, key: const ValueKey('pension-error'))
-            else ...[
-              _totals(o!),
-              ...switch (_tab) {
-                PensionTab.room => _room(o, options),
-                PensionTab.goals => _goals(o, options),
-                PensionTab.contributions => _contributions(o, options),
-              },
-              if (_member == null) ..._memberTotals(o, options),
-            ],
+            SbScreenHeader(
+              title: 'Pension',
+              titleWidget: _switcher(context, options, member),
+              onBack: () => Navigator.of(context).maybePop(),
+              // SB-PENSION-1 imports: RN reaches PensionImportScreen only from
+              // the hidden Accounts tab (PensionAccountsView.tsx:113), so the
+              // entry stays a header action.
+              trailing: IconButton(
+                tooltip: 'Import',
+                icon: Icon(
+                  Icons.upload_file_outlined,
+                  color: colors.primaryDark,
+                ),
+                onPressed: () => _open(
+                  PensionImportPage(controller: c, members: widget.members),
+                ),
+              ),
+            ),
+            Expanded(
+              child: c.locked
+                  ? const Center(child: Text('Budget locked'))
+                  : ListView(
+                      key: const ValueKey('pension-list'),
+                      padding: EdgeInsets.fromLTRB(
+                        SbSpace.base,
+                        SbSpace.sm,
+                        SbSpace.base,
+                        SbSpace.xxl + MediaQuery.paddingOf(context).bottom,
+                      ),
+                      children: [
+                        _yearRow(),
+                        // PensionView.tsx:66-71: FilterTabs, no active dot.
+                        SbSegmentControl<PensionTab>(
+                          key: const ValueKey('pension-tabs'),
+                          segments: _tabLabels,
+                          selected: _tab,
+                          scaleDown: true,
+                          labelKey: (t) => ValueKey('pension-tab-${t.name}'),
+                          onChanged: (t) => setState(() => _tab = t),
+                        ),
+                        const SizedBox(height: SbSpace.base),
+                        if (error != null)
+                          Text(error, key: const ValueKey('pension-error'))
+                        else
+                          ..._gapped(switch (_tab) {
+                            PensionTab.room => _room(
+                              context,
+                              o!,
+                              options,
+                              member,
+                            ),
+                            PensionTab.goals => _goals(
+                              context,
+                              o!,
+                              options,
+                              member,
+                            ),
+                            PensionTab.contributions => _contributions(
+                              context,
+                              o!,
+                              options,
+                              member,
+                            ),
+                          }),
+                      ],
+                    ),
+            ),
           ],
-        );
-      },
-    ),
+        ),
+      );
+    },
   );
+
+  /// RN sub-view root `gap: Spacing.base` (PensionRoomView.tsx styles.root).
+  List<Widget> _gapped(List<Widget> children) => [
+    for (var i = 0; i < children.length; i++) ...[
+      if (i > 0) const SizedBox(height: SbSpace.base),
+      children[i],
+    ],
+  ];
 
   /// RN BudgetMonthHeader `unit="year"` `pinned={false}` (Pension shares
   /// its parent's scroll and background).
@@ -194,91 +240,208 @@ class _PensionPageState extends State<PensionPage> {
     );
   }
 
-  Widget _memberChips(Map<String, String> options) => Wrap(
-    spacing: 8,
-    children: [
-      ChoiceChip(
-        key: const ValueKey('pension-member-all'),
-        label: const Text('Everyone'),
-        selected: _member == null,
-        onSelected: (_) => setState(() => _member = null),
-      ),
-      for (final e in options.entries)
-        ChoiceChip(
-          key: ValueKey('pension-member-${e.key}'),
-          label: Text(e.value),
-          selected: _member == e.key,
-          onSelected: (_) => setState(() => _member = e.key),
-        ),
-    ],
-  );
-
-  Widget _tabs() => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Wrap(
-      spacing: 8,
-      children: [
-        for (final t in PensionTab.values)
-          ChoiceChip(
-            key: ValueKey('pension-tab-${t.name}'),
-            label: Text(_tabLabels[t]!),
-            selected: _tab == t,
-            onSelected: (_) => setState(() => _tab = t),
+  /// PensionMemberSwitcher.tsx:52-100: the header title is the member scope
+  /// ("Everyone" or a name) with a chevron; one option shows plain "Pension".
+  Widget _switcher(
+    BuildContext context,
+    Map<String, String> options,
+    String? member,
+  ) {
+    final colors = SbTheme.of(context);
+    final style = SbType.headline.style.copyWith(color: colors.textPrimary);
+    if (options.length < 2) {
+      return Text(
+        'Pension',
+        key: const ValueKey('pension-member-switcher-title'),
+        style: style,
+        maxLines: 1,
+      );
+    }
+    final label = member == null ? 'Everyone' : options[member]!;
+    return Semantics(
+      button: true,
+      label: 'Pension: $label. Switch member',
+      excludeSemantics: true,
+      child: InkWell(
+        key: const ValueKey('pension-member-switcher-trigger'),
+        borderRadius: BorderRadius.circular(SbRadius.sm),
+        onTap: () => _pickMember(context, options, member),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: SbSpace.sm,
+            vertical: SbSpace.xs,
           ),
-      ],
-    ),
-  );
-
-  PensionTotals _scopeTotals(PensionOverview o) => _member == null
-      ? o.totals
-      : (o.group(_member)?.totals ?? PensionTotals());
-
-  List<PensionRoom> _lines(PensionOverview o) =>
-      o.lines(memberId: _member, all: _member == null);
-
-  Widget _totals(PensionOverview o) {
-    final t = _scopeTotals(o);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            _line(
-              'Balance',
-              _money(c, t.balance),
-              key: const ValueKey('pension-total-balance'),
-            ),
-            _line(
-              'Room remaining',
-              _money(c, t.roomRemaining),
-              key: const ValueKey('pension-total-room'),
-            ),
-            _line(
-              'You contributed',
-              _money(c, t.contributedSelf),
-              key: const ValueKey('pension-total-self'),
-            ),
-            _line(
-              'Employer contributed',
-              _money(c, t.contributedEmployer),
-              key: const ValueKey('pension-total-employer'),
-            ),
-            _line(
-              'Goal',
-              _money(c, t.goal),
-              key: const ValueKey('pension-total-goal'),
-            ),
-            _line(
-              'Goal progress',
-              '${t.goalPct}%',
-              key: const ValueKey('pension-total-goal-pct'),
-            ),
-            if (o.warnings.contains(roomOverContribution))
-              const Text(
-                'Over-contribution: room is below zero.',
-                key: ValueKey('pension-warning'),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: SbSpace.xs,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  key: const ValueKey('pension-member-switcher-title'),
+                  style: style,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-          ],
+              Icon(
+                Icons.keyboard_arrow_down,
+                size: 20,
+                color: colors.textSecondary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// PensionMemberSwitcher.tsx:102-170: "Whose pension" sheet, an Everyone
+  /// row then one row per member; the selected row has a primary edge.
+  Future<void> _pickMember(
+    BuildContext context,
+    Map<String, String> options,
+    String? member,
+  ) async {
+    final colors = SbTheme.of(context);
+    final accent = Theme.of(context).colorScheme.primary;
+    Widget row(
+      String key,
+      bool selected,
+      Widget leading,
+      String title,
+      String? subtitle,
+      String? value,
+    ) => Padding(
+      padding: const EdgeInsets.only(bottom: SbSpace.sm),
+      child: Material(
+        color: colors.backgroundSecondary,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(SbRadius.lg),
+          side: BorderSide(
+            color: selected ? colors.primary : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        child: InkWell(
+          key: ValueKey(key),
+          borderRadius: BorderRadius.circular(SbRadius.lg),
+          onTap: () => Navigator.of(context).pop((value: value)),
+          child: Padding(
+            padding: const EdgeInsets.all(SbSpace.base),
+            child: Row(
+              spacing: SbSpace.md,
+              children: [
+                leading,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: SbType.body.style.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                      if (subtitle != null)
+                        Text(
+                          subtitle,
+                          style: SbType.caption1.style.copyWith(
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                // The Everyone row's leading icon already shows selection.
+                if (selected && value != null)
+                  Icon(Icons.check_circle, color: accent, size: 24),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final picked = await showModalBottomSheet<({String? value})>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: colors.backgroundMain,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            SbSpace.base,
+            SbSpace.sm,
+            SbSpace.base,
+            SbSpace.base,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Close',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                  Expanded(
+                    child: Text(
+                      'Whose pension',
+                      textAlign: TextAlign.center,
+                      style: SbType.headline.style.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 48),
+                ],
+              ),
+              const SizedBox(height: SbSpace.sm),
+              row(
+                'pension-member-all',
+                member == null,
+                Icon(
+                  member == null
+                      ? Icons.check_circle
+                      : Icons.radio_button_unchecked,
+                  size: 28,
+                  color: member == null ? accent : colors.textTertiary,
+                ),
+                'Everyone',
+                "Every member's room, goals and contributions",
+                null,
+              ),
+              for (final e in options.entries)
+                row(
+                  'pension-member-${e.key}',
+                  member == e.key,
+                  _avatar(context, e.value),
+                  e.value,
+                  null,
+                  e.key,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null && mounted) setState(() => _member = picked.value);
+  }
+
+  /// RN Avatar `size="sm"` initials fallback.
+  Widget _avatar(BuildContext context, String name) {
+    final colors = SbTheme.of(context);
+    final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
+    return CircleAvatar(
+      radius: 14,
+      backgroundColor: colors.surfaceSelected,
+      child: Text(
+        initial,
+        style: SbType.caption1.style.copyWith(
+          fontWeight: FontWeight.w600,
+          color: colors.primaryDark,
         ),
       ),
     );
@@ -287,197 +450,571 @@ class _PensionPageState extends State<PensionPage> {
   String _who(Map<String, String> options, String? id) =>
       id == null ? 'Household' : options[id] ?? 'Household member';
 
-  Widget _row(
-    PensionRoom r,
-    Map<String, String> options,
-    List<Widget> lines, {
-    List<Widget> actions = const [],
-  }) => Card(
-    key: ValueKey('pension-row-${r.account.id}'),
-    child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            [
-              r.account.label,
-              if (_member == null) _who(options, r.account.memberId),
-              ?r.account.institution,
-            ].join(' · '),
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          ...lines,
-          if (actions.isNotEmpty) Wrap(spacing: 4, children: actions),
-        ],
-      ),
-    ),
-  );
+  /// Row title: type label, plus " · name" when rows can belong to different
+  /// people (pensionScope.ts showsMemberOnRows).
+  String _title(PensionRoom r, Map<String, String> options, String? member) =>
+      member == null
+      ? '${r.account.label} · ${_who(options, r.account.memberId)}'
+      : r.account.label;
 
-  Widget _add(String key, String label, VoidCallback onPressed) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: OutlinedButton.icon(
-      key: ValueKey(key),
-      icon: const Icon(Icons.add),
-      label: Text(label),
-      onPressed: onPressed,
-    ),
-  );
-
-  void _entry(PensionEntryMode mode, {String? accountType}) => _open(
-    PensionEntryPage(
-      controller: c,
-      mode: mode,
-      members: pensionMemberOptions(c, widget.members, null),
-      memberId: _member,
-      accountType: accountType,
-      year: _year,
-    ),
-  );
-
-  /// PensionRoomView.tsx: room per line; delete clears only the room.
-  List<Widget> _room(PensionOverview o, Map<String, String> options) => [
-    _add('pension-room-add', 'Add room', () => _entry(PensionEntryMode.room)),
-    for (final r in _lines(o))
-      _row(
-        r,
-        options,
-        [
-          _line(
-            'Room remaining',
-            _money(c, r.result.roomRemaining),
-            key: ValueKey('pension-room-${r.account.id}'),
-          ),
-          _line('Used this year', _money(c, r.result.used)),
-        ],
-        actions: [
-          if (r.account.startingRoom != null && r.account.memberId != null)
-            TextButton(
-              key: ValueKey('pension-room-delete-${r.account.id}'),
-              onPressed: () => _act(
-                () async => c.setMemberLine(
-                  memberId: r.account.memberId!,
-                  accountType: r.account.accountType,
-                  room: null,
-                ),
-              ),
-              child: const Text('Delete room'),
-            ),
-        ],
-      ),
-  ];
-
-  /// PensionGoalsView.tsx: lines with a goal; delete clears only the goal.
-  List<Widget> _goals(PensionOverview o, Map<String, String> options) => [
-    _add('pension-goal-add', 'Add goal', () => _entry(PensionEntryMode.goal)),
-    for (final r in _lines(o))
-      if (r.result.goal != null)
-        _row(
-          r,
-          options,
-          [
-            _line(
-              'Goal',
-              '${_money(c, r.result.goalContributed)} of '
-                  '${_money(c, r.result.goal!)} (${r.result.goalPct}%)',
-              key: ValueKey('pension-goal-${r.account.id}'),
-            ),
-          ],
-          actions: [
-            if (r.account.memberId != null)
-              TextButton(
-                key: ValueKey('pension-goal-delete-${r.account.id}'),
-                onPressed: () => _act(
-                  () async => c.setMemberLine(
-                    memberId: r.account.memberId!,
-                    accountType: r.account.accountType,
-                    goal: null,
-                    goalPct: null,
-                  ),
-                ),
-                child: const Text('Delete goal'),
-              ),
-          ],
+  void _entry(PensionEntryMode mode, {String? memberId, String? accountType}) =>
+      _open(
+        PensionEntryPage(
+          controller: c,
+          mode: mode,
+          members: pensionMemberOptions(c, widget.members, null),
+          memberId: memberId ?? _member,
+          accountType: accountType,
+          year: _year,
         ),
-  ];
+      );
 
-  /// PensionContributionsView.tsx: rows with contributions or a recurring
-  /// amount; edit months opens the backfill sheet; delete clears the year.
-  List<Widget> _contributions(
+  bool _editable(PensionRoom r) =>
+      r.account.memberId != null &&
+      ['tfsa', 'rrsp'].contains(r.account.accountType);
+
+  TextStyle _caption(BuildContext context, {Color? color, bool bold = false}) =>
+      SbType.caption1.style.copyWith(
+        color: color ?? SbTheme.of(context).textSecondary,
+        fontWeight: bold ? FontWeight.w600 : null,
+      );
+
+  Widget _titleText(BuildContext context, String text) => Text(
+    text,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: SbType.body.style.copyWith(
+      fontWeight: FontWeight.w600,
+      color: SbTheme.of(context).textPrimary,
+    ),
+  );
+
+  Widget _trash(
+    BuildContext context,
+    String key,
+    String label,
+    VoidCallback onTap,
+  ) => IconButton(
+    key: ValueKey(key),
+    tooltip: label,
+    visualDensity: VisualDensity.compact,
+    icon: Icon(
+      Icons.delete_outline,
+      size: 18,
+      color: SbTheme.of(context).textTertiary,
+    ),
+    onPressed: onTap,
+  );
+
+  /// PensionRoomView.tsx:153-171 etc.: centred icon + caption copy.
+  Widget _empty(BuildContext context, String key, IconData icon, String text) {
+    final colors = SbTheme.of(context);
+    return Padding(
+      key: ValueKey(key),
+      padding: const EdgeInsets.symmetric(
+        vertical: SbSpace.xxl,
+        horizontal: SbSpace.lg,
+      ),
+      child: Column(
+        spacing: SbSpace.sm,
+        children: [
+          Icon(icon, size: 38, color: colors.textTertiary),
+          Text(text, textAlign: TextAlign.center, style: _caption(context)),
+        ],
+      ),
+    );
+  }
+
+  /// RN PensionRoomView.tsx:131-150: one filled CTA.
+  /// PensionRoomView.tsx:173-246: outlined pressable card per line with
+  /// room > 0: avatar + title, trash, chevron; "used of total" with the
+  /// percentage; the progress bar; "remaining" / "over your room".
+  List<Widget> _room(
+    BuildContext context,
     PensionOverview o,
     Map<String, String> options,
-  ) => [
-    _add(
-      'pension-contribution-add',
-      'Add contribution',
-      () => _entry(PensionEntryMode.contribution),
-    ),
-    _add(
-      'pension-recurring-add',
-      'Set monthly amount',
-      () => _entry(PensionEntryMode.recurring),
-    ),
-    for (final r in contributionLines(
-      o,
-      memberId: _member,
-      all: _member == null,
-    ))
-      _row(
-        r,
-        options,
-        [
-          _line(
-            'You',
-            _money(c, r.result.usedSelf),
-            key: ValueKey('pension-self-${r.account.id}'),
+    String? member,
+  ) {
+    final colors = SbTheme.of(context);
+    final accent = Theme.of(context).colorScheme.primary;
+    final rooms = [
+      for (final r in o.lines(memberId: member, all: member == null))
+        if ((r.account.startingRoom ?? 0) > 0) r,
+    ];
+    return [
+      Row(
+        children: [
+          _cta(
+            context,
+            key: const ValueKey('pension-room-add'),
+            icon: Icons.add,
+            label: 'Add contribution room',
+            filled: true,
+            onPressed: () => _entry(PensionEntryMode.room),
           ),
-          _line(
-            'Employer',
-            _money(c, r.result.usedEmployer),
-            key: ValueKey('pension-employer-${r.account.id}'),
-          ),
-          _line(
-            'Balance',
-            _money(c, r.balance),
-            key: ValueKey('pension-balance-${r.account.id}'),
-          ),
-          if (r.account.regularContribution != null ||
-              r.account.employerMatch != null)
-            Text(
-              'Monthly: ${_money(c, r.account.regularContribution ?? 0)}'
-              ' + employer ${_money(c, r.account.employerMatch ?? 0)}',
-            ),
-        ],
-        actions: [
-          if (r.account.memberId != null &&
-              ['tfsa', 'rrsp'].contains(r.account.accountType)) ...[
-            TextButton(
-              key: ValueKey('pension-contribution-edit-months-${r.account.id}'),
-              onPressed: () => _open(
-                PensionBackfillPage(
-                  controller: c,
-                  memberId: r.account.memberId!,
-                  accountType: r.account.accountType,
-                  year: _year,
-                ),
-              ),
-              child: const Text('Edit months'),
-            ),
-            TextButton(
-              key: ValueKey('pension-contribution-delete-${r.account.id}'),
-              onPressed: () => _confirmDelete(r),
-              child: const Text('Delete'),
-            ),
-          ],
         ],
       ),
-  ];
+      if (rooms.isEmpty)
+        _empty(
+          context,
+          'pension-room-empty',
+          Icons.verified_user_outlined,
+          member == null
+              ? "Add each person's RRSP and TFSA contribution room — no "
+                    "account needed. You'll find these numbers on your CRA My "
+                    'Account.'
+              : "Add ${options[member]}'s RRSP and TFSA contribution room — "
+                    "no account needed. You'll find these numbers on their CRA "
+                    'My Account.',
+        ),
+      for (final r in rooms)
+        () {
+          final total = r.account.startingRoom!;
+          final remaining = r.result.roomRemaining;
+          final used = (total - remaining) < 0 ? 0 : total - remaining;
+          final fraction = total > 0 ? used / total : 0.0;
+          final pct = (fraction * 100).round().clamp(0, 100);
+          final over = remaining < 0;
+          return SbCard(
+            key: ValueKey('pension-row-${r.account.id}'),
+            variant: SbCardVariant.outlined,
+            onTap: _editable(r)
+                ? () => _entry(
+                    PensionEntryMode.room,
+                    memberId: r.account.memberId,
+                    accountType: r.account.accountType,
+                  )
+                : null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: SbSpace.sm,
+              children: [
+                Row(
+                  spacing: SbSpace.sm,
+                  children: [
+                    if (member == null)
+                      _avatar(context, _who(options, r.account.memberId)),
+                    Expanded(
+                      child: _titleText(context, _title(r, options, member)),
+                    ),
+                    if (_editable(r))
+                      _trash(
+                        context,
+                        'pension-room-delete-${r.account.id}',
+                        'Delete ${r.account.label} room',
+                        () => _confirm(
+                          'Delete ${r.account.label} room?',
+                          'This clears this account’s contribution room. '
+                              'Goals and contributions stay.',
+                          () async => c.setMemberLine(
+                            memberId: r.account.memberId!,
+                            accountType: r.account.accountType,
+                            room: null,
+                          ),
+                        ),
+                      ),
+                    Icon(
+                      Icons.chevron_right,
+                      size: 18,
+                      color: colors.textTertiary,
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${_money(c, used)} of ${_money(c, total)} used',
+                        key: ValueKey('pension-room-used-${r.account.id}'),
+                        style: _caption(context),
+                      ),
+                    ),
+                    Text(
+                      '$pct%',
+                      style: _caption(
+                        context,
+                        bold: true,
+                        color: over ? colors.errorText : accent,
+                      ),
+                    ),
+                  ],
+                ),
+                PensionProgressBar(fraction: fraction, over: over),
+                Text(
+                  over
+                      ? '${_money(c, -remaining)} over your room'
+                      : '${_money(c, remaining)} room remaining',
+                  key: ValueKey('pension-room-${r.account.id}'),
+                  style: SbType.caption2.style.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: over ? colors.errorText : colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }(),
+    ];
+  }
 
-  Future<void> _confirmDelete(PensionRoom r) async {
+  /// PensionGoalsView.tsx:131-224: filled "Add goal" CTA; outlined card per
+  /// line with a goal: title, "N% of room" for a percent goal, trash;
+  /// "contributed / goal" with the goal percentage; a success-tinted bar.
+  List<Widget> _goals(
+    BuildContext context,
+    PensionOverview o,
+    Map<String, String> options,
+    String? member,
+  ) {
+    final colors = SbTheme.of(context);
+    final accent = Theme.of(context).colorScheme.primary;
+    final goals = [
+      for (final r in o.lines(memberId: member, all: member == null))
+        if ((r.result.goal ?? 0) > 0) r,
+    ];
+    return [
+      Row(
+        children: [
+          _cta(
+            context,
+            key: const ValueKey('pension-goal-add'),
+            icon: Icons.add,
+            label: 'Add goal',
+            filled: true,
+            onPressed: () => _entry(PensionEntryMode.goal),
+          ),
+        ],
+      ),
+      if (goals.isEmpty)
+        _empty(
+          context,
+          'pension-goal-empty',
+          Icons.flag_outlined,
+          'Set an annual contribution goal — a dollar amount or a % of your '
+              'room — and track progress as you contribute.',
+        ),
+      for (final r in goals)
+        SbCard(
+          key: ValueKey('pension-row-${r.account.id}'),
+          variant: SbCardVariant.outlined,
+          onTap: _editable(r)
+              ? () => _entry(
+                  PensionEntryMode.goal,
+                  memberId: r.account.memberId,
+                  accountType: r.account.accountType,
+                )
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: SbSpace.sm,
+            children: [
+              Row(
+                spacing: SbSpace.sm,
+                children: [
+                  Expanded(
+                    child: _titleText(context, _title(r, options, member)),
+                  ),
+                  if (r.account.annualGoalPct != null)
+                    Text(
+                      '${r.account.annualGoalPct}% of room',
+                      style: SbType.caption2.style.copyWith(color: accent),
+                    ),
+                  if (r.account.memberId != null)
+                    _trash(
+                      context,
+                      'pension-goal-delete-${r.account.id}',
+                      'Delete ${r.account.label} goal',
+                      () => _confirm(
+                        'Delete ${r.account.label} goal?',
+                        'This clears the annual goal for this account. Room '
+                            'and contributions stay.',
+                        () async => c.setMemberLine(
+                          memberId: r.account.memberId!,
+                          accountType: r.account.accountType,
+                          goal: null,
+                          goalPct: null,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${_money(c, r.result.goalContributed)} / '
+                      '${_money(c, r.result.goal!)}',
+                      key: ValueKey('pension-goal-${r.account.id}'),
+                      style: _caption(context),
+                    ),
+                  ),
+                  Text(
+                    '${r.result.goalPct}%',
+                    key: ValueKey('pension-goal-pct-${r.account.id}'),
+                    style: _caption(context, bold: true, color: accent),
+                  ),
+                ],
+              ),
+              PensionProgressBar(
+                fraction: r.result.goalContributed / r.result.goal!,
+                color: colors.success,
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  /// PensionContributionsView.tsx:139-305: filled "Add contribution" and
+  /// outlined "Set up recurring" CTAs; an outlined card per line with the
+  /// title and an "Auto" badge, "Contributed in YEAR" with the total as the
+  /// hero, the you/employer split, the recurring row and the action chips.
+  List<Widget> _contributions(
+    BuildContext context,
+    PensionOverview o,
+    Map<String, String> options,
+    String? member,
+  ) {
+    final colors = SbTheme.of(context);
+    final accent = Theme.of(context).colorScheme.primary;
+    final lines = contributionLines(o, memberId: member, all: member == null);
+    Widget chip(
+      String key,
+      IconData icon,
+      String label,
+      Color color,
+      Color border,
+      VoidCallback onTap,
+    ) => Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: ValueKey(key),
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 32),
+          padding: const EdgeInsets.symmetric(
+            horizontal: SbSpace.md,
+            vertical: SbSpace.xs,
+          ),
+          decoration: ShapeDecoration(
+            shape: StadiumBorder(side: BorderSide(color: border)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: SbSpace.xs,
+            children: [
+              Icon(icon, size: 13, color: color),
+              Text(
+                label,
+                style: SbType.caption2.style.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return [
+      Row(
+        spacing: SbSpace.md,
+        children: [
+          _cta(
+            context,
+            key: const ValueKey('pension-contribution-add'),
+            icon: Icons.add,
+            label: 'Add contribution',
+            filled: true,
+            onPressed: () => _entry(PensionEntryMode.contribution),
+          ),
+          _cta(
+            context,
+            key: const ValueKey('pension-recurring-add'),
+            icon: Icons.repeat,
+            label: 'Set up recurring',
+            onPressed: () => _entry(PensionEntryMode.recurring),
+          ),
+        ],
+      ),
+      if (lines.isEmpty)
+        _empty(
+          context,
+          'pension-contribution-empty',
+          Icons.payments_outlined,
+          'Add a one-off contribution, or set up an automated monthly amount '
+              "(with employer match) — we'll record it every month for you.",
+        ),
+      for (final r in lines)
+        () {
+          final self = r.account.regularContribution ?? 0;
+          final employer = r.account.employerMatch ?? 0;
+          final recurring = self > 0 || employer > 0;
+          final usedSelf = r.result.usedSelf;
+          final usedEmployer = r.result.usedEmployer;
+          return SbCard(
+            key: ValueKey('pension-row-${r.account.id}'),
+            variant: SbCardVariant.outlined,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: SbSpace.xs,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: SbSpace.xs),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _titleText(context, _title(r, options, member)),
+                      ),
+                      if (recurring)
+                        Row(
+                          key: ValueKey('pension-auto-${r.account.id}'),
+                          spacing: SbSpace.xs,
+                          children: [
+                            Icon(Icons.repeat, size: 12, color: accent),
+                            Text(
+                              'Auto',
+                              style: SbType.caption2.style.copyWith(
+                                color: accent,
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Contributed in $_year',
+                        style: _caption(context),
+                      ),
+                    ),
+                    Text(
+                      _money(c, usedSelf + usedEmployer),
+                      key: ValueKey('pension-contributed-${r.account.id}'),
+                      style: SbType.title3.style.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: SbSpace.xs),
+                  child: Text(
+                    usedEmployer > 0
+                        ? 'You ${_money(c, usedSelf)} · Employer '
+                              '${_money(c, usedEmployer)}'
+                        : 'You ${_money(c, usedSelf)}',
+                    key: ValueKey('pension-split-${r.account.id}'),
+                    // RN caption2 textTertiary; AC-UI-01 needs AA.
+                    style: SbType.caption2.style.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ),
+                if (recurring)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('Recurring / mo', style: _caption(context)),
+                      ),
+                      Text(
+                        employer > 0
+                            ? '${_money(c, self)} you · '
+                                  '${_money(c, employer)} employer'
+                            : '${_money(c, self)} you',
+                        key: ValueKey('pension-recurring-${r.account.id}'),
+                        style: _caption(
+                          context,
+                          bold: true,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                if (_editable(r))
+                  Padding(
+                    padding: const EdgeInsets.only(top: SbSpace.sm),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Wrap(
+                            spacing: SbSpace.sm,
+                            runSpacing: SbSpace.sm,
+                            children: [
+                              chip(
+                                'pension-contribution-edit-recurring-${r.account.id}',
+                                Icons.repeat,
+                                recurring ? 'Edit recurring' : 'Set recurring',
+                                colors.textSecondary,
+                                colors.borderColor,
+                                () => _entry(
+                                  PensionEntryMode.recurring,
+                                  memberId: r.account.memberId,
+                                  accountType: r.account.accountType,
+                                ),
+                              ),
+                              chip(
+                                'pension-contribution-edit-months-${r.account.id}',
+                                Icons.calendar_today_outlined,
+                                'Enter by month',
+                                accent,
+                                colors.primary,
+                                () => _open(
+                                  PensionBackfillPage(
+                                    controller: c,
+                                    memberId: r.account.memberId!,
+                                    accountType: r.account.accountType,
+                                    year: _year,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _trash(
+                          context,
+                          'pension-contribution-delete-${r.account.id}',
+                          'Delete ${r.account.label} contributions',
+                          () => _confirm(
+                            'Delete ${r.account.label} contributions for '
+                            '$_year?',
+                            null,
+                            () async => c.deleteMemberContributions(
+                              memberId: r.account.memberId!,
+                              accountType: r.account.accountType,
+                              year: _year,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          );
+        }(),
+    ];
+  }
+
+  /// RN Alert.alert destructive confirm (PensionRoomView.tsx:97-121,
+  /// PensionGoalsView.tsx:100-127, PensionContributionsView.tsx).
+  Future<void> _confirm(
+    String title,
+    String? body,
+    Future<void> Function() action,
+  ) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Delete ${r.account.label} contributions for $_year?'),
+        title: Text(title),
+        content: body == null ? null : Text(body),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -492,38 +1029,115 @@ class _PensionPageState extends State<PensionPage> {
       ),
     );
     if (ok != true) return;
-    await _act(
-      () async => c.deleteMemberContributions(
-        memberId: r.account.memberId!,
-        accountType: r.account.accountType,
-        year: _year,
+    await _act(action);
+  }
+}
+
+/// RN PensionProgressBar.tsx: an 8 px surfaceSelected track (radius 4) with
+/// a clamped fill; over-contribution paints the fill in error.
+class PensionProgressBar extends StatelessWidget {
+  const PensionProgressBar({
+    required this.fraction,
+    this.color,
+    this.over = false,
+    super.key,
+  });
+  final double fraction;
+  final Color? color;
+  final bool over;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = SbTheme.of(context);
+    final f = fraction.isNaN ? 0.0 : fraction.clamp(0.0, 1.0);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: Container(
+        height: 8,
+        color: colors.surfaceSelected,
+        alignment: AlignmentDirectional.centerStart,
+        child: FractionallySizedBox(
+          widthFactor: f,
+          heightFactor: 1,
+          child: ColoredBox(
+            color: over ? colors.error : (color ?? colors.primary),
+          ),
+        ),
       ),
     );
   }
+}
 
-  /// Per-owner totals (localRegisteredProjector.ts:321-334 groups).
-  List<Widget> _memberTotals(
-    PensionOverview o,
-    Map<String, String> options,
-  ) => [
-    if (o.groups.isNotEmpty)
-      const Padding(
-        padding: EdgeInsets.only(top: 16, bottom: 4),
-        child: Text('By member', style: TextStyle(fontWeight: FontWeight.w600)),
-      ),
-    for (final g in o.groups) ...[
-      _line(
-        '${_who(options, g.memberId)} balance',
-        _money(c, g.totals.balance),
-        key: ValueKey('pension-member-total-${g.memberId ?? 'household'}'),
-      ),
-      _line(
-        '${_who(options, g.memberId)} contributed',
-        _money(c, g.totals.contributed),
-        key: ValueKey('pension-member-contrib-${g.memberId ?? 'household'}'),
-      ),
-    ],
-  ];
+/// A label inside a Material button takes the button's text style, whose
+/// family is not the app's; pin the theme font (savings_page.dart _appFont).
+String? _appFont(BuildContext context) =>
+    Theme.of(context).textTheme.bodyMedium?.fontFamily;
+
+/// RN budgetCtaLayout.ts addCta (as savings_page.dart _cta): an equal-width
+/// CTA (radius lg, padding md, min tap target), filled primary or a 1.5 px
+/// primary outline.
+Widget _cta(
+  BuildContext context, {
+  required Key key,
+  required IconData icon,
+  required String label,
+  required VoidCallback? onPressed,
+  bool filled = false,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  final fg = filled ? scheme.onPrimary : scheme.primary;
+  final shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(SbRadius.lg),
+  );
+  const padding = EdgeInsets.symmetric(
+    horizontal: SbSpace.sm,
+    vertical: SbSpace.md,
+  );
+  final child = FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: SbSpace.sm,
+      children: [
+        Icon(icon, size: 16, color: fg),
+        Text(
+          label,
+          style: SbType.caption1.style.copyWith(
+            fontFamily: _appFont(context),
+            fontWeight: FontWeight.w600,
+            color: fg,
+          ),
+        ),
+      ],
+    ),
+  );
+  return Expanded(
+    child: filled
+        ? FilledButton(
+            key: key,
+            onPressed: onPressed,
+            style: FilledButton.styleFrom(
+              backgroundColor: scheme.primary,
+              foregroundColor: scheme.onPrimary,
+              shape: shape,
+              padding: padding,
+              minimumSize: const Size(0, 48),
+            ),
+            child: child,
+          )
+        : OutlinedButton(
+            key: key,
+            onPressed: onPressed,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: scheme.primary,
+              side: BorderSide(color: scheme.primary, width: 1.5),
+              shape: shape,
+              padding: padding,
+              minimumSize: const Size(0, 48),
+            ),
+            child: child,
+          ),
+  );
 }
 
 // ------------------------------------------------------------------ entry

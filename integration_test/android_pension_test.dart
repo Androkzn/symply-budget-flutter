@@ -45,6 +45,7 @@ import 'package:symply_budget_flutter/domain/budget_controller.dart';
 import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/pension/pension_actions.dart';
 import 'package:symply_budget_flutter/pension/pension_page.dart';
+import 'package:symply_budget_flutter/ui_kit/format.dart';
 import 'package:symply_budget_flutter/vault/local_account.dart';
 
 const _runId = String.fromEnvironment('SYMPLY_E2E_RUN_ID');
@@ -59,15 +60,6 @@ final _password = 'Gate-Only88!$_runId-7sVqP'; // Synthetic only.
 
 /// A second household member for ownership (synthetic roster entry).
 const _partner = '00000000-0000-4000-8000-00000000beef';
-
-/// Household totals read off the page header ("Everyone" scope).
-const _totalKeys = [
-  'pension-total-balance',
-  'pension-total-room',
-  'pension-total-self',
-  'pension-total-employer',
-  'pension-total-goal',
-];
 
 String _stage = 'configuration';
 final _checks = <String, bool>{};
@@ -220,7 +212,7 @@ Future<void> _pension(WidgetTester tester) async {
     () => budget.pension.memberLine(me, 'rrsp')?.employerMatch == 5000,
   );
   // Re-opening writes the due legs (localRegisteredApi.ts:263).
-  await tester.pageBack();
+  await _tap(tester, find.byTooltip('Back'));
   await _settle(tester, const Duration(milliseconds: 600));
   await _openPension(tester, budget);
   await _waitUntil(tester, () => budget.pension.pendingRegular.isEmpty);
@@ -361,64 +353,75 @@ Future<Map<String, Object?>> _collect(
     'ownersAreMeAndPartner',
     o.groups.map((g) => g.memberId).toSet().containsAll({me, _partner}),
   );
-  final expected = {
-    'pension-total-balance': o.totals.balance,
-    'pension-total-room': o.totals.roomRemaining,
-    'pension-total-self': o.totals.contributedSelf,
-    'pension-total-employer': o.totals.contributedEmployer,
-    'pension-total-goal': o.totals.goal,
-    for (final g in o.groups) ...{
-      'pension-member-total-${g.memberId ?? 'household'}': g.totals.balance,
-      'pension-member-contrib-${g.memberId ?? 'household'}':
-          g.totals.contributed,
+  // RN PensionRoomView/ContributionsView rows (no household totals card):
+  // each row's figures must equal the domain line.
+  final expected = <String, String>{
+    for (final r in o.lines())
+      if ((r.account.startingRoom ?? 0) > 0) ...{
+        'pension-room-${r.account.id}': r.result.roomRemaining < 0
+            ? '${_money(-r.result.roomRemaining)} over your room'
+            : '${_money(r.result.roomRemaining)} room remaining',
+      },
+  };
+  final contributedUi = <String, String>{
+    for (final r in contributionLines(o)) ...{
+      'pension-contributed-${r.account.id}': _money(
+        r.result.usedSelf + r.result.usedEmployer,
+      ),
+      'pension-split-${r.account.id}': r.result.usedEmployer > 0
+          ? 'You ${_money(r.result.usedSelf)} · Employer '
+                '${_money(r.result.usedEmployer)}'
+          : 'You ${_money(r.result.usedSelf)}',
     },
   };
 
-  await _tapKey(tester, 'pension-member-all');
+  await _scope(tester, 'all');
   await _tapKey(tester, 'pension-tab-room');
   final ui = <String, String>{};
-  for (final key in [
-    ..._totalKeys,
-    ...expected.keys.where((k) => k.startsWith('pension-member-')),
-  ]) {
-    await _scrollTo(tester, key);
-    ui[key] = _textOf(tester, key);
-    _require('ui-$key', ui[key] == _money(expected[key]!));
-  }
-  for (final r in o.lines()) {
-    final key = 'pension-room-${r.account.id}';
-    await _scrollTo(tester, key);
-    ui[key] = _textOf(tester, key);
-    _require('ui-room', ui[key] == _money(r.result.roomRemaining));
+  for (final e in expected.entries) {
+    await _scrollTo(tester, e.key);
+    ui[e.key] = _textOf(tester, e.key);
+    _require('ui-${e.key}', ui[e.key] == e.value);
   }
   await _tapKey(tester, 'pension-tab-contributions');
-  for (final r in contributionLines(o)) {
-    for (final (prefix, value) in [
-      ('pension-self-', r.result.usedSelf),
-      ('pension-employer-', r.result.usedEmployer),
-      ('pension-balance-', r.balance),
-    ]) {
-      final key = '$prefix${r.account.id}';
-      await _scrollTo(tester, key);
-      ui[key] = _textOf(tester, key);
-      _require('ui-$prefix', ui[key] == _money(value));
-    }
+  for (final e in contributedUi.entries) {
+    await _scrollTo(tester, e.key);
+    ui[e.key] = _textOf(tester, e.key);
+    _require('ui-${e.key}', ui[e.key] == e.value);
   }
-  // One member's scope shows exactly that member's group.
-  await _scrollTo(tester, 'pension-member-$_partner');
-  await _tapKey(tester, 'pension-member-$_partner');
-  await _scrollTo(tester, 'pension-total-balance');
-  ui['partner-scope-balance'] = _textOf(tester, 'pension-total-balance');
+  _require(
+    'uiNoCodeStyleMoney',
+    find.textContaining('$_currency ').evaluate().isEmpty,
+  );
+  // One member's scope shows exactly that member's rows.
+  await _scope(tester, _partner);
+  final scoped = contributionLines(o, memberId: _partner, all: false);
+  for (final r in scoped) {
+    await _scrollTo(tester, 'pension-row-${r.account.id}');
+  }
+  ui['partner-scope-rows'] = '${scoped.length}';
   _require(
     'ui-partner-scope',
-    ui['partner-scope-balance'] == _money(o.group(_partner)!.totals.balance),
+    scoped.isNotEmpty &&
+        _textOf(tester, 'pension-member-switcher-title') != 'Everyone' &&
+        contributionLines(o)
+            .where((r) => r.account.memberId != _partner)
+            .every(
+              (r) => find
+                  .byKey(
+                    ValueKey('pension-row-${r.account.id}'),
+                    skipOffstage: false,
+                  )
+                  .evaluate()
+                  .isEmpty,
+            ),
   );
-  await _scrollTo(tester, 'pension-member-all');
-  await _tapKey(tester, 'pension-member-all');
+  await _scope(tester, 'all');
   return {
     'ui': ui,
     'domain': {
       ...expected,
+      ...contributedUi,
       'contributed': o.totals.contributed,
       'goalPct': o.totals.goalPct,
       'accounts': live.accounts.length,
@@ -430,7 +433,16 @@ Future<Map<String, Object?>> _collect(
 // ---------------------------------------------------------------- helpers --
 
 String _currency = 'CAD';
-String _money(int minor) => Money(minor, currency: _currency).toString();
+
+/// RN formatBudgetCurrency (the Pension views): whole units, symbol first.
+String _money(int minor) =>
+    formatMinor(minor, _currency, displayCurrency: _currency);
+
+/// PensionMemberSwitcher.tsx: open the header switcher, pick a scope.
+Future<void> _scope(WidgetTester tester, String member) async {
+  await _tapKey(tester, 'pension-member-switcher-trigger');
+  await _tapKey(tester, 'pension-member-$member');
+}
 
 BudgetController _budget(WidgetTester tester) => tester
     .widget<BudgetHome>(find.byType(BudgetHome, skipOffstage: false))

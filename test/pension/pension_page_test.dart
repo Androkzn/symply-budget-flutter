@@ -4,6 +4,7 @@ import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
 import 'package:symply_budget_flutter/pension/pension_actions.dart';
 import 'package:symply_budget_flutter/pension/pension_page.dart';
+import 'package:symply_budget_flutter/ui_kit/format.dart';
 
 String _id(int v) => '00000000-0000-4000-8000-${v.toString().padLeft(12, '0')}';
 
@@ -54,7 +55,13 @@ Future<void> _tapKey(WidgetTester tester, String key) async {
 String _text(WidgetTester tester, String key) =>
     tester.widget<Text>(find.byKey(ValueKey(key))).data!;
 
-String _cad(int minor) => Money(minor).toString();
+/// RN formatBudgetCurrency: whole units, symbol first.
+String _cad(int minor) => formatMinor(minor, 'CAD', displayCurrency: 'CAD');
+
+Future<void> _scope(WidgetTester tester, String member) async {
+  await _tapKey(tester, 'pension-member-switcher-trigger');
+  await _tapKey(tester, 'pension-member-$member');
+}
 
 void main() {
   testWidgets('room, contributions and member totals agree with the domain', (
@@ -86,21 +93,36 @@ void main() {
     expect(c.pension.transactions, hasLength(2));
 
     final o = c.pensionOverviewFor(2026);
-    expect(_text(tester, 'pension-self-${line.id}'), _cad(20000));
-    expect(_text(tester, 'pension-employer-${line.id}'), _cad(20000));
-    expect(_text(tester, 'pension-total-balance'), _cad(o.totals.balance));
+    expect(o.group(_partner)!.totals.contributed, 40000);
+    expect(_text(tester, 'pension-contributed-${line.id}'), _cad(40000));
     expect(
-      _text(tester, 'pension-member-contrib-$_partner'),
-      _cad(o.group(_partner)!.totals.contributed),
+      _text(tester, 'pension-split-${line.id}'),
+      'You ${_cad(20000)} · Employer ${_cad(20000)}',
     );
     await _tapKey(tester, 'pension-tab-room');
-    expect(_text(tester, 'pension-room-${line.id}'), _cad(100050 - 40000));
+    expect(
+      _text(tester, 'pension-room-${line.id}'),
+      '${_cad(100050 - 40000)} room remaining',
+    );
+    expect(
+      _text(tester, 'pension-room-used-${line.id}'),
+      '${_cad(40000)} of ${_cad(100050)} used',
+    );
+    expect(find.textContaining('CAD'), findsNothing, reason: 'RN money');
 
-    // Scoped to one member, the totals are that member's group.
-    await _tapKey(tester, 'pension-member-$_me');
-    expect(_text(tester, 'pension-total-balance'), _cad(0));
-    await _tapKey(tester, 'pension-member-$_partner');
-    expect(_text(tester, 'pension-total-balance'), _cad(40000));
+    // The header title is the scope; one member's scope lists only that
+    // member's rows, without the name on each row.
+    expect(_text(tester, 'pension-member-switcher-title'), 'Everyone');
+    expect(find.text('RRSP · Partner'), findsOneWidget);
+    await _scope(tester, _me);
+    expect(_text(tester, 'pension-member-switcher-title'), 'Me');
+    expect(find.byKey(ValueKey('pension-row-${line.id}')), findsNothing);
+    expect(find.byKey(const ValueKey('pension-room-empty')), findsOneWidget);
+    await _scope(tester, _partner);
+    expect(find.byKey(ValueKey('pension-row-${line.id}')), findsOneWidget);
+    expect(find.text('RRSP'), findsOneWidget);
+    await _scope(tester, 'all');
+    expect(_text(tester, 'pension-member-switcher-title'), 'Everyone');
   });
 
   testWidgets('backfill months and import refusal write as RN does', (
@@ -131,7 +153,10 @@ void main() {
     await _tapKey(tester, 'pension-backfill-save');
     final months = c.pensionMemberMonthly(_me, 'tfsa', 2026);
     expect(months[0], (month: 1, self: 1000, employer: 250));
-    expect(_text(tester, 'pension-self-${line.id}'), _cad(1000 + 5000));
+    expect(
+      _text(tester, 'pension-split-${line.id}'),
+      'You ${_cad(1000 + 5000)} · Employer ${_cad(250)}',
+    );
 
     final ops = c.operations.length;
     await tester.tap(find.byTooltip('Import'));

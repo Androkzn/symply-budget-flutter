@@ -251,9 +251,14 @@ class SbScreenHeader extends StatelessWidget {
     this.onNotifications,
     this.onProfile,
     this.trailing,
+    this.titleWidget,
   });
 
   final String title;
+
+  /// RN ScreenHeader `titleElement` (BudgetScreen.tsx:345-355, e.g. the
+  /// PensionMemberSwitcher): replaces the centred drill-in title.
+  final Widget? titleWidget;
 
   /// RN ScreenHeader `rightElement` (e.g. WishDetailScreen.tsx:378-382, the
   /// ellipsis menu): shown after the circle actions.
@@ -328,9 +333,11 @@ class SbScreenHeader extends StatelessWidget {
                       // 2.7:1, under AC-UI-01's 3:1 for large text; light
                       // uses the gradient's teal (primaryDark) solid. Dark
                       // keeps the gradient, which passes.
-                      child: Theme.of(context).brightness == Brightness.dark
-                          ? SbWordmark(title: title, fontSize: 20)
-                          : _SolidTitle(title),
+                      child:
+                          titleWidget ??
+                          (Theme.of(context).brightness == Brightness.dark
+                              ? SbWordmark(title: title, fontSize: 20)
+                              : _SolidTitle(title)),
                     ),
                   ),
                   Row(
