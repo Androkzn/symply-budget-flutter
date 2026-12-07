@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'support/email_sign_in.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -141,6 +144,7 @@ void main() {
       _reach('login-screen');
       await tester.pumpWidget(SymplyBudgetApp(controller: controller));
       await tester.pumpAndSettle();
+      await openEmailSignIn(tester);
       final fields = find.byType(TextField);
       await tester.enterText(fields.first, email);
       await tester.enterText(fields.last, password);
@@ -165,7 +169,7 @@ void main() {
       expect((await store.read())?.session.accessToken == accessToken, isTrue);
       _reach('sign-out');
       await _activateButton(tester, 'Sign out');
-      await _waitFor(tester, find.text('Sign in'));
+      await _waitFor(tester, find.byKey(const Key('auth-sign-in-email')));
       final logout = await logoutReceived.future.timeout(
         const Duration(seconds: 10),
       );

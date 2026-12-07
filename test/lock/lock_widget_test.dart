@@ -1,5 +1,7 @@
 // AC-LOCK-01 widget checks: the normal app composition (SymplyBudgetApp)
 // with a real encrypted vault and a scripted OS prompt.
+import '../support/email_sign_in.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:symply_budget_flutter/auth/auth.dart';
@@ -89,6 +91,8 @@ void main() {
     await tester.tap(find.byKey(const Key('quick-sign-in-password')));
     await tester.pumpAndSettle();
     expect(access.phase, VaultAccessPhase.online);
+    expect(emailSignInButton, findsOneWidget);
+    await openEmailSignIn(tester);
     expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
   });
 

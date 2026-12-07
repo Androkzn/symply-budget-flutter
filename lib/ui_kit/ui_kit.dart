@@ -6,6 +6,7 @@ import '../theme/sb_theme.dart';
 
 export '../theme/sb_theme.dart' show SbAppBackground, SbTheme, sbHairline;
 export 'appearance.dart';
+export 'auth_wave.dart';
 export 'charts.dart';
 export 'format.dart';
 export 'shell.dart';
@@ -453,8 +454,151 @@ class SbGradientButton extends StatelessWidget {
   }
 }
 
+enum SbSocialAuthProvider { apple, google }
+
+/// RN src/components/auth/SocialAuthButton.tsx: shared outline CTA for
+/// Apple / Google auth on Login + Register — `card` fill, 1 px
+/// `borderColor`, 50 px tall, centred icon + semibold label, 0.6 opacity
+/// while disabled/loading, a small spinner replacing the label while
+/// loading. The Google mark is [SbGoogleIcon] (RN GoogleIcon.tsx).
+class SbSocialAuthButton extends StatelessWidget {
+  const SbSocialAuthButton({
+    super.key,
+    required this.provider,
+    required this.label,
+    required this.onPressed,
+    this.loading = false,
+  });
+
+  final SbSocialAuthProvider provider;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbTheme.of(context);
+    final enabled = onPressed != null && !loading;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: Opacity(
+        opacity: enabled || loading ? 1 : 0.6,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.card,
+            borderRadius: BorderRadius.circular(SbRadius.lg),
+            border: Border.all(color: c.borderColor),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(SbRadius.lg),
+              onTap: loading ? null : onPressed,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 50),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: SbSpace.md,
+                    vertical: SbSpace.sm,
+                  ),
+                  child: Center(
+                    child: loading
+                        ? SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: c.textSecondary,
+                            ),
+                          )
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (provider == SbSocialAuthProvider.apple)
+                                Icon(
+                                  Icons.apple,
+                                  size: 20,
+                                  color: c.textPrimary,
+                                )
+                              else
+                                const SbGoogleIcon(),
+                              const SizedBox(width: SbSpace.sm),
+                              Flexible(
+                                child: Text(
+                                  label,
+                                  textAlign: TextAlign.center,
+                                  style: SbType.callout.style.copyWith(
+                                    color: c.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// RN src/components/ui/Button.tsx variant=secondary:
 /// secondaryButtonBackground, 1 px borderColor, textPrimary label, radius md.
+/// RN src/components/ui/GoogleIcon.tsx: the four-colour "G" (viewBox 48,
+/// #4285F4 / #34A853 / #FBBC05 / #EA4335), drawn as ring arcs plus the blue
+/// crossbar since the app ships no SVG renderer. Brand colours are fixed
+/// by Google's mark, outside the theme tokens, as in RN.
+class SbGoogleIcon extends StatelessWidget {
+  const SbGoogleIcon({super.key, this.size = 20});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: CustomPaint(size: Size.square(size), painter: _GooglePainter()),
+  );
+}
+
+class _GooglePainter extends CustomPainter {
+  static const _blue = Color(0xFF4285F4);
+  static const _green = Color(0xFF34A853);
+  static const _yellow = Color(0xFFFBBC05);
+  static const _red = Color(0xFFEA4335);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final u = size.width / 48;
+    final stroke = 8.8 * u;
+    final rect = Rect.fromCircle(
+      center: Offset(24 * u, 24 * u),
+      radius: (22 - 4.4) * u,
+    );
+    Paint p(Color c) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    double d(double deg) => deg * 3.141592653589793 / 180;
+    // Angles clockwise from 3 o'clock (y grows down).
+    canvas
+      ..drawArc(rect, d(-140), d(100), false, p(_red))
+      ..drawArc(rect, d(145), d(75), false, p(_yellow))
+      ..drawArc(rect, d(40), d(105), false, p(_green))
+      ..drawArc(rect, d(0), d(42), false, p(_blue))
+      ..drawRect(
+        Rect.fromLTRB(24 * u, 19.9 * u, 45.6 * u, 28.5 * u),
+        Paint()..color = _blue,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_GooglePainter oldDelegate) => false;
+}
+
 class SbSecondaryButton extends StatelessWidget {
   const SbSecondaryButton({
     super.key,

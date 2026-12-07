@@ -1,4 +1,6 @@
 // AC-UI-01 critical flow: sign in, the local vault and the lock screen.
+import '../support/email_sign_in.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,12 +18,14 @@ import 'quality_harness.dart';
 Future<FixtureTransport> _signIn(
   WidgetTester tester, {
   bool fail = false,
+  bool openForm = true,
 }) async {
   final api = FixtureTransport();
   final auth = controllerFor(api, MemorySessionStore());
   addTearDown(auth.dispose);
   await tester.pumpWidget(SymplyBudgetApp(controller: auth));
   await tester.pumpAndSettle();
+  if (openForm) await openEmailSignIn(tester);
   if (fail) {
     await tester.enterText(find.byType(TextField).first, 'member@example.com');
     await tester.enterText(find.byType(TextField).last, 'fixture-password');
@@ -75,7 +79,11 @@ Future<void> _lock(WidgetTester tester, {bool gone = false}) async {
 
 void main() {
   testWidgets('sign in: phone/tablet, light/dark', (tester) async {
-    await auditScreen(tester, 'sign-in', (t) => _signIn(t));
+    await auditScreen(tester, 'sign-in', (t) => _signIn(t, openForm: false));
+  });
+
+  testWidgets('sign in email form: phone/tablet, light/dark', (tester) async {
+    await auditScreen(tester, 'sign-in-email', (t) => _signIn(t));
   });
 
   testWidgets('sign in offline: the failure is shown, not a blank form', (

@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/email_sign_in.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:symply_budget_flutter/auth/auth.dart';
 import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
@@ -123,7 +126,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await signOutViaMore(tester);
-      expect(find.text('Sign in'), findsOneWidget);
+      expect(emailSignInButton, findsOneWidget);
       expect(store.session, isNull);
       expect(accounts.selected, isNull);
       expect(await vault.exists(), isTrue);
@@ -169,7 +172,7 @@ void main() {
       await confirmSignOut(tester);
       messenger.showSnackBar(const SnackBar(content: Text('Erased 3 items')));
       await tester.pumpAndSettle();
-      expect(find.text('Sign in'), findsOneWidget);
+      expect(emailSignInButton, findsOneWidget);
       expect(find.byType(BudgetHome), findsNothing);
       expect(find.text('Erased 3 items'), findsOneWidget);
     },

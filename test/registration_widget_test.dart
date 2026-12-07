@@ -2,6 +2,8 @@
 // RN code e112797; local audit2026-12-02 (not committed at that revision).
 // Product baseline SHA256: 3eb6f46b5a51f82ac786f5613c98f24b9496b9d24b36f078a0aaccca369c154c.
 // Wire/password policy: Ionic a6a83fb contract, not RN's older Worker contract.
+import 'support/email_sign_in.dart';
+
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -23,8 +25,8 @@ Future<void> openRegistration(
 ) async {
   await tester.pumpWidget(SymplyBudgetApp(controller: controller));
   await tester.pumpAndSettle();
-  await tester.ensureVisible(find.text('Create Account'));
-  await tester.tap(find.text('Create Account'));
+  await tester.ensureVisible(find.byKey(const Key('auth-go-register')));
+  await tester.tap(find.byKey(const Key('auth-go-register')));
   await tester.pumpAndSettle();
 }
 
@@ -156,6 +158,8 @@ void main() {
       await tester.tap(find.text('Back to Sign In'));
       await tester.pumpAndSettle();
       expect(find.byType(AuthPage), findsOneWidget);
+      expect(emailSignInButton, findsOneWidget);
+      await openEmailSignIn(tester);
       expect(find.byType(TextField), findsNWidgets(2));
     },
   );
@@ -282,8 +286,8 @@ void main() {
             ),
           ),
         );
-        await tester.ensureVisible(find.text('Create Account'));
-        await tester.tap(find.text('Create Account'));
+        await tester.ensureVisible(find.byKey(const Key('auth-go-register')));
+        await tester.tap(find.byKey(const Key('auth-go-register')));
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('Sign In'));
         expect(tester.takeException(), isNull);

@@ -18,6 +18,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'support/email_sign_in.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
@@ -344,7 +346,7 @@ Future<void> _biometricThenOff(WidgetTester tester) async {
   await _waitFor(tester, find.byType(BudgetHome));
   _reach('sign-out-off');
   await _shell.signOut(tester);
-  await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
+  await openEmailSignIn(tester);
   _require('noQuickSignIn', find.byType(QuickSignInPage).evaluate().isEmpty);
 }
 
@@ -353,7 +355,7 @@ Future<void> _offRestart(WidgetTester tester) async {
   _reach('cold-start');
   _notes['pid'] = pid;
   await app.main();
-  await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
+  await openEmailSignIn(tester);
   _require('noQuickSignIn', find.byType(QuickSignInPage).evaluate().isEmpty);
   _require('noBudget', find.byType(BudgetHome).evaluate().isEmpty);
 }
@@ -380,7 +382,7 @@ Future<void> _registerAndSignIn(WidgetTester tester) async {
   _out['userId'] = user.id;
   _reach('sign-in');
   await app.main();
-  await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
+  await openEmailSignIn(tester);
   await _enterLabel(tester, 'Email', _email);
   await _enterLabel(tester, 'Password', _password);
   await _tap(tester, find.widgetWithText(FilledButton, 'Sign in'));

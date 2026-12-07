@@ -24,6 +24,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'support/email_sign_in.dart';
+
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -517,7 +519,7 @@ Future<void> _signOut(WidgetTester tester) async {
   _notes['meBeforeSignOut'] = before;
   _require('tokenLiveBeforeSignOut', before == 200);
   await _shell.signOut(tester);
-  await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
+  await openEmailSignIn(tester);
   _require('sessionCleared', await store.read() == null);
   for (var attempt = 0; attempt < 40; attempt++) {
     if (await _me(token) == 401) {
@@ -1377,7 +1379,7 @@ Future<void> _registerAndSignIn(WidgetTester tester) async {
   _checks['registered'] = true;
   _reach('sign-in');
   await app.main();
-  await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
+  await openEmailSignIn(tester);
   await _enterLabel(tester, 'Email', _email);
   await _enterLabel(tester, 'Password', _password);
   await _tap(tester, find.widgetWithText(FilledButton, 'Sign in'));

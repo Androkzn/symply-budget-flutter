@@ -21,6 +21,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'support/email_sign_in.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
@@ -112,7 +114,7 @@ Future<void> _setup(WidgetTester tester) async {
   _checks['registered'] = true;
   _reach('sign-in');
   await app.main();
-  await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
+  await openEmailSignIn(tester);
   await _enterLabel(tester, 'Email', _email);
   await _enterLabel(tester, 'Password', _password);
   await _tap(tester, find.widgetWithText(FilledButton, 'Sign in'));

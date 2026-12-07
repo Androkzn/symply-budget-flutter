@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/email_sign_in.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:symply_budget_flutter/auth/auth.dart';
 import 'package:symply_budget_flutter/budget_ui/budget_home.dart';
@@ -51,7 +54,7 @@ void main() {
       );
       await tester.tap(find.byTooltip('Sign out'));
       await tester.pumpAndSettle();
-      expect(find.text('Sign in'), findsOneWidget);
+      expect(emailSignInButton, findsOneWidget);
       expect(find.byType(MortgagePage), findsNothing);
       expect(find.byKey(const ValueKey('mortgage-principal')), findsNothing);
       await access.prepare(backend: backend, userId: member, deviceId: device);

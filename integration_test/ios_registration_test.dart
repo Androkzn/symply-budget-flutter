@@ -12,6 +12,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'support/email_sign_in.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
@@ -77,9 +79,9 @@ void main() {
 
       _reach('app-entry');
       await app.main();
-      await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
+      await openEmailSignIn(tester);
       _reach('open-registration');
-      await _tap(tester, find.widgetWithText(TextButton, 'Create Account'));
+      await _tap(tester, find.byKey(const Key('auth-go-register')));
       await _waitFor(tester, _field('Full Name'));
       _reach('four-labeled-fields');
       _require(find.byType(TextField).evaluate().length == 4);
@@ -150,7 +152,7 @@ void main() {
 
       _reach('sign-out');
       await _tap(tester, find.widgetWithText(OutlinedButton, 'Sign out'));
-      await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
+      await openEmailSignIn(tester);
       _require(await store.read() == null);
       _checks['signedOut'] = true;
       _reach('server-session-revocation');

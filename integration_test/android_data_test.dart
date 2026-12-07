@@ -23,6 +23,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'support/email_sign_in.dart';
+
 import 'package:archive/archive.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -248,7 +250,7 @@ Future<void> _erase(WidgetTester tester) async {
   _reach('erased');
   await _waitFor(tester, find.byKey(const ValueKey('data-wipe-summary')));
   _out['summary'] = _textIn(find.byKey(const ValueKey('data-wipe-summary')));
-  await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
+  await openEmailSignIn(tester);
   _require('noBudget', find.byType(BudgetHome).evaluate().isEmpty);
   final after = await wiper.inventory();
   _out['after'] = after.toJson();
@@ -271,7 +273,7 @@ Future<void> _delete(WidgetTester tester) async {
   await _tapKey(tester, 'data-delete-confirm');
 
   _reach('deleted');
-  await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
+  await openEmailSignIn(tester);
   _require(
     'noError',
     find.byKey(const ValueKey('data-error')).evaluate().isEmpty,
@@ -286,7 +288,7 @@ Future<void> _delete(WidgetTester tester) async {
 Future<void> _coldStart(WidgetTester tester) async {
   _reach('cold-start');
   await app.main();
-  await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
+  await openEmailSignIn(tester);
   _require('noBudget', find.byType(BudgetHome).evaluate().isEmpty);
   final inventory = await (await LocalDataWiper.production()).inventory();
   _out['inventory'] = inventory.toJson();
@@ -306,7 +308,7 @@ Future<void> _coldStart(WidgetTester tester) async {
 Future<void> _signInAndCreate(WidgetTester tester, String budgetName) async {
   _reach('sign-in');
   await app.main();
-  await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
+  await openEmailSignIn(tester);
   await _enterLabel(tester, 'Email', _email);
   await _enterLabel(tester, 'Password', _password);
   await _tap(tester, find.widgetWithText(FilledButton, 'Sign in'));

@@ -97,8 +97,5 @@ Future<void> signOutViaMore(WidgetTester tester) async {
 /// Taps "Sign out" on the confirm dialog raised by the More row or the
 /// Profile button.
 Future<void> confirmSignOut(WidgetTester tester) async {
-  await _tapVisible(
-    tester,
-    find.byKey(const ValueKey('sign-out-confirm-ok')),
-  );
+  await _tapVisible(tester, find.byKey(const ValueKey('sign-out-confirm-ok')));
 }

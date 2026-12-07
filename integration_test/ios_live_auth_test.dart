@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'support/email_sign_in.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -111,7 +114,7 @@ void main() {
         Future<void> signOut(String token) async {
           _reach('sign-out');
           await _tap(tester, 'Sign out');
-          await _waitFor(tester, 'Sign in');
+          await _waitFor(tester, 'Sign in with Email');
           expect(await store.read(), isNull);
           for (var attempt = 0; attempt < 12; attempt++) {
             if ((await get('me', token)).statusCode == 401) return;
@@ -135,7 +138,7 @@ void main() {
 
 Future<void> _signIn(WidgetTester tester, String email, String password) async {
   _reach('sign-in');
-  await _waitFor(tester, 'Sign in');
+  await openEmailSignIn(tester);
   final fields = find.byType(TextField);
   await tester.enterText(fields.first, email);
   await tester.enterText(fields.last, password);

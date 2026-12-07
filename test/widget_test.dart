@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'support/email_sign_in.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:symply_budget_flutter/auth/auth.dart';
@@ -23,11 +25,11 @@ void main() {
       addTearDown(controller.dispose);
       await tester.pumpWidget(SymplyBudgetApp(controller: controller));
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.text('Sign in'), findsNothing);
+      expect(emailSignInButton, findsNothing);
       store.ready.complete(StoredSession(session()));
       await tester.pumpAndSettle();
       expect(find.text('Welcome to Symply Budget'), findsOneWidget);
-      expect(find.text('Sign in'), findsNothing);
+      expect(emailSignInButton, findsNothing);
     },
   );
 
@@ -39,6 +41,7 @@ void main() {
       addTearDown(controller.dispose);
       await tester.pumpWidget(SymplyBudgetApp(controller: controller));
       await tester.pumpAndSettle();
+      await openEmailSignIn(tester);
       final fields = find.byType(TextField);
       await tester.enterText(fields.first, user.email);
       await tester.enterText(fields.last, 'fixture-password');
@@ -58,7 +61,7 @@ void main() {
       await tester.ensureVisible(find.text('Sign out'));
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
-      expect(find.text('Sign in'), findsOneWidget);
+      expect(emailSignInButton, findsOneWidget);
     },
   );
 
@@ -70,6 +73,7 @@ void main() {
     await tester.pumpWidget(SymplyBudgetApp(controller: controller));
     await tester.pumpAndSettle();
     expect(find.text('Sign-in is unavailable in this build.'), findsOneWidget);
+    await openEmailSignIn(tester);
     expect(
       tester
           .widget<FilledButton>(find.widgetWithText(FilledButton, 'Sign in'))

@@ -21,6 +21,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'support/email_sign_in.dart';
+
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -209,7 +211,7 @@ void main() {
           _network['backendUnavailable'] = false;
           _reach('normal-app-login');
           await app.main();
-          await _waitFor(tester, find.widgetWithText(FilledButton, 'Sign in'));
+          await openEmailSignIn(tester);
           await _enterLabel(tester, 'Email', email);
           await _enterLabel(tester, 'Password', password);
           await _tap(tester, find.widgetWithText(FilledButton, 'Sign in'));

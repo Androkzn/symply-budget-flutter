@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'support/email_sign_in.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
@@ -94,7 +96,7 @@ void main() {
       }
 
       Future<void> signIn(String address) async {
-        await _waitFor(tester, find.text('Sign in'));
+        await openEmailSignIn(tester);
         final fields = find.byType(TextField);
         await tester.enterText(fields.first, address);
         await tester.enterText(fields.last, password);
@@ -106,7 +108,7 @@ void main() {
         final button = find.text('Sign out');
         await tester.ensureVisible(button);
         await tester.tap(button);
-        await _waitFor(tester, find.text('Sign in'));
+        await _waitFor(tester, find.byKey(const Key('auth-sign-in-email')));
         expect(await store.read(), isNull);
         // The app clears local credentials before requesting remote revocation.
         for (var attempt = 0; attempt < 12; attempt++) {

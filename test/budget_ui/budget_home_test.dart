@@ -599,12 +599,18 @@ void main() {
       await mount(tester, h, biometricLock: lock);
       await tester.tap(tabFinder('More'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('settings-row-biometric')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('settings-row-biometric')),
+        findsNothing,
+      );
 
       auth.available = true;
       await lock.probe();
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('settings-row-biometric')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('settings-row-biometric')),
+        findsOneWidget,
+      );
       expect(find.text('Enable for faster login'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('settings-toggle-biometric')));
@@ -623,10 +629,7 @@ void main() {
       await mount(tester, h, onLock: () => locks++);
       await openMoreRow(tester, 'settings-row-sign-out');
       expect(find.text('Sign out'), findsWidgets);
-      expect(
-        find.text('Are you sure you want to sign out?'),
-        findsOneWidget,
-      );
+      expect(find.text('Are you sure you want to sign out?'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('sign-out-confirm-cancel')));
       await tester.pumpAndSettle();
       expect(locks, 0);
@@ -637,32 +640,24 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Profile also confirms sign out before calling onLock',
-    (tester) async {
-      final h = Harness();
-      var locks = 0;
-      await mount(tester, h, onLock: () => locks++);
-      await openProfileRow(tester, 'profile-sign-out');
-      expect(
-        find.text('Are you sure you want to sign out?'),
-        findsOneWidget,
-      );
-      await tester.tap(find.byKey(const ValueKey('sign-out-confirm-ok')));
-      await tester.pumpAndSettle();
-      expect(locks, 1);
-    },
-  );
+  testWidgets('Profile also confirms sign out before calling onLock', (
+    tester,
+  ) async {
+    final h = Harness();
+    var locks = 0;
+    await mount(tester, h, onLock: () => locks++);
+    await openProfileRow(tester, 'profile-sign-out');
+    expect(find.text('Are you sure you want to sign out?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('sign-out-confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(locks, 1);
+  });
 
   testWidgets(
     'Profile follows RN section order: sync & sharing, sign out, danger zone',
     (tester) async {
       final h = Harness();
-      await mount(
-        tester,
-        h,
-        onBackup: (context) async {},
-      );
+      await mount(tester, h, onBackup: (context) async {});
       await tester.tap(find.byKey(const ValueKey('header-profile-button')));
       await tester.pumpAndSettle();
       double top(Key key) => tester.getTopLeft(find.byKey(key)).dy;
