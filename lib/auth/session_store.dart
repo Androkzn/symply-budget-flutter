@@ -54,12 +54,19 @@ class SecureSessionStore implements SessionStore, BackendScopedSessionStore {
     if (expiresAt == null || !expiresAt.isUtc) {
       throw const FormatException('Invalid session expiry');
     }
+    // 'createdAt' was added for AC-UI-PARITY-PROFILE's "Member since"; a
+    // session written before this field existed has no such key, and that
+    // must still restore rather than throw.
+    final storedCreatedAt = data['createdAt'];
     return StoredSession(
       Session(
         user: AuthUser(
           id: _required(data, 'userId'),
           email: _required(data, 'email'),
           displayName: _required(data, 'displayName'),
+          createdAt: storedCreatedAt is String
+              ? DateTime.tryParse(storedCreatedAt)
+              : null,
         ),
         accessToken: _required(data, 'accessToken'),
         refreshToken: _required(data, 'refreshToken'),
@@ -79,6 +86,8 @@ class SecureSessionStore implements SessionStore, BackendScopedSessionStore {
         'userId': session.user.id,
         'email': session.user.email,
         'displayName': session.user.displayName,
+        if (session.user.createdAt != null)
+          'createdAt': session.user.createdAt!.toUtc().toIso8601String(),
         'accessToken': session.accessToken,
         'refreshToken': session.refreshToken,
         'expiresAt': session.expiresAt.toUtc().toIso8601String(),

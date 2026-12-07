@@ -199,6 +199,7 @@ class SymplyBudgetApp extends StatelessWidget {
       onBackup: (context) =>
           openBackupPage(context, access: localAccess!, households: households),
       appearance: appearance,
+      currentUser: controller.user,
       dataBuilder: (_) => DataControlsPage(
         controls: DataControls(
           auth: controller,

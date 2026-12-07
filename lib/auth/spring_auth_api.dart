@@ -55,7 +55,12 @@ class SpringAuthApi
         }
         when [id, address, name].every((value) => value.trim().isNotEmpty) &&
             DateTime.tryParse(createdAt) != null) {
-      return AuthUser(id: id, email: address, displayName: name);
+      return AuthUser(
+        id: id,
+        email: address,
+        displayName: name,
+        createdAt: DateTime.parse(createdAt),
+      );
     }
     throw const RegistrationFailure(RegistrationFailureKind.unknown);
   }
@@ -204,6 +209,7 @@ class SpringAuthApi
             'id': final String id,
             'email': final String email,
             'displayName': final String displayName,
+            'createdAt': final String createdAt,
           },
         }
         when _isBearerToken(accessToken) &&
@@ -213,14 +219,20 @@ class SpringAuthApi
               id,
               email,
               displayName,
-            ].every((value) => value.trim().isNotEmpty)) {
+            ].every((value) => value.trim().isNotEmpty) &&
+            DateTime.tryParse(createdAt) != null) {
       final now = DateTime.now().millisecondsSinceEpoch;
       const maxDateTimeMilliseconds = 8640000000000000;
       final maxExpiresIn =
           (maxDateTimeMilliseconds - now) ~/ Duration.millisecondsPerSecond;
       if (expiresIn > 0 && expiresIn <= maxExpiresIn) {
         return Session(
-          user: AuthUser(id: id, email: email, displayName: displayName),
+          user: AuthUser(
+            id: id,
+            email: email,
+            displayName: displayName,
+            createdAt: DateTime.parse(createdAt),
+          ),
           accessToken: accessToken,
           refreshToken: refreshToken,
           expiresAt: DateTime.fromMillisecondsSinceEpoch(

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../auth/auth_transport.dart' show AuthUser;
 import '../domain/budget_controller.dart';
 import '../domain/money.dart';
 import '../domain/operations.dart';
@@ -41,12 +42,18 @@ class BudgetHome extends StatefulWidget {
     this.onBackup,
     this.dataBuilder,
     this.appearance,
+    this.currentUser,
   });
 
   final BudgetController controller;
   final VoidCallback onLock;
   final String? exportScope;
   final WidgetBuilder? householdsBuilder;
+
+  /// The signed-in account (openapi `User`), for Profile's identity card
+  /// (AC-UI-PARITY-PROFILE). Null for a guest/demo build, which has nothing
+  /// to show there.
+  final AuthUser? currentUser;
 
   /// Biometric quick sign-in: an inline toggle row on More (RN
   /// SettingsScreen.tsx:351-369, `Toggle` inline, not a drill-in). Absent

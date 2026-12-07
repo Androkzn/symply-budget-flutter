@@ -44,10 +44,23 @@ Future<void> _confirmSignOut(BuildContext context, VoidCallback onLock) async {
 /// page. Absent (returns an empty widget) until the platform reports a
 /// usable biometric, same as RN (`biometric.available`).
 class _BiometricInlineRow extends StatefulWidget {
-  const _BiometricInlineRow({required this.lock, required this.scope});
+  const _BiometricInlineRow({
+    required this.lock,
+    required this.scope,
+    this.rowKey = const ValueKey('settings-row-biometric'),
+    this.toggleKey = const ValueKey('settings-toggle-biometric'),
+  });
 
   final BiometricLockController lock;
   final String scope;
+
+  /// Distinct per host screen. RN shares one testID (`settings-row-biometric`)
+  /// between More and Profile for the same `ProfileQuickSignInCard`; this
+  /// app's one-row-one-key test convention needs the two rows to differ, so
+  /// Profile passes its own keys while [scope] (the saved setting) stays the
+  /// same as More's — one toggle, two places to see and flip it.
+  final Key rowKey;
+  final Key toggleKey;
 
   @override
   State<_BiometricInlineRow> createState() => _BiometricInlineRowState();
@@ -92,7 +105,7 @@ class _BiometricInlineRowState extends State<_BiometricInlineRow> {
       final lock = widget.lock;
       if (!lock.available) return const SizedBox.shrink();
       return SbSettingRow(
-        key: const ValueKey('settings-row-biometric'),
+        key: widget.rowKey,
         icon: 'face-id',
         title: lock.typeName,
         subtitle: lock.enabled
@@ -100,7 +113,7 @@ class _BiometricInlineRowState extends State<_BiometricInlineRow> {
             : 'Enable for faster login',
         chevron: false,
         trailing: Switch(
-          key: const ValueKey('settings-toggle-biometric'),
+          key: widget.toggleKey,
           value: lock.enabled,
           onChanged: lock.busy ? null : (next) => unawaited(_toggle(next)),
         ),
@@ -503,6 +516,101 @@ class _BudgetSettingsPage extends StatelessWidget {
   }
 }
 
+/// RN ProfileScreen.tsx:262-342 — avatar + the Display Name / Email /
+/// Member since card. Avatar photo (`user.avatar_url`), its "Edit" overlay
+/// and the editable name input are RN pieces with no Flutter data path:
+/// openapi `User` has no avatar field and no PATCH /me, so this shows an
+/// initials circle (no edit affordance) and the name/email as read-only
+/// text. `email_verified` is likewise absent from `User`, so there is no
+/// Verified pill — out of scope per "port only fields the app already has
+/// data for" (AC-UI-PARITY-PROFILE deviations).
+class _ProfileIdentityCard extends StatelessWidget {
+  const _ProfileIdentityCard({required this.user});
+
+  final AuthUser user;
+
+  static const _months = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+
+  String _memberSince(DateTime? createdAt) {
+    if (createdAt == null) return 'Unknown';
+    final local = createdAt.toLocal();
+    return '${_months[local.month - 1]} ${local.day}, ${local.year}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = SbTheme.of(context);
+    final source = user.displayName.isNotEmpty
+        ? user.displayName
+        : user.email.isNotEmpty
+        ? user.email
+        : '?';
+    final initial = source.substring(0, 1).toUpperCase();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        CircleAvatar(
+          key: const ValueKey('profile-avatar'),
+          radius: 50,
+          backgroundColor: colors.primary,
+          child: Text(
+            initial,
+            style: const TextStyle(
+              fontSize: 36,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(height: SbSpace.base),
+        SbCard(
+          variant: SbCardVariant.filled,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Display name',
+                style: TextStyle(fontSize: 12, color: colors.textSecondary),
+              ),
+              const SizedBox(height: SbSpace.xxs),
+              Text(
+                user.displayName,
+                key: const ValueKey('profile-display-name'),
+                style: const TextStyle(fontSize: 16),
+              ),
+              Divider(height: SbSpace.lg, color: colors.borderColor),
+              Text(
+                'Email',
+                style: TextStyle(fontSize: 12, color: colors.textSecondary),
+              ),
+              const SizedBox(height: SbSpace.xxs),
+              Text(
+                user.email,
+                key: const ValueKey('profile-email'),
+                style: const TextStyle(fontSize: 16),
+              ),
+              Divider(height: SbSpace.lg, color: colors.borderColor),
+              Text(
+                'Member since',
+                style: TextStyle(fontSize: 12, color: colors.textSecondary),
+              ),
+              const SizedBox(height: SbSpace.xxs),
+              Text(
+                _memberSince(user.createdAt),
+                key: const ValueKey('profile-member-since'),
+                style: const TextStyle(fontSize: 16),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// RN src/screens/main/ProfileScreen.tsx (the header avatar) with
 /// src/features/budget/components/BudgetSyncSharingSection.tsx.
 class _ProfilePage extends StatelessWidget {
@@ -530,6 +638,10 @@ class _ProfilePage extends StatelessWidget {
             ),
           ),
           children: [
+            if (home.currentUser case final user?) ...[
+              _ProfileIdentityCard(user: user),
+              const SizedBox(height: SbSpace.base),
+            ],
             const SbGroupLabel('Sync & sharing'),
             Padding(
               padding: const EdgeInsets.only(left: 4, bottom: SbSpace.md),
@@ -571,6 +683,16 @@ class _ProfilePage extends StatelessWidget {
                 ),
               ),
             ),
+            if (home.biometricLock case final lock?
+                when home.biometricScope != null) ...[
+              const SizedBox(height: SbSpace.sm),
+              _BiometricInlineRow(
+                lock: lock,
+                scope: home.biometricScope!,
+                rowKey: const ValueKey('profile-row-biometric'),
+                toggleKey: const ValueKey('profile-toggle-biometric'),
+              ),
+            ],
             const SizedBox(height: SbSpace.base),
             SbSecondaryButton(
               key: const ValueKey('profile-sign-out'),
@@ -592,6 +714,40 @@ class _ProfilePage extends StatelessWidget {
                 onTap: open(data),
               ),
             ],
+            const SizedBox(height: SbSpace.xl),
+            const SbGroupLabel('About'),
+            SbSettingRow(
+              key: const ValueKey('profile-terms-of-service'),
+              icon: 'document-scan',
+              title: 'Terms of Service',
+              onTap: busy
+                  ? null
+                  : () => unawaited(
+                      _push(
+                        context,
+                        (_) => const _NotPortedPage(
+                          title: 'Terms of Service',
+                          rnSource: 'src/screens/settings/TermsOfServiceScreen.tsx',
+                        ),
+                      ),
+                    ),
+            ),
+            SbSettingRow(
+              key: const ValueKey('profile-privacy-policy'),
+              icon: 'privacy',
+              title: 'Privacy Policy',
+              onTap: busy
+                  ? null
+                  : () => unawaited(
+                      _push(
+                        context,
+                        (_) => const _NotPortedPage(
+                          title: 'Privacy Policy',
+                          rnSource: 'src/screens/settings/PrivacyPolicyScreen.tsx',
+                        ),
+                      ),
+                    ),
+            ),
           ],
         );
       },
