@@ -461,7 +461,8 @@ Future<Map<String, Object?>> _collect(
 // ---------------------------------------------------------------- helpers --
 
 String _currency = 'CAD';
-String _money(int minor) => Money(minor, currency: _currency).toString();
+String _money(int minor) =>
+    formatMinor(minor, _currency, displayCurrency: _currency);
 String _rn(int minor) =>
     formatMinor(minor, _currency, displayCurrency: _currency);
 

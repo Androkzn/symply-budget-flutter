@@ -45,7 +45,7 @@ Future<void> _tapKey(WidgetTester tester, String key) async {
 String _text(WidgetTester tester, String key) =>
     tester.widget<Text>(find.byKey(ValueKey(key))).data!;
 
-String _cad(int minor) => Money(minor).toString();
+String _cad(int minor) => formatMinor(minor, 'CAD');
 
 /// RN budgetFormat.ts: whole units, sign before the symbol.
 String _rn(int minor) => formatMinor(minor, 'CAD', displayCurrency: 'CAD');

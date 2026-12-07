@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/money.dart';
 import '../mortgage/mortgage.dart';
+import '../ui_kit/format.dart';
 
 /// Standalone, unsaved mortgage estimate. The parent owns navigation and locking.
 class MortgagePage extends StatefulWidget {
@@ -514,7 +515,11 @@ class _MortgagePageState extends State<MortgagePage> {
     child: Padding(padding: const EdgeInsets.all(20), child: child),
   );
 
-  String _money(double value) => 'CAD ${roundCents(value).toStringAsFixed(2)}';
+  // RN mortgageFormat.ts fmtDollarsPrecise/formatMoney: grouped symbol, 2
+  // decimals (this calculator's figures are per-payment/per-term, not the
+  // six-figure headline stats that drop cents).
+  String _money(double value) =>
+      formatMinor((roundCents(value) * 100).round(), 'CAD', decimals: 2);
 
   String _monthDuration(int months) =>
       months % 12 == 0 ? '${months ~/ 12} years' : '$months months';

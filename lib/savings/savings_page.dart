@@ -49,8 +49,10 @@ const _monthNames = [
   'December',
 ];
 
+/// RN budgetFormat.ts formatBudgetCurrency (SavingsOverviewView etc.): whole
+/// units, sign before the symbol ("$6,236", "-$2,334").
 String _money(BudgetController c, int minor) =>
-    Money(minor, currency: c.view.currency).toString();
+    formatMinor(minor, c.view.currency, displayCurrency: c.view.currency);
 
 String _message(Object error) => error is DomainException
     ? error.errors.map((e) => '${e.field}: ${e.code}').join(', ')

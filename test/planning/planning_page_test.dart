@@ -100,16 +100,16 @@ void main() {
     expect(dashboard['Budgeted'], formatMoney(const Money(50000)));
     expect(dashboard['Remaining'], formatMoney(const Money(45500)));
     expect(dashboard['Income'], formatMoney(totals.income));
-    expect(_text(tester, 'plan-Spent'), totals.spent.toString());
-    expect(_text(tester, 'plan-Budgeted'), totals.budgeted.toString());
-    expect(_text(tester, 'plan-Income'), totals.income.toString());
-    expect(_text(tester, 'plan-Spent'), 'CAD 45.00');
-    expect(_text(tester, 'plan-Cap'), 'CAD 500.00');
-    expect(_text(tester, 'plan-Remaining'), 'CAD 455.00');
+    expect(_text(tester, 'plan-Spent'), formatMoney(totals.spent));
+    expect(_text(tester, 'plan-Budgeted'), formatMoney(totals.budgeted));
+    expect(_text(tester, 'plan-Income'), formatMoney(totals.income));
+    expect(_text(tester, 'plan-Spent'), formatMoney(const Money(4500)));
+    expect(_text(tester, 'plan-Cap'), formatMoney(const Money(50000)));
+    expect(_text(tester, 'plan-Remaining'), formatMoney(const Money(45500)));
     await tester.tap(find.byTooltip('Next month'));
     await tester.pumpAndSettle();
     expect(_text(tester, 'plan-Cap'), 'Not set');
-    expect(_text(tester, 'plan-Spent'), 'CAD 0.00');
+    expect(_text(tester, 'plan-Spent'), formatMoney(const Money(0)));
   });
 
   testWidgets('year caps: save one month, apply to the rest of the year', (
@@ -139,9 +139,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       _text(tester, 'year-summary'),
-      '3 of 12 months set · CAD 3000.00 planned for 2026',
+      '3 of 12 months set · ${formatMoney(const Money(300000))} planned for 2026',
     );
-    expect(_text(tester, 'year-spent'), 'Spent in 2026: CAD 45.00');
+    expect(
+      _text(tester, 'year-spent'),
+      'Spent in 2026: ${formatMoney(const Money(4500))}',
+    );
     expect(monthCap(c.view, '2026-12'), const Money(100000));
   });
 
@@ -208,9 +211,16 @@ void main() {
     expect(row.month, isNull);
     expect(
       _text(tester, 'sub-totals'),
-      'Caps CAD 12.50 · Monthly cap CAD 100.00',
+      'Caps ${formatMoney(const Money(1250))} · Monthly cap '
+      '${formatMoney(const Money(10000))}',
     );
-    expect(find.textContaining('Spent CAD 45.00 of CAD 12.50'), findsOneWidget);
+    expect(
+      find.textContaining(
+        'Spent ${formatMoney(const Money(4500))} of '
+        '${formatMoney(const Money(1250))}',
+      ),
+      findsOneWidget,
+    );
     await c.upsertSubBudget(
       categoryId: ids['Utilities']!,
       year: 2026,
@@ -220,7 +230,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.text('Sub-budgets exceed the monthly cap by CAD 2.50'),
+      find.text(
+        'Sub-budgets exceed the monthly cap by '
+        '${formatMoney(const Money(250))}',
+      ),
       findsOneWidget,
     );
   });
@@ -251,15 +264,18 @@ void main() {
     final item = plannedItems(c.view).single;
     expect(item.priority, 'high');
     expect(item.estimatedMax, const Money(45000));
-    expect(_text(tester, 'timeline-planned'), 'CAD 300.00 – 450.00');
-    expect(_text(tester, 'timeline-spent'), 'CAD 45.00');
+    expect(
+      _text(tester, 'timeline-planned'),
+      '${formatMoney(const Money(30000))} – ${formatMoney(const Money(45000))}',
+    );
+    expect(_text(tester, 'timeline-spent'), formatMoney(const Money(4500)));
     await _tab(tester, 'All planned');
-    expect(_text(tester, 'all-total'), 'CAD 375.00');
+    expect(_text(tester, 'all-total'), formatMoney(const Money(37500)));
     expect(_text(tester, 'all-count'), '1');
     await tester.enterText(find.byKey(const ValueKey('field-search')), 'chair');
     await tester.pumpAndSettle();
     expect(_text(tester, 'all-count'), '0');
     await _tab(tester, 'Overview');
-    expect(_text(tester, 'plan-Committed'), 'CAD 450.00');
+    expect(_text(tester, 'plan-Committed'), formatMoney(const Money(45000)));
   });
 }

@@ -195,9 +195,9 @@ Future<void> _offlinePlan(WidgetTester tester) async {
   await _save(tester);
   await _expectValues(tester, 'step1', {
     'Cap': 'Not set',
-    'Spent': 'CAD 40.00',
-    'Remaining': 'CAD -40.00',
-    'Committed': 'CAD 0.00',
+    'Spent': formatMoney(const Money(4000)),
+    'Remaining': formatMoney(const Money(-4000)),
+    'Committed': formatMoney(const Money(0)),
   });
 
   // Step 2: monthly cap, then "Same for rest of year" (first cap of the year).
@@ -216,7 +216,7 @@ Future<void> _offlinePlan(WidgetTester tester) async {
   await _waitUntil(tester, () => !_budget(tester).saving);
   final setCount = 13 - m;
   final year = month.substring(0, 4);
-  final annual = Money(50000 * setCount).toString();
+  final annual = formatMoney(Money(50000 * setCount));
   // The summary heads the Year list, scrolled off (and not built) after the
   // December row was edited: bring it back before reading it.
   await _reveal(
@@ -226,9 +226,9 @@ Future<void> _offlinePlan(WidgetTester tester) async {
   _checks['yearSummary'] = true;
   _out['yearSummary'] = {'setCount': setCount, 'annualCap': annual};
   await _expectValues(tester, 'step2', {
-    'Cap': 'CAD 500.00',
-    'Spent': 'CAD 40.00',
-    'Remaining': 'CAD 460.00',
+    'Cap': formatMoney(const Money(50000)),
+    'Spent': formatMoney(const Money(4000)),
+    'Remaining': formatMoney(const Money(46000)),
   });
 
   // Step 3: a 10% Groceries sub-budget (every month of the year).
@@ -246,9 +246,17 @@ Future<void> _offlinePlan(WidgetTester tester) async {
         find.byKey(const ValueKey('field-sub-value')).evaluate().isEmpty &&
         !_budget(tester).saving,
   );
-  await _reveal(tester, find.text('Caps CAD 50.00 · Monthly cap CAD 500.00'));
+  await _reveal(
+    tester,
+    find.text(
+      'Caps ${formatMoney(const Money(5000))} · Monthly cap '
+      '${formatMoney(const Money(50000))}',
+    ),
+  );
   await _expectValues(tester, 'step3', {
-    'SubBudgets': '1 capped · CAD 50.00 of CAD 500.00',
+    'SubBudgets':
+        '1 capped · ${formatMoney(const Money(5000))} of '
+        '${formatMoney(const Money(50000))}',
   });
 
   // Step 4: a planned spending dated in this month.
@@ -267,11 +275,13 @@ Future<void> _offlinePlan(WidgetTester tester) async {
         !_budget(tester).saving,
   );
   final finalValues = await _expectValues(tester, 'step4', {
-    'Cap': 'CAD 500.00',
-    'Spent': 'CAD 40.00',
-    'Remaining': 'CAD 460.00',
-    'Committed': 'CAD 120.00',
-    'SubBudgets': '1 capped · CAD 50.00 of CAD 500.00',
+    'Cap': formatMoney(const Money(50000)),
+    'Spent': formatMoney(const Money(4000)),
+    'Remaining': formatMoney(const Money(46000)),
+    'Committed': formatMoney(const Money(12000)),
+    'SubBudgets':
+        '1 capped · ${formatMoney(const Money(5000))} of '
+        '${formatMoney(const Money(50000))}',
   });
   _out['finalValues'] = finalValues['ui'];
   _out['ledgerSha256'] = await _persisted(tester);
@@ -364,18 +374,20 @@ Future<Map<String, Object?>> _expectValues(
   final dash = monthSummary(view, budget.currentMonth);
   final sub = plan.subBudgets;
   final persisted = <String, Object?>{
-    'Cap': plan.cap?.toString() ?? 'Not set',
-    'Spent': '${plan.spent}',
-    'Remaining': '${plan.remaining}',
-    'Budgeted': '${plan.budgeted}',
-    'Committed': '${plan.committed}',
-    'Income': '${plan.income}',
+    'Cap': plan.cap == null ? 'Not set' : formatMoney(plan.cap!),
+    'Spent': formatMoney(plan.spent),
+    'Remaining': formatMoney(plan.remaining),
+    'Budgeted': formatMoney(plan.budgeted),
+    'Committed': formatMoney(plan.committed),
+    'Income': formatMoney(plan.income),
     'SubBudgets': sub.entries.isEmpty
         ? 'No sub-budgets for this month.'
-        : '${sub.entries.length} capped · ${sub.totalCap} of ${sub.plannedBudget}',
+        : '${sub.entries.length} capped · ${formatMoney(sub.totalCap)} of '
+              '${formatMoney(sub.plannedBudget)}',
   };
-  // Home shows RN whole units (budgetFormat.ts); planning still shows cents.
-  // Both must render the same persisted month summary.
+  // Home and Planning both show RN whole units (budgetFormat.ts); both must
+  // render the same persisted month summary (money-format sweep,
+  // AC-UI-PARITY-THEME).
   final dashTotals = {
     'Spent': dash.totals.spent,
     'Budgeted': dash.totals.budgeted,
@@ -392,7 +404,7 @@ Future<Map<String, Object?>> _expectValues(
     _require(
       'dashboardEqualsPlanning-$k-$step',
       dashboard[k] == formatMoney(homeShown[k]!) &&
-          ui[k] == dashTotals[k].toString(),
+          ui[k] == formatMoney(dashTotals[k]!),
     );
   }
   _require(

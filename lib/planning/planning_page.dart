@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/budget.dart';
 import '../domain/budget_controller.dart';
+import '../ui_kit/format.dart';
 import 'planning_actions.dart';
 
 /// Planning tools (SB-PLAN-1): month overview, year caps + year setup,
@@ -64,9 +65,10 @@ Future<bool> _run(BuildContext context, Future<void> Function() action) async {
   }
 }
 
-/// RN formatBudgetCurrencyRange: one figure when the ends agree.
+/// RN budgetFormat.ts formatBudgetCurrencyRange (formatMoneyRange): one
+/// figure when the ends agree, both in RN money format.
 String _range(Money min, Money max) =>
-    min == max ? '$min' : '$min – ${max.toDecimalString()}';
+    min == max ? formatMoney(min) : '${formatMoney(min)} – ${formatMoney(max)}';
 
 String _itemRange(PlannedItem i, String currency) => _range(
   i.estimatedMin ?? i.estimatedMax ?? Money(0, currency: currency),
@@ -266,12 +268,20 @@ class _PlanningPageState extends State<PlanningPage> {
         spacing: 8,
         runSpacing: 4,
         children: [
-          _tile('Monthly cap', p.cap?.toString() ?? 'Not set', 'plan-Cap'),
-          _tile('Spent', '${p.spent}', 'plan-Spent'),
-          _tile('Remaining', '${p.remaining}', 'plan-Remaining'),
-          _tile('Category budgets', '${p.budgeted}', 'plan-Budgeted'),
-          _tile('Planned this month', '${p.committed}', 'plan-Committed'),
-          _tile('Income', '${p.income}', 'plan-Income'),
+          _tile(
+            'Monthly cap',
+            p.cap == null ? 'Not set' : formatMoney(p.cap!),
+            'plan-Cap',
+          ),
+          _tile('Spent', formatMoney(p.spent), 'plan-Spent'),
+          _tile('Remaining', formatMoney(p.remaining), 'plan-Remaining'),
+          _tile('Category budgets', formatMoney(p.budgeted), 'plan-Budgeted'),
+          _tile(
+            'Planned this month',
+            formatMoney(p.committed),
+            'plan-Committed',
+          ),
+          _tile('Income', formatMoney(p.income), 'plan-Income'),
         ],
       ),
       const Text(
@@ -282,12 +292,13 @@ class _PlanningPageState extends State<PlanningPage> {
       Text(
         sub.entries.isEmpty
             ? 'No sub-budgets for this month.'
-            : '${sub.entries.length} capped · ${sub.totalCap} of ${sub.plannedBudget}',
+            : '${sub.entries.length} capped · ${formatMoney(sub.totalCap)} of '
+                  '${formatMoney(sub.plannedBudget)}',
         key: const ValueKey('plan-SubBudgets'),
       ),
       if (sub.overAllocatedBy.minor > 0)
         Text(
-          'Over-allocated by ${sub.overAllocatedBy}',
+          'Over-allocated by ${formatMoney(sub.overAllocatedBy)}',
           key: const ValueKey('plan-OverAllocated'),
           style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
@@ -308,12 +319,13 @@ class _PlanningPageState extends State<PlanningPage> {
     return [
       Text(
         plan.setCount > 0
-            ? '${plan.setCount} of 12 months set · ${plan.annualCap} planned for ${plan.year}'
+            ? '${plan.setCount} of 12 months set · ${formatMoney(plan.annualCap)} '
+                  'planned for ${plan.year}'
             : '0 of 12 months set',
         key: const ValueKey('year-summary'),
       ),
       Text(
-        'Spent in ${plan.year}: ${plan.annualSpent}',
+        'Spent in ${plan.year}: ${formatMoney(plan.annualSpent)}',
         key: const ValueKey('year-spent'),
       ),
       const SizedBox(height: 8),
@@ -438,12 +450,14 @@ class _PlanningPageState extends State<PlanningPage> {
     final sub = p.subBudgets;
     return [
       Text(
-        'Caps ${sub.totalCap} · Monthly cap ${sub.plannedBudget}',
+        'Caps ${formatMoney(sub.totalCap)} · Monthly cap '
+        '${formatMoney(sub.plannedBudget)}',
         key: const ValueKey('sub-totals'),
       ),
       if (sub.overAllocatedBy.minor > 0)
         Text(
-          'Sub-budgets exceed the monthly cap by ${sub.overAllocatedBy}',
+          'Sub-budgets exceed the monthly cap by '
+          '${formatMoney(sub.overAllocatedBy)}',
           style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
       if (sub.entries.isEmpty)
@@ -459,8 +473,8 @@ class _PlanningPageState extends State<PlanningPage> {
             subtitle: Text(
               '${e.limitType == 'percent' ? '${_percent(e.percentBps!)} of cap · ' : ''}'
               '${e.scope == 'month' ? 'This month only' : 'Every month of $_year'}\n'
-              'Spent ${e.spent} of ${e.cap} · '
-              '${e.over ? 'Over by ${e.remaining.absolute}' : 'Left ${e.remaining}'}',
+              'Spent ${formatMoney(e.spent)} of ${formatMoney(e.cap)} · '
+              '${e.over ? 'Over by ${formatMoney(e.remaining.absolute)}' : 'Left ${formatMoney(e.remaining)}'}',
             ),
             isThreeLine: true,
             trailing: IconButton(
@@ -527,7 +541,7 @@ class _PlanningPageState extends State<PlanningPage> {
             _range(t.totalMin, t.totalMax),
             'timeline-planned',
           ),
-          _tile('Total spent', '${t.totalSpent}', 'timeline-spent'),
+          _tile('Total spent', formatMoney(t.totalSpent), 'timeline-spent'),
         ],
       ),
       FilledButton.icon(
@@ -557,8 +571,10 @@ class _PlanningPageState extends State<PlanningPage> {
         if (c.itemCount > 0 || c.totalSpent.minor > 0)
           ListTile(
             title: Text(c.name),
-            subtitle: Text('${c.itemCount} planned · ${c.totalSpent} spent'),
-            trailing: Text('${c.totalEstimated}'),
+            subtitle: Text(
+              '${c.itemCount} planned · ${formatMoney(c.totalSpent)} spent',
+            ),
+            trailing: Text(formatMoney(c.totalEstimated)),
           ),
     ];
   }
@@ -624,9 +640,9 @@ class _PlanningPageState extends State<PlanningPage> {
       Wrap(
         spacing: 8,
         children: [
-          _tile('Total', '${stats.total}', 'all-total'),
+          _tile('Total', formatMoney(stats.total), 'all-total'),
           _tile('Items', '${stats.count}', 'all-count'),
-          _tile('Average', '${stats.average}', 'all-average'),
+          _tile('Average', formatMoney(stats.average), 'all-average'),
           _tile('Scheduled', '${stats.scheduled}', 'all-scheduled'),
         ],
       ),
@@ -637,7 +653,7 @@ class _PlanningPageState extends State<PlanningPage> {
             Expanded(
               child: LinearProgressIndicator(
                 value: peak == 0 ? 0 : b.value.minor / peak,
-                semanticsLabel: '${b.label} planned ${b.value}',
+                semanticsLabel: '${b.label} planned ${formatMoney(b.value)}',
                 semanticsValue:
                     '${peak == 0 ? 0 : (b.value.minor * 100 / peak).round()}',
               ),
@@ -655,7 +671,7 @@ class _PlanningPageState extends State<PlanningPage> {
         ListTile(
           title: Text(e.item.title),
           subtitle: Text('${e.date}${e.scheduled ? '' : ' (added)'}'),
-          trailing: Text('${e.amount}'),
+          trailing: Text(formatMoney(e.amount)),
           onTap: _c.saving ? null : () => _itemForm(e.item),
         ),
     ];

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/budget.dart';
 import '../../domain/budget_controller.dart';
 import '../../savings/savings_import.dart' show parseImportAmount;
+import '../../ui_kit/format.dart';
 import '../ai_entitlement.dart';
 import 'receipt_extractor.dart';
 import 'receipt_session.dart';
@@ -63,8 +64,18 @@ class _ReceiptDraftPageState extends State<ReceiptDraftPage> {
   TextEditingController _text(String key, String initial) =>
       _controllers.putIfAbsent(key, () => TextEditingController(text: initial));
 
-  String _money(int minor) =>
-      Money(minor, currency: widget.controller.view.currency).toString();
+  // RN BudgetReceiptScanScreen.tsx formatMoney wrapper: grouped symbol, 2
+  // decimals, for the tax/saved/total displays.
+  String _display(int minor) => formatMinor(
+    minor,
+    widget.controller.view.currency,
+    decimals: 2,
+  );
+
+  // RN centsToDollars: a plain decimal for the editable price field, no
+  // currency code or grouping — that's what the user types back.
+  String _decimal(int minor) =>
+      Money(minor, currency: widget.controller.view.currency).toDecimalString();
 
   Future<void> _scan(ReceiptSource source) async {
     final image = await widget.picker.pick(source);
@@ -159,13 +170,13 @@ class _ReceiptDraftPageState extends State<ReceiptDraftPage> {
                   ),
                   subtitle: Text(
                     '${item.categoryName ?? 'No category'}'
-                    '${item.tax > 0 ? ' · tax ${_money(item.tax)}' : ''}'
-                    '${item.saved > 0 ? ' · saved ${_money(item.saved)}' : ''}',
+                    '${item.tax > 0 ? ' · tax ${_display(item.tax)}' : ''}'
+                    '${item.saved > 0 ? ' · saved ${_display(item.saved)}' : ''}',
                   ),
                 ),
                 TextField(
                   key: ValueKey('field-item-amount-$i'),
-                  controller: _text('amount$i', _money(item.amount)),
+                  controller: _text('amount$i', _decimal(item.amount)),
                   decoration: const InputDecoration(labelText: 'Price'),
                   keyboardType: TextInputType.number,
                   onChanged: (v) {
@@ -175,7 +186,7 @@ class _ReceiptDraftPageState extends State<ReceiptDraftPage> {
                 ),
               ],
               Text(
-                _money(d.included.fold(0, (a, i) => a + i.amount)),
+                _display(d.included.fold(0, (a, i) => a + i.amount)),
                 key: const ValueKey('receipt-total'),
               ),
               if (_message != null)

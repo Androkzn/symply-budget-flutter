@@ -10,6 +10,7 @@ import 'package:symply_budget_flutter/ai/receipts/receipt_page.dart';
 import 'package:symply_budget_flutter/ai/receipts/receipt_session.dart';
 import 'package:symply_budget_flutter/domain/budget.dart';
 import 'package:symply_budget_flutter/domain/budget_controller.dart';
+import 'package:symply_budget_flutter/ui_kit/format.dart';
 
 String _id(int v) => '00000000-0000-4000-8000-${v.toString().padLeft(12, '0')}';
 
@@ -464,7 +465,7 @@ void main() {
       await tester.pump();
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('receipt-total'))).data,
-        Money(999).toString(),
+        formatMinor(999, 'CAD', decimals: 2),
       );
       await tester.tap(find.byKey(const ValueKey('receipt-confirm')));
       await tester.tap(

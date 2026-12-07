@@ -2,6 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:symply_budget_flutter/budget_ui/mortgage_page.dart';
 import 'package:symply_budget_flutter/mortgage/mortgage.dart';
+import 'package:symply_budget_flutter/ui_kit/format.dart';
+
+/// Expected display for a dollar amount, matching MortgagePage._money (RN
+/// money format: grouped symbol, 2 decimals).
+String fmt(double value) =>
+    formatMinor((roundCents(value) * 100).round(), 'CAD', decimals: 2);
 
 Future<void> mount(
   WidgetTester tester, {
@@ -92,9 +98,9 @@ void main() {
       await enter(tester, 'principal', '500,000.00');
       await calculate(tester);
       // Executable Ionic/RN reference vectors pinned by test/mortgage/fixtures.
-      expect(result(tester, 'payment'), 'CAD 2908.02');
-      expect(result(tester, 'balance'), 'CAD 442537.87');
-      expect(result(tester, 'principal-paid'), 'CAD 57462.13');
+      expect(result(tester, 'payment'), fmt(2908.02));
+      expect(result(tester, 'balance'), fmt(442537.87));
+      expect(result(tester, 'principal-paid'), fmt(57462.13));
       expect(
         result(tester, 'amortization-summary'),
         '300 payments · 25 years 0 months',
@@ -110,7 +116,7 @@ void main() {
           300,
         ),
       );
-      expect(result(tester, 'payment'), 'CAD ${payment.toStringAsFixed(2)}');
+      expect(result(tester, 'payment'), fmt(payment));
       expect(tester.takeException(), isNull);
     },
   );
@@ -123,11 +129,11 @@ void main() {
     await enter(tester, 'rate', '0');
     await enter(tester, 'amortization', '10');
     await calculate(tester);
-    expect(result(tester, 'payment'), 'CAD 1000.00');
-    expect(result(tester, 'balance'), 'CAD 60000.00');
-    expect(result(tester, 'principal-paid'), 'CAD 60000.00');
-    expect(result(tester, 'term-interest'), 'CAD 0.00');
-    expect(result(tester, 'lifetime-interest'), 'CAD 0.00');
+    expect(result(tester, 'payment'), fmt(1000.00));
+    expect(result(tester, 'balance'), fmt(60000.00));
+    expect(result(tester, 'principal-paid'), fmt(60000.00));
+    expect(result(tester, 'term-interest'), fmt(0.00));
+    expect(result(tester, 'lifetime-interest'), fmt(0.00));
     expect(
       result(tester, 'amortization-summary'),
       '120 payments · 10 years 0 months',
@@ -142,7 +148,7 @@ void main() {
       await enter(tester, 'principal', '500000');
       await frequency(tester, 'Accelerated biweekly');
       await calculate(tester);
-      expect(result(tester, 'payment'), 'CAD 1454.01');
+      expect(result(tester, 'payment'), fmt(1454.01));
       final rows = buildSchedule(
         principal: 500000,
         nominalAnnual: .05,
@@ -153,14 +159,14 @@ void main() {
       );
       expect(
         result(tester, 'balance'),
-        'CAD ${rows[129].balance.toStringAsFixed(2)}',
+        fmt(rows[129].balance),
       );
       expect(find.textContaining('130 payments in this term.'), findsOneWidget);
       expect(rows.length, lessThan(650));
       await frequency(tester, 'Accelerated weekly');
       expect(find.byKey(const Key('mortgage-result-payment')), findsNothing);
       await calculate(tester);
-      expect(result(tester, 'payment'), 'CAD 727.01');
+      expect(result(tester, 'payment'), fmt(727.01));
       expect(tester.takeException(), isNull);
     },
   );
@@ -174,7 +180,7 @@ void main() {
     await enter(tester, 'amortization', '60');
     await enter(tester, 'term', '75');
     await calculate(tester);
-    expect(result(tester, 'balance'), 'CAD 0.00');
+    expect(result(tester, 'balance'), fmt(0.00));
     expect(
       result(tester, 'amortization-summary'),
       '720 payments · 60 years 0 months',
@@ -190,7 +196,7 @@ void main() {
         12,
       ),
     );
-    expect(result(tester, 'payment'), 'CAD ${expected.toStringAsFixed(2)}');
+    expect(result(tester, 'payment'), fmt(expected));
     expect(tester.takeException(), isNull);
   });
 
@@ -203,8 +209,8 @@ void main() {
       await enter(tester, 'amortization', '1.5');
       await enter(tester, 'term', '0.5');
       await calculate(tester);
-      expect(result(tester, 'payment'), 'CAD 1000.00');
-      expect(result(tester, 'balance'), 'CAD 12000.00');
+      expect(result(tester, 'payment'), fmt(1000.00));
+      expect(result(tester, 'balance'), fmt(12000.00));
       final unit = find.byKey(const Key('mortgage-duration-unit'));
       await tester.ensureVisible(unit);
       await tester.tap(unit);
@@ -229,7 +235,7 @@ void main() {
       );
       await enter(tester, 'term', '6.4');
       await calculate(tester);
-      expect(result(tester, 'balance'), 'CAD 12000.00');
+      expect(result(tester, 'balance'), fmt(12000.00));
       expect(tester.takeException(), isNull);
     },
   );
@@ -277,9 +283,9 @@ void main() {
       final expected = roundCents(
         levelPayment(12000, periodicRate(.12, 12, Compounding.monthly), 12),
       );
-      expect(result(tester, 'payment'), 'CAD ${expected.toStringAsFixed(2)}');
-      expect(result(tester, 'balance'), 'CAD 0.00');
-      expect(result(tester, 'principal-paid'), 'CAD 12000.00');
+      expect(result(tester, 'payment'), fmt(expected));
+      expect(result(tester, 'balance'), fmt(0.00));
+      expect(result(tester, 'principal-paid'), fmt(12000.00));
       await tester.ensureVisible(
         find.byKey(const Key('mortgage-result-amortization-summary')),
       );

@@ -43,6 +43,7 @@ import 'package:symply_budget_flutter/main.dart' as app;
 import 'package:symply_budget_flutter/ai/ai_entitlement.dart';
 import 'package:symply_budget_flutter/ai/receipts/receipt_extractor.dart';
 import 'package:symply_budget_flutter/ai/receipts/receipt_page.dart';
+import 'package:symply_budget_flutter/ui_kit/format.dart';
 import 'package:symply_budget_flutter/vault/local_account.dart';
 
 const _runId = String.fromEnvironment('SYMPLY_E2E_RUN_ID');
@@ -325,7 +326,8 @@ Future<void> _restart(WidgetTester tester) async {
 // ---------------------------------------------------------------- helpers --
 
 String _currency = 'CAD';
-String _money(int minor) => Money(minor, currency: _currency).toString();
+String _money(int minor) =>
+    formatMinor(minor, _currency, decimals: 2);
 
 BudgetController _budget(WidgetTester tester) => tester
     .widget<BudgetHome>(find.byType(BudgetHome, skipOffstage: false))
