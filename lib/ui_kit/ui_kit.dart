@@ -6,6 +6,7 @@ import '../theme/sb_theme.dart';
 
 export '../theme/sb_theme.dart' show SbAppBackground, SbTheme, sbHairline;
 export 'appearance.dart';
+export 'auth_wave.dart';
 export 'charts.dart';
 export 'format.dart';
 export 'shell.dart';
@@ -444,6 +445,87 @@ class SbGradientButton extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum SbSocialAuthProvider { apple, google }
+
+/// RN src/components/auth/SocialAuthButton.tsx: shared outline CTA for
+/// Apple / Google auth on Login + Register — `card` fill, 1 px
+/// `borderColor`, 50 px tall, centred icon + semibold label, 0.6 opacity
+/// while disabled/loading, a small spinner replacing the label while
+/// loading. There is no multi-colour Google "G" asset in this app's icon
+/// set, so the Google mark uses the monochrome Material fallback glyph
+/// (`g_mobiledata_rounded`) rather than a restyled brand mark.
+class SbSocialAuthButton extends StatelessWidget {
+  const SbSocialAuthButton({
+    super.key,
+    required this.provider,
+    required this.label,
+    required this.onPressed,
+    this.loading = false,
+  });
+
+  final SbSocialAuthProvider provider;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbTheme.of(context);
+    final enabled = onPressed != null && !loading;
+    return Opacity(
+      opacity: enabled || loading ? 1 : 0.6,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: c.card,
+          borderRadius: BorderRadius.circular(SbRadius.lg),
+          border: Border.all(color: c.borderColor),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(SbRadius.lg),
+            onTap: loading ? null : onPressed,
+            child: SizedBox(
+              height: 50,
+              child: Center(
+                child: loading
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: c.textSecondary,
+                        ),
+                      )
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            provider == SbSocialAuthProvider.apple
+                                ? Icons.apple
+                                : Icons.g_mobiledata_rounded,
+                            size: 20,
+                            color: c.textPrimary,
+                          ),
+                          const SizedBox(width: SbSpace.sm),
+                          Text(
+                            label,
+                            style: SbType.callout.style.copyWith(
+                              color: c.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
               ),
             ),
           ),
