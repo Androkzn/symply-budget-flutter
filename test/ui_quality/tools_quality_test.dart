@@ -106,7 +106,7 @@ void main() {
     await auditScreen(tester, 'wish-form', (t) async {
       await _home(t);
       await _destination(t, 'Wishes');
-      await _tap(t, find.text('New wish'));
+      await _tap(t, find.byKey(const ValueKey('wishes-new-button')));
     });
   });
 
@@ -156,10 +156,9 @@ void main() {
     await _destination(tester, 'Wishes');
     await expectKeyboardActivation(
       tester,
-      find.byType(FloatingActionButton),
+      find.byKey(const ValueKey('wishes-new-button')),
       key: LogicalKeyboardKey.enter,
       activated: () =>
-          find.text('New wish').evaluate().length > 1 ||
           find.widgetWithText(AppBar, 'New wish').evaluate().isNotEmpty,
     );
   });

@@ -40,6 +40,21 @@ Future<void> _tapTooltip(WidgetTester tester, String tip) async {
   await tester.pumpAndSettle();
 }
 
+/// Opens the wish's detail (when [title] is set) and its ellipsis menu.
+Future<void> _openMenu(WidgetTester tester, String? title) async {
+  if (title != null) {
+    await tester.tap(find.text(title));
+    await tester.pumpAndSettle();
+  }
+  await _tapTooltip(tester, 'Wish actions');
+}
+
+Future<void> _menuItem(WidgetTester tester, String title, String item) async {
+  await _openMenu(tester, title);
+  await tester.tap(find.text(item));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('empty states per tab', (tester) async {
     final c = _controller();
@@ -60,7 +75,7 @@ void main() {
     final c = _controller();
     await _mount(tester, c);
     expect(find.bySemanticsLabel('New wish'), findsWidgets);
-    await tester.tap(find.text('New wish'));
+    await tester.tap(find.byKey(const ValueKey('wishes-new-button')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
@@ -87,17 +102,39 @@ void main() {
       [w.title, w.notes, w.estimate, w.targetDate],
       ['Bike', 'red one', const Money(45050), '2027-05-01'],
     );
+    // RN WishesView card: title, notes, cost pill ($450.50 keeps cents).
     expect(find.text('Bike'), findsOneWidget);
+    expect(find.text('red one'), findsOneWidget);
+    expect(find.text(r'$450.50'), findsOneWidget);
     expect(
-      find.bySemanticsLabel(
-        RegExp(r'Bike, active, CAD 450\.50 · by 2027-05-01'),
-      ),
+      find.bySemanticsLabel(RegExp(r'^Bike, \$450\.50, red one$')),
       findsOneWidget,
     );
-    expect(find.byTooltip('Mark Bike achieved'), findsOneWidget);
-    expect(find.byTooltip('Edit Bike'), findsOneWidget);
-    expect(find.byTooltip('Delete Bike'), findsOneWidget);
+    // Per-wish actions live in the detail menu (RN WishDetailScreen).
+    expect(find.byTooltip('Mark Bike achieved'), findsNothing);
+    await _openMenu(tester, 'Bike');
+    for (final item in [
+      'Edit details',
+      'Mark as achieved',
+      'Archive',
+      'Delete wish',
+    ]) {
+      expect(find.text(item), findsOneWidget);
+    }
     handle.dispose();
+  });
+
+  testWidgets('whole-dollar cost drops cents; feed summary counts notes', (
+    tester,
+  ) async {
+    final c = _controller();
+    final id = await c.addWish(title: 'Boat', estimate: const Money(120000));
+    await c.addWishNote(id, 'one');
+    await c.addWishNote(id, 'two');
+    await _mount(tester, c);
+    expect(find.text(r'$1,200'), findsOneWidget);
+    expect(find.text('2 notes'), findsOneWidget);
+    expect(find.text('Dreaming'), findsOneWidget);
   });
 
   testWidgets('edit prefilled wish and clear estimate', (tester) async {
@@ -108,7 +145,7 @@ void main() {
       notes: 'n',
     );
     await _mount(tester, c);
-    await _tapTooltip(tester, 'Edit Bike');
+    await _menuItem(tester, 'Bike', 'Edit details');
     expect(find.text('Edit wish'), findsOneWidget);
     expect(find.widgetWithText(TextFormField, '10.00'), findsOneWidget);
     await _enter(tester, 'title', 'E-bike');
@@ -117,6 +154,8 @@ void main() {
     await tester.pumpAndSettle();
     final w = c.wishes.wish(id)!;
     expect([w.title, w.estimate, w.notes], ['E-bike', null, 'n']);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
     expect(find.text('E-bike'), findsOneWidget);
   });
 
@@ -124,28 +163,52 @@ void main() {
     final c = _controller();
     final id = await c.addWish(title: 'Bike');
     await _mount(tester, c);
-    await _tapTooltip(tester, 'Mark Bike achieved');
+    await _menuItem(tester, 'Bike', 'Mark as achieved');
     expect(c.wishes.wish(id)!.status, WishStatus.achieved);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
     expect(find.text('Bike'), findsNothing);
     expect(find.text('Dream a little'), findsOneWidget);
     await tester.tap(find.text('Achieved'));
     await tester.pumpAndSettle();
     expect(find.text('Bike'), findsOneWidget);
-    await _tapTooltip(tester, 'Reopen Bike');
+    expect(find.text('Achieved'), findsNWidgets(2)); // tab + cover badge
+    await _menuItem(tester, 'Bike', 'Move back to dreaming');
+    expect(c.wishes.wish(id)!.status, WishStatus.active);
+    await _openMenu(tester, null);
+    await tester.tap(find.text('Archive'));
+    await tester.pumpAndSettle();
+    expect(c.wishes.wish(id)!.status, WishStatus.archived);
+    await _openMenu(tester, null);
+    await tester.tap(find.text('Unarchive'));
+    await tester.pumpAndSettle();
     expect(c.wishes.wish(id)!.status, WishStatus.active);
   });
 
-  testWidgets('reorder buttons change order', (tester) async {
+  testWidgets('reorder from the detail menu changes order', (tester) async {
     final c = _controller();
     await c.addWish(title: 'A');
     await c.addWish(title: 'B');
     await _mount(tester, c);
     expect(
-      tester.getTopLeft(find.text('B')).dy <
-          tester.getTopLeft(find.text('A')).dy,
+      tester.getTopLeft(find.text('B')).dx <
+          tester.getTopLeft(find.text('A')).dx,
       isTrue,
     );
-    await _tapTooltip(tester, 'Move A up');
+    await _openMenu(tester, 'B');
+    expect(
+      (tester.widget(
+        find
+            .ancestor(
+              of: find.text('Move up'),
+              matching: find.byWidgetPredicate((w) => w is PopupMenuItem),
+            )
+            .first,
+      ) as PopupMenuItem).enabled,
+      isFalse,
+    );
+    await tester.tap(find.text('Move down'));
+    await tester.pumpAndSettle();
     expect(c.wishes.active.map((w) => w.title), ['A', 'B']);
   });
 
@@ -155,15 +218,18 @@ void main() {
     final c = _controller();
     final id = await c.addWish(title: 'Bike');
     await _mount(tester, c);
-    await _tapTooltip(tester, 'Delete Bike');
+    await _menuItem(tester, 'Bike', 'Delete wish');
     expect(find.text('Delete wish?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(c.wishes.wish(id), isNotNull);
-    await _tapTooltip(tester, 'Delete Bike');
+    await _openMenu(tester, null);
+    await tester.tap(find.text('Delete wish'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
     expect(c.wishes.wish(id), isNull);
+    // RN pops back to the list after a delete.
     expect(find.text('Dream a little'), findsOneWidget);
   });
 

@@ -250,9 +250,14 @@ class SbScreenHeader extends StatelessWidget {
     this.settingsLabel = 'Budget settings',
     this.onNotifications,
     this.onProfile,
+    this.trailing,
   });
 
   final String title;
+
+  /// RN ScreenHeader `rightElement` (e.g. WishDetailScreen.tsx:378-382, the
+  /// ellipsis menu): shown after the circle actions.
+  final Widget? trailing;
 
   /// Set for drill-in screens: shows the back button and a centred title.
   final VoidCallback? onBack;
@@ -286,6 +291,7 @@ class SbScreenHeader extends StatelessWidget {
           onTap: open,
           child: const SbBrandIcon('profile', size: 26),
         ),
+      ?trailing,
     ];
     final back = onBack;
     return Padding(
@@ -317,7 +323,14 @@ class SbScreenHeader extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                         horizontal: SbMetrics.headerSideColumnWidth,
                       ),
-                      child: SbWordmark(title: title, fontSize: 20),
+                      // RN ScreenHeader centres a gradient drill-in title,
+                      // but the light gradient (teal → coral on white) is
+                      // 2.7:1, under AC-UI-01's 3:1 for large text; light
+                      // uses the gradient's teal (primaryDark) solid. Dark
+                      // keeps the gradient, which passes.
+                      child: Theme.of(context).brightness == Brightness.dark
+                          ? SbWordmark(title: title, fontSize: 20)
+                          : _SolidTitle(title),
                     ),
                   ),
                   Row(
@@ -340,6 +353,32 @@ class SbScreenHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The light drill-in title: [SbWordmark]'s type and header semantics in
+/// solid primaryDark (see [SbScreenHeader]).
+class _SolidTitle extends StatelessWidget {
+  const _SolidTitle(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Semantics(
+      label: title,
+      header: true,
+      excludeSemantics: true,
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          height: 1.2,
+          color: SbTheme.of(context).primaryDark,
+        ),
+      ),
+    ),
+  );
 }
 
 /// RN HeaderActionButton circle / the ScreenHeader bell: a 40 pt disc in

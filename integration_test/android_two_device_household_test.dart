@@ -49,7 +49,7 @@ import 'package:symply_budget_flutter/wishes/wish_actions.dart';
 
 import 'support/shell_nav.dart';
 
-import 'package:symply_budget_flutter/ui_kit/format.dart';
+import 'package:symply_budget_flutter/ui_kit/ui_kit.dart';
 
 import 'package:symply_budget_flutter/wishes/wishes_page.dart';
 
@@ -1061,11 +1061,7 @@ bool _listEq(Iterable<Object?> a, Iterable<Object?> b) =>
 bool _setEq(Iterable<Object?> a, Iterable<Object?> b) =>
     a.toSet().length == b.toSet().length && a.toSet().containsAll(b.toSet());
 
-const _segmentLabels = {
-  WishStatus.active: 'Active',
-  WishStatus.achieved: 'Achieved',
-  WishStatus.archived: 'Archived',
-};
+const _segmentLabels = wishStatusLabels;
 
 Future<void> _openWishes(WidgetTester tester, WishStatus status) async {
   await _tab(tester, 'Wishes');
@@ -1077,7 +1073,7 @@ Future<void> _segment(WidgetTester tester, WishStatus status) async {
   await _tap(
     tester,
     find.descendant(
-      of: find.byType(SegmentedButton<WishStatus>),
+      of: find.byType(SbSegmentControl<WishStatus>),
       matching: find.text(_segmentLabels[status]!),
     ),
   );
@@ -1085,11 +1081,10 @@ Future<void> _segment(WidgetTester tester, WishStatus status) async {
     tester,
     () =>
         tester
-            .widget<SegmentedButton<WishStatus>>(
-              find.byType(SegmentedButton<WishStatus>),
+            .widget<SbSegmentControl<WishStatus>>(
+              find.byType(SbSegmentControl<WishStatus>),
             )
-            .selected
-            .single ==
+            .selected ==
         status,
   );
 }
@@ -1099,7 +1094,7 @@ List<String> _uiKeys(String prefix) => [
       in find
           .byWidgetPredicate(
             (w) =>
-                w is ListTile &&
+                (w is ListTile || w is SbCard) &&
                 w.key is ValueKey<String> &&
                 (w.key! as ValueKey<String>).value.startsWith(prefix),
           )
@@ -1148,7 +1143,7 @@ Future<String> _createWish(
   final before = {
     for (final s in WishStatus.values) ..._board(tester).byStatus(s),
   }.map((w) => w.id).toSet();
-  await _tap(tester, find.widgetWithText(FloatingActionButton, 'New wish'));
+  await _tap(tester, find.byKey(const ValueKey('wishes-new-button')));
   await _enterKey(tester, 'title', title);
   if (notes != null) await _enterKey(tester, 'notes', notes);
   if (estimate != null) await _enterKey(tester, 'estimate', estimate);
@@ -1159,6 +1154,30 @@ Future<String> _createWish(
   return added.single.id;
 }
 
+/// Opens [title]'s detail from the list and picks [item] from its ellipsis
+/// menu (RN WishDetailScreen.tsx:343-365 openMenu).
+Future<void> _wishMenu(WidgetTester tester, String title, String item) async {
+  await _tap(
+    tester,
+    find
+        .descendant(
+          of: find.byWidgetPredicate(
+            (w) =>
+                w is SbCard &&
+                w.key is ValueKey<String> &&
+                (w.key! as ValueKey<String>).value.startsWith('wish-'),
+          ),
+          matching: find.text(title),
+        )
+        .first,
+  );
+  await _waitFor(tester, find.byType(WishDetailPage));
+  await _tap(tester, find.byTooltip('Wish actions'));
+  final entry = find.text(item);
+  await _waitFor(tester, entry);
+  await _tap(tester, entry);
+}
+
 Future<void> _editWish(
   WidgetTester tester,
   String current, {
@@ -1166,12 +1185,13 @@ Future<void> _editWish(
   String? notes,
   String? estimate,
 }) async {
-  await _tap(tester, find.byTooltip('Edit $current'));
+  await _wishMenu(tester, current, 'Edit details');
   await _waitFor(tester, find.byType(WishForm));
   if (title != null) await _enterKey(tester, 'title', title);
   if (notes != null) await _enterKey(tester, 'notes', notes);
   if (estimate != null) await _enterKey(tester, 'estimate', estimate);
   await _saveWishForm(tester);
+  await _back(tester);
 }
 
 Future<void> _move(
@@ -1180,7 +1200,9 @@ Future<void> _move(
   required bool up,
 }) async {
   final before = _uiWishIds();
-  await _tap(tester, find.byTooltip('Move $title ${up ? 'up' : 'down'}'));
+  await _wishMenu(tester, title, up ? 'Move up' : 'Move down');
+  await _waitUntil(tester, () => !_budget(tester).saving);
+  await _back(tester);
   await _waitUntil(
     tester,
     () => !_budget(tester).saving && !_listEq(_uiWishIds(), before),
@@ -1193,24 +1215,34 @@ Future<void> _setStatus(
   String id,
   WishStatus status,
 ) async {
-  await _tap(
+  final from = _board(tester).wish(id)!.status;
+  await _wishMenu(
     tester,
-    find.byTooltip(
-      status == WishStatus.achieved ? 'Mark $title achieved' : 'Reopen $title',
-    ),
+    title,
+    status == WishStatus.achieved
+        ? 'Mark as achieved'
+        : status == WishStatus.archived
+        ? 'Archive'
+        : from == WishStatus.archived
+        ? 'Unarchive'
+        : 'Move back to dreaming',
   );
   await _waitUntil(
     tester,
     () => !_budget(tester).saving && _board(tester).wish(id)?.status == status,
   );
+  await _back(tester);
 }
 
 Future<void> _deleteWish(WidgetTester tester, String title, String id) async {
-  await _tap(tester, find.byTooltip('Delete $title'));
+  await _wishMenu(tester, title, 'Delete wish');
   await _tapIn(tester, find.byType(AlertDialog), 'Delete');
   await _waitUntil(
     tester,
-    () => !_budget(tester).saving && _board(tester).wish(id) == null,
+    () =>
+        !_budget(tester).saving &&
+        _board(tester).wish(id) == null &&
+        find.byType(WishDetailPage).evaluate().isEmpty,
   );
 }
 
@@ -1369,7 +1401,7 @@ Future<void> _createBudget(WidgetTester tester, String name) async {
 Future<void> _addWish(WidgetTester tester) async {
   _reach('zk-add-wish');
   await _tab(tester, 'Wishes');
-  await _tap(tester, find.widgetWithText(FloatingActionButton, 'New wish'));
+  await _tap(tester, find.byKey(const ValueKey('wishes-new-button')));
   await _enterKey(tester, 'title', _canary['wishTitle'] as String);
   await _enterKey(tester, 'notes', _canary['wishNotes'] as String);
   await _enterKey(tester, 'estimate', _canary['wishEstimate'] as String);
