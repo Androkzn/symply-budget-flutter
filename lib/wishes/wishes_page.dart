@@ -2,9 +2,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/budget.dart';
 import '../domain/budget_controller.dart';
+import '../theme/tokens.g.dart';
+import '../ui_kit/ui_kit.dart';
 import 'wish_actions.dart';
 
-/// Standalone wishes list. The parent owns navigation and the controller.
+/// Standalone wishes list. Layout follows RN `e112797`
+/// `src/screens/budget/WishesView.tsx`: a header row (caption subtitle + "New"
+/// action), FilterTabs sub-tabs, and a grid of cards (cover, title, notes,
+/// cost pill, feed summary) or an illustrated empty state. RN's cover images
+/// have no Flutter domain equivalent (no photo feature is ported — SB-WISH-1
+/// is text/link entries only), so cards show a status icon instead; this is
+/// a scope limit, not a restyle choice (noted in NOTES.md). The parent owns
+/// navigation and the controller.
 class WishesPage extends StatefulWidget {
   const WishesPage({required this.controller, super.key});
   final BudgetController controller;
@@ -34,16 +43,20 @@ Future<bool> _run(BuildContext context, Future<void> Function() action) async {
   }
 }
 
+/// RN WishesView.tsx formatCost: cents → '$1,200' (no cents shown when
+/// whole).
 String _cost(Money? m) =>
-    m == null ? '' : '${m.currency} ${m.toDecimalString()}';
+    m == null ? '' : formatMoney(m, decimals: m.minor % 100 == 0 ? 0 : 2);
 
 class _WishesPageState extends State<WishesPage> {
   WishStatus _tab = WishStatus.active;
 
+  // RN WishesView.tsx emptyCopy.
   static const _empty = {
     WishStatus.active: (
       'Dream a little',
-      'Add something you are saving up for.',
+      'A boat, a kitchen remodel, a big trip — add the things you’re saving '
+          'toward someday.',
     ),
     WishStatus.achieved: (
       'Nothing achieved yet',
@@ -114,6 +127,18 @@ class _WishesPageState extends State<WishesPage> {
           ),
           body: Column(
             children: [
+              // RN WishesView.tsx headerRow: a caption subtitle above the
+              // sub-tabs ("New" is already the FAB below).
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Long-term dreams for your home & life',
+                    style: SbText.label(context),
+                  ),
+                ),
+              ),
               // Scrolls sideways at large font sizes instead of breaking
               // the segment labels mid-word.
               SingleChildScrollView(
@@ -131,22 +156,63 @@ class _WishesPageState extends State<WishesPage> {
               Expanded(
                 child: list.isEmpty
                     ? Center(
-                        child: Semantics(
-                          container: true,
-                          label: '${empty.$1}. ${empty.$2}',
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                empty.$1,
-                                style: Theme.of(context).textTheme.titleMedium,
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Semantics(
+                            container: true,
+                            label: '${empty.$1}. ${empty.$2}',
+                            child: SbCard(
+                              variant: SbCardVariant.surface,
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  CircleAvatar(
+                                    radius: 28,
+                                    backgroundColor: Theme.of(
+                                      context,
+                                    ).colorScheme.primaryContainer,
+                                    child: Icon(
+                                      Icons.auto_awesome_outlined,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.primary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: SbSpace.sm),
+                                  Text(
+                                    empty.$1,
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleMedium,
+                                  ),
+                                  const SizedBox(height: SbSpace.xxs),
+                                  Text(
+                                    empty.$2,
+                                    textAlign: TextAlign.center,
+                                    style: SbText.label(context),
+                                  ),
+                                  if (_tab == WishStatus.active) ...[
+                                    const SizedBox(height: SbSpace.md),
+                                    FilledButton(
+                                      onPressed: () => _form(),
+                                      child: const Text(
+                                        'Add your first wish',
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
-                              Text(empty.$2),
-                            ],
+                            ),
                           ),
                         ),
                       )
                     : ListView(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         children: [
                           for (var i = 0; i < list.length; i++)
                             _tile(c, list[i], i, list.length),
@@ -160,75 +226,133 @@ class _WishesPageState extends State<WishesPage> {
     );
   }
 
+  /// RN WishesView.tsx card: a cover (here a status icon — no photo feature
+  /// is ported, see the class doc), title, notes, and a meta row of a cost
+  /// pill plus the feed summary. The row stays a keyed [ListTile] (not a
+  /// restyled container) because the two-device journey
+  /// (`integration_test/android_two_device_household_test.dart`) finds wish
+  /// rows by `ListTile` type and key.
   Widget _tile(BudgetController c, Wish w, int index, int count) {
     final busy = c.saving;
+    final achieved = w.status == WishStatus.achieved;
     final sub = [
-      if (w.estimate != null) _cost(w.estimate),
-      if (w.targetDate != null) 'by ${w.targetDate}',
-      if (w.entryCount > 0) '${w.entryCount} in feed',
+      if (w.notes != null && w.notes!.isNotEmpty) w.notes!,
+      if (w.entryCount > 0)
+        '${w.entryCount} ${w.entryCount == 1 ? 'item' : 'items'} in feed',
     ].join(' · ');
-    return Semantics(
-      container: true,
-      label:
-          '${w.title}, ${_labels[w.status]!.toLowerCase()}'
-          '${sub.isEmpty ? '' : ', $sub'}',
-      child: ListTile(
-        key: ValueKey('wish-${w.id}'),
-        title: Text(w.title),
-        subtitle: sub.isEmpty ? null : Text(sub),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => WishDetailPage(controller: c, wishId: w.id),
-          ),
-        ),
-        trailing: Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (w.status == WishStatus.active) ...[
-              IconButton(
-                tooltip: 'Move ${w.title} up',
-                icon: const Icon(Icons.arrow_upward),
-                onPressed: busy || index == 0
-                    ? null
-                    : () => _run(context, () => c.moveWish(w.id, -1)),
+    final subA11y = [
+      if (w.estimate != null) _cost(w.estimate),
+      if (w.targetDate != null) 'by ${formatIsoMonthDay(w.targetDate!)}',
+      if (sub.isNotEmpty) sub,
+    ].join(', ');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+      child: Semantics(
+        container: true,
+        label:
+            '${w.title}, ${_labels[w.status]!.toLowerCase()}'
+            '${subA11y.isEmpty ? '' : ', $subA11y'}',
+        child: SbCard(
+          variant: SbCardVariant.surface,
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            key: ValueKey('wish-${w.id}'),
+            leading: CircleAvatar(
+              backgroundColor: achieved
+                  ? Theme.of(context).colorScheme.primary
+                  : Theme.of(context).colorScheme.surfaceContainerHighest,
+              child: Icon(
+                achieved ? Icons.check : Icons.auto_awesome_outlined,
+                color: achieved
+                    ? Theme.of(context).colorScheme.onPrimary
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
-              IconButton(
-                tooltip: 'Move ${w.title} down',
-                icon: const Icon(Icons.arrow_downward),
-                onPressed: busy || index == count - 1
-                    ? null
-                    : () => _run(context, () => c.moveWish(w.id, 1)),
-              ),
-            ],
-            IconButton(
-              tooltip: w.status == WishStatus.achieved
-                  ? 'Reopen ${w.title}'
-                  : 'Mark ${w.title} achieved',
-              icon: Icon(
-                w.status == WishStatus.achieved
-                    ? Icons.undo
-                    : Icons.check_circle_outline,
-              ),
-              onPressed: busy
-                  ? null
-                  : () => _run(
-                      context,
-                      () => w.status == WishStatus.achieved
-                          ? c.reopenWish(w.id)
-                          : c.completeWish(w.id),
+            ),
+            title: Text(w.title),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (sub.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2, bottom: 4),
+                    child: Text(
+                      sub,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: SbText.label(context),
                     ),
+                  ),
+                Wrap(
+                  spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (w.estimate != null)
+                      SbChip(
+                        _cost(w.estimate),
+                        variant: SbChipVariant.primary,
+                        icon: Icons.sell_outlined,
+                      ),
+                    if (w.targetDate != null)
+                      Text(
+                        'by ${formatIsoMonthDay(w.targetDate!)}',
+                        style: SbType.caption1.style,
+                      ),
+                  ],
+                ),
+              ],
             ),
-            IconButton(
-              tooltip: 'Edit ${w.title}',
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: busy ? null : () => _form(w),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => WishDetailPage(controller: c, wishId: w.id),
+              ),
             ),
-            IconButton(
-              tooltip: 'Delete ${w.title}',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: busy ? null : () => _delete(w),
+            trailing: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (w.status == WishStatus.active) ...[
+                  IconButton(
+                    tooltip: 'Move ${w.title} up',
+                    icon: const Icon(Icons.arrow_upward),
+                    onPressed: busy || index == 0
+                        ? null
+                        : () => _run(context, () => c.moveWish(w.id, -1)),
+                  ),
+                  IconButton(
+                    tooltip: 'Move ${w.title} down',
+                    icon: const Icon(Icons.arrow_downward),
+                    onPressed: busy || index == count - 1
+                        ? null
+                        : () => _run(context, () => c.moveWish(w.id, 1)),
+                  ),
+                ],
+                IconButton(
+                  tooltip: achieved
+                      ? 'Reopen ${w.title}'
+                      : 'Mark ${w.title} achieved',
+                  icon: Icon(achieved ? Icons.undo : Icons.check_circle_outline),
+                  onPressed: busy
+                      ? null
+                      : () => _run(
+                          context,
+                          () => achieved
+                              ? c.reopenWish(w.id)
+                              : c.completeWish(w.id),
+                        ),
+                ),
+                IconButton(
+                  tooltip: 'Edit ${w.title}',
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: busy ? null : () => _form(w),
+                ),
+                IconButton(
+                  tooltip: 'Delete ${w.title}',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: busy ? null : () => _delete(w),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -432,39 +556,65 @@ class _WishDetailPageState extends State<WishDetailPage> {
           body: Column(
             children: [
               if (wish.notes != null || wish.estimate != null)
-                ListTile(
-                  title: Text(wish.notes ?? ''),
-                  subtitle: wish.estimate == null
-                      ? null
-                      : Text('Estimated ${_cost(wish.estimate)}'),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: SbCard(
+                    variant: SbCardVariant.surface,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (wish.notes != null) Text(wish.notes!),
+                        if (wish.estimate != null) ...[
+                          const SizedBox(height: SbSpace.xxs),
+                          SbChip(
+                            'Estimated ${_cost(wish.estimate)}',
+                            variant: SbChipVariant.primary,
+                            icon: Icons.sell_outlined,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
               Expanded(
                 child: ListView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 8,
+                  ),
                   children: [
                     for (final e in entries)
-                      ListTile(
-                        key: ValueKey('entry-${e.id}'),
-                        leading: Icon(e.isLink ? Icons.link : Icons.notes),
-                        title: Text(
-                          e.isLink ? (e.linkTitle ?? e.url!) : e.body!,
-                        ),
-                        subtitle: e.isLink
-                            ? Text(
-                                [
-                                  e.url!,
-                                  if (e.price != null) _cost(e.price),
-                                ].join(' · '),
-                              )
-                            : null,
-                        trailing: IconButton(
-                          tooltip: 'Delete entry',
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: c.saving
-                              ? null
-                              : () => _run(
-                                  context,
-                                  () => c.deleteWishEntry(e.id),
-                                ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: SbCard(
+                          variant: SbCardVariant.surface,
+                          padding: EdgeInsets.zero,
+                          child: ListTile(
+                            key: ValueKey('entry-${e.id}'),
+                            leading: Icon(e.isLink ? Icons.link : Icons.notes),
+                            title: Text(
+                              e.isLink ? (e.linkTitle ?? e.url!) : e.body!,
+                            ),
+                            subtitle: e.isLink
+                                ? Text(
+                                    [
+                                      e.url!,
+                                      if (e.price != null) _cost(e.price),
+                                    ].join(' · '),
+                                  )
+                                : null,
+                            trailing: IconButton(
+                              tooltip: 'Delete entry',
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: c.saving
+                                  ? null
+                                  : () => _run(
+                                      context,
+                                      () => c.deleteWishEntry(e.id),
+                                    ),
+                            ),
+                          ),
                         ),
                       ),
                   ],
