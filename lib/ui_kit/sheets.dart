@@ -832,10 +832,13 @@ class SbFilledField extends StatelessWidget {
       style: SbType.body.style.copyWith(color: sb.textPrimary),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: SbType.body.style.copyWith(color: sb.textTertiary),
+        // AC-UI-01: RN placeholder textTertiary fails AA; textSecondary.
+        hintStyle: SbType.body.style.copyWith(color: sb.textSecondary),
         filled: true,
         fillColor: sb.backgroundSecondary,
         isDense: true,
+        // 48 dp target (AC-UI-01; RN costRow minHeight 48, AddWishModal.tsx:430).
+        constraints: const BoxConstraints(minHeight: 48),
         prefixText: prefix == null ? null : '$prefix ',
         prefixStyle: SbType.body.style.copyWith(color: sb.textSecondary),
         contentPadding: const EdgeInsets.symmetric(

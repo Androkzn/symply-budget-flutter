@@ -1128,15 +1128,7 @@ Future<void> _expectUi(
 }
 
 Future<void> _saveWishForm(WidgetTester tester) async {
-  await _tap(
-    tester,
-    find
-        .ancestor(
-          of: find.text('Save'),
-          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
-        )
-        .first,
-  );
+  await _tap(tester, find.byKey(const ValueKey('wish-modal-save')));
   await _waitUntil(
     tester,
     () => find.byType(WishForm).evaluate().isEmpty && !_budget(tester).saving,
@@ -1299,21 +1291,22 @@ Future<String> _addLink(
   String? price,
 }) => _addEntry(tester, wishId, () async {
   await _tap(tester, find.byTooltip('Add link'));
-  await _waitFor(tester, find.byType(AlertDialog));
+  // RN AddLinkModal sheet (D2): fields, then "Add link".
+  await _waitFor(tester, find.byKey(const ValueKey('wish-link-submit')));
   await _enterKey(tester, 'url', url);
   if (title != null) await _enterKey(tester, 'linkTitle', title);
   if (price != null) await _enterKey(tester, 'price', price);
-  await _tapIn(tester, find.byType(AlertDialog), 'Add');
+  await _tap(tester, find.byKey(const ValueKey('wish-link-submit')));
 });
 
 Future<void> _deleteEntry(WidgetTester tester, String entryId) async {
-  await _tap(
-    tester,
-    find.descendant(
-      of: find.byKey(ValueKey('entry-$entryId')),
-      matching: find.byTooltip('Delete entry'),
-    ),
-  );
+  // RN EntryRow long-press menu (D2): Remove.
+  final row = find.byKey(ValueKey('entry-$entryId'));
+  await _waitFor(tester, row);
+  await tester.ensureVisible(row);
+  await tester.longPress(row);
+  await tester.pumpAndSettle();
+  await _tap(tester, find.byKey(const ValueKey('wish-entry-remove')));
   await _waitUntil(
     tester,
     () =>
@@ -1415,15 +1408,7 @@ Future<void> _addWish(WidgetTester tester) async {
   await _enterKey(tester, 'title', _canary['wishTitle'] as String);
   await _enterKey(tester, 'notes', _canary['wishNotes'] as String);
   await _enterKey(tester, 'estimate', _canary['wishEstimate'] as String);
-  await _tap(
-    tester,
-    find
-        .ancestor(
-          of: find.text('Save'),
-          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
-        )
-        .first,
-  );
+  await _tap(tester, find.byKey(const ValueKey('wish-modal-save')));
   await _waitUntil(
     tester,
     () =>

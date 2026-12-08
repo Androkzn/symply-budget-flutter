@@ -66,11 +66,8 @@ class _ReceiptDraftPageState extends State<ReceiptDraftPage> {
 
   // RN BudgetReceiptScanScreen.tsx formatMoney wrapper: grouped symbol, 2
   // decimals, for the tax/saved/total displays.
-  String _display(int minor) => formatMinor(
-    minor,
-    widget.controller.view.currency,
-    decimals: 2,
-  );
+  String _display(int minor) =>
+      formatMinor(minor, widget.controller.view.currency, decimals: 2);
 
   // RN centsToDollars: a plain decimal for the editable price field, no
   // currency code or grouping — that's what the user types back.

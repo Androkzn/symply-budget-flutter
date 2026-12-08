@@ -326,8 +326,7 @@ Future<void> _restart(WidgetTester tester) async {
 // ---------------------------------------------------------------- helpers --
 
 String _currency = 'CAD';
-String _money(int minor) =>
-    formatMinor(minor, _currency, decimals: 2);
+String _money(int minor) => formatMinor(minor, _currency, decimals: 2);
 
 BudgetController _budget(WidgetTester tester) => tester
     .widget<BudgetHome>(find.byType(BudgetHome, skipOffstage: false))
