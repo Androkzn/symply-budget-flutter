@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/budget.dart';
 import '../domain/budget_controller.dart';
 import '../theme/tokens.g.dart';
-import '../ui_kit/sheet_form.dart';
 import '../ui_kit/ui_kit.dart';
+import '../savings/savings_model.dart' show roundDiv;
 import 'pension_actions.dart';
 
 /// Pension section (SB-PENSION-1). Layout follows RN `e112797`
@@ -58,16 +58,6 @@ Money? _parse(BudgetController c, String text, {bool optional = false}) {
   }
   return Money.parse(t, c.view.currency);
 }
-
-Widget _field(String key, String label, TextEditingController ctl) => Padding(
-  padding: const EdgeInsets.symmetric(vertical: 4),
-  child: TextField(
-    key: ValueKey('field-$key'),
-    controller: ctl,
-    decoration: InputDecoration(labelText: label),
-    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-  ),
-);
 
 /// pensionScope.ts:44-67: roster first, then owners only seen on accounts.
 Map<String, String> pensionMemberOptions(
@@ -364,68 +354,38 @@ class _PensionPageState extends State<PensionPage> {
         ),
       ),
     );
-    final picked = await showModalBottomSheet<({String? value})>(
+    // PensionMemberSwitcher.tsx:130-170: AdaptiveModal + SheetHeader
+    // "Whose pension" (✕, centred title, hairline) over the member rows.
+    final picked = await showSbSheet<({String? value})>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: colors.backgroundMain,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            SbSpace.base,
-            SbSpace.sm,
-            SbSpace.base,
-            SbSpace.base,
+      builder: (context) => SbSheetScaffold(
+        title: 'Whose pension',
+        gap: SbSpace.sm,
+        children: [
+          row(
+            'pension-member-all',
+            member == null,
+            Icon(
+              member == null
+                  ? Icons.check_circle
+                  : Icons.radio_button_unchecked,
+              size: 28,
+              color: member == null ? accent : colors.textTertiary,
+            ),
+            'Everyone',
+            "Every member's room, goals and contributions",
+            null,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Close',
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Whose pension',
-                      textAlign: TextAlign.center,
-                      style: SbType.headline.style.copyWith(
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 48),
-                ],
-              ),
-              const SizedBox(height: SbSpace.sm),
-              row(
-                'pension-member-all',
-                member == null,
-                Icon(
-                  member == null
-                      ? Icons.check_circle
-                      : Icons.radio_button_unchecked,
-                  size: 28,
-                  color: member == null ? accent : colors.textTertiary,
-                ),
-                'Everyone',
-                "Every member's room, goals and contributions",
-                null,
-              ),
-              for (final e in options.entries)
-                row(
-                  'pension-member-${e.key}',
-                  member == e.key,
-                  _avatar(context, e.value),
-                  e.value,
-                  null,
-                  e.key,
-                ),
-            ],
-          ),
-        ),
+          for (final e in options.entries)
+            row(
+              'pension-member-${e.key}',
+              member == e.key,
+              _avatar(context, e.value),
+              e.value,
+              null,
+              e.key,
+            ),
+        ],
       ),
     );
     if (picked != null && mounted) setState(() => _member = picked.value);
@@ -1352,8 +1312,7 @@ class _PensionEntrySheetState extends State<PensionEntrySheet> {
   /// PensionEntrySheet.tsx:168-179.
   String get _primaryLabel => switch (widget.mode) {
     PensionEntryMode.room => 'Contribution room (\$)',
-    PensionEntryMode.goal =>
-      _percent ? 'Goal (% of room)' : 'Goal amount (\$)',
+    PensionEntryMode.goal => _percent ? 'Goal (% of room)' : 'Goal amount (\$)',
     PensionEntryMode.recurring => 'Monthly amount — you (\$)',
     PensionEntryMode.contribution => 'Your contribution (\$)',
   };
@@ -1410,7 +1369,9 @@ class _PensionEntrySheetState extends State<PensionEntrySheet> {
         if (widget.mode == PensionEntryMode.goal && _percent)
           SbPreviewRow(
             label: 'Goal this year',
-            value: goalPreview == null ? '—' : _money(c, goalPreview),
+            value: goalPreview == null || goalPreview <= 0
+                ? '—'
+                : _money(c, goalPreview),
             valueKey: const ValueKey('pension-entry-goal-preview'),
           ),
         if (widget.mode == PensionEntryMode.contribution)
@@ -1433,7 +1394,9 @@ class _PensionEntrySheetState extends State<PensionEntrySheet> {
           ),
           if (_matchSelf)
             SbPreviewRow(
-              label: recurring ? 'Employer match / mo' : 'Employer contribution',
+              label: recurring
+                  ? 'Employer match / mo'
+                  : 'Employer contribution',
               value: employerCents > 0 ? _money(c, employerCents) : '—',
               valueKey: const ValueKey('pension-entry-employer-preview'),
             )
@@ -1891,69 +1854,92 @@ class _PensionImportPageState extends State<PensionImportPage> {
   @override
   Widget build(BuildContext context) {
     final members = pensionMemberOptions(c, widget.members, null);
+    // PensionImportScreen.tsx:234-241 ScreenHeader "Import statement" + back.
     return Scaffold(
-      appBar: AppBar(title: const Text('Import statement')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          TextField(
-            key: const ValueKey('field-import-text'),
-            controller: _text,
-            minLines: 4,
-            maxLines: 10,
-            decoration: const InputDecoration(labelText: 'Statement text'),
-          ),
-          FilledButton(
-            key: const ValueKey('pension-import-analyze'),
-            onPressed: _analyze,
-            child: const Text('Analyze'),
-          ),
-          if (_notice != null)
-            Text(_notice!, key: const ValueKey('pension-import-message')),
-          for (final (i, d) in (_drafts ?? const <_Draft>[]).indexed)
-            Card(
-              key: ValueKey('pension-import-draft-$i'),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    CheckboxListTile(
-                      key: ValueKey('pension-import-include-$i'),
-                      value: d.include,
-                      onChanged: (v) => setState(() => d.include = v ?? false),
-                      title: Text(
-                        registeredTypeLabels[d.source.accountType ?? 'rrsp']!,
-                      ),
-                      subtitle: Text(
-                        '${d.source.balance == null ? 'No balance' : _money(c, d.source.balance!)}'
-                        ' · ${d.source.contributions.length} contributions',
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            SbScreenHeader(
+              title: 'Import statement',
+              onBack: () => Navigator.of(context).maybePop(),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  TextField(
+                    key: const ValueKey('field-import-text'),
+                    controller: _text,
+                    minLines: 4,
+                    maxLines: 10,
+                    decoration: const InputDecoration(
+                      labelText: 'Statement text',
+                    ),
+                  ),
+                  FilledButton(
+                    key: const ValueKey('pension-import-analyze'),
+                    onPressed: _analyze,
+                    child: const Text('Analyze'),
+                  ),
+                  if (_notice != null)
+                    Text(
+                      _notice!,
+                      key: const ValueKey('pension-import-message'),
+                    ),
+                  for (final (i, d) in (_drafts ?? const <_Draft>[]).indexed)
+                    Card(
+                      key: ValueKey('pension-import-draft-$i'),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            CheckboxListTile(
+                              key: ValueKey('pension-import-include-$i'),
+                              value: d.include,
+                              onChanged: (v) =>
+                                  setState(() => d.include = v ?? false),
+                              title: Text(
+                                registeredTypeLabels[d.source.accountType ??
+                                    'rrsp']!,
+                              ),
+                              subtitle: Text(
+                                '${d.source.balance == null ? 'No balance' : _money(c, d.source.balance!)}'
+                                ' · ${d.source.contributions.length} contributions',
+                              ),
+                            ),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                for (final e in members.entries)
+                                  ChoiceChip(
+                                    key: ValueKey(
+                                      'pension-import-member-$i-${e.key}',
+                                    ),
+                                    label: Text(e.value),
+                                    selected: d.memberId == e.key,
+                                    onSelected: (on) => setState(
+                                      () => d.memberId = on ? e.key : null,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final e in members.entries)
-                          ChoiceChip(
-                            key: ValueKey('pension-import-member-$i-${e.key}'),
-                            label: Text(e.value),
-                            selected: d.memberId == e.key,
-                            onSelected: (on) =>
-                                setState(() => d.memberId = on ? e.key : null),
-                          ),
-                      ],
+                  if (_drafts?.isNotEmpty ?? false)
+                    FilledButton(
+                      key: const ValueKey('pension-import-confirm'),
+                      onPressed: _confirm,
+                      child: const Text('Add to pension'),
                     ),
-                  ],
-                ),
+                ],
               ),
             ),
-          if (_drafts?.isNotEmpty ?? false)
-            FilledButton(
-              key: const ValueKey('pension-import-confirm'),
-              onPressed: _confirm,
-              child: const Text('Add to pension'),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

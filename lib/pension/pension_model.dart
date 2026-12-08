@@ -274,17 +274,23 @@ class PensionLedger {
 int? effectiveGoal(PensionAccount a, int year) {
   final pct = a.annualGoalPct;
   if (pct != null && pct > 0) {
-    final l = savingsLimits[year];
-    final typeLimit = switch (a.accountType) {
-      'rrsp' => l?.rrspMax,
-      'tfsa' => l?.tfsa,
-      'fhsa' => l?.fhsaAnnual,
-      _ => l?.mpLimit,
-    };
-    final base = a.startingRoom ?? a.annualLimitOverride ?? typeLimit ?? 0;
-    return roundDiv(base * pct, 100);
+    return roundDiv(pensionGoalBase(a, year) * pct, 100);
   }
   return a.annualGoal;
+}
+
+/// The room base a percent goal resolves against (localRegisteredProjector.ts
+/// :43-59): starting room, else the override, else the year's type limit.
+/// Also feeds the "Goal this year" preview (PensionEntrySheet.tsx:186-193).
+int pensionGoalBase(PensionAccount a, int year) {
+  final l = savingsLimits[year];
+  final typeLimit = switch (a.accountType) {
+    'rrsp' => l?.rrspMax,
+    'tfsa' => l?.tfsa,
+    'fhsa' => l?.fhsaAnnual,
+    _ => l?.mpLimit,
+  };
+  return a.startingRoom ?? a.annualLimitOverride ?? typeLimit ?? 0;
 }
 
 /// localRegisteredProjector.ts:61-88.
