@@ -225,7 +225,7 @@ void main() {
     expect(find.byKey(const ValueKey('recovery-phrase-confirm')), findsNothing);
     await tap(tester, 'recovery-phrase-done');
     await tap(tester, 'backup-rotate-phrase');
-    expect(find.text('Create a new phrase?'), findsOneWidget);
+    expect(find.textContaining('sealed with the new phrase'), findsOneWidget);
     await tap(tester, 'rotate-phrase-confirm');
     expect(ops.calls.last, 'rotate');
     expect(

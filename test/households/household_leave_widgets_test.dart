@@ -120,7 +120,7 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('Leave household')), findsOneWidget);
       semantics.dispose();
       await tapLeave(tester);
-      expect(find.text('Leave household?'), findsOneWidget);
+      expect(find.text('Leave Household'), findsOneWidget);
       expect(
         find.textContaining('permanently deleted from this device'),
         findsOneWidget,

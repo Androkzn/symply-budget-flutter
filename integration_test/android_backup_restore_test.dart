@@ -217,12 +217,14 @@ Future<void> _backup(WidgetTester tester) async {
   await _waitFor(tester, find.text('Your recovery phrase'));
   final words = <String>[];
   for (var i = 1; i <= 12; i++) {
-    final chip = tester.widget<Chip>(
+    // D4: words sit in the RN two-column grid; each cell is a Semantics
+    // node labelled "Word <n>: <word>" (RecoveryPhraseSheet.tsx:276-281).
+    final cell = tester.widget<Semantics>(
       find.byKey(ValueKey('recovery-phrase-word-$i')),
     );
-    final label = (chip.label as Text).data!;
-    _require('wordLabel-$i', label.startsWith('$i. '));
-    words.add(label.substring('$i. '.length));
+    final label = cell.properties.label!;
+    _require('wordLabel-$i', label.startsWith('Word $i: '));
+    words.add(label.substring('Word $i: '.length));
   }
   final phrase = words.join(' ');
   _require('phraseValid', await RecoveryPhrase.isValid(phrase));

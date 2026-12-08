@@ -12,6 +12,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/sb_theme.dart';
+import '../ui_kit/ui_kit.dart';
 import 'backup_destinations.dart';
 import 'backup_service.dart';
 
@@ -218,25 +220,25 @@ class _BackupPageState extends State<BackupPage> {
 
   Future<void> _rotatePhrase() async {
     if (_busy) return;
-    final confirmed = await showDialog<bool>(
+    // RN Alert.alert (BudgetBackupScreen.tsx:722-729): Cancel + destructive
+    // "Create new".
+    final confirmed = await showSbAlert<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Create a new phrase?'),
-        content: const Text(
-          'Backups made from now on will be sealed with the new phrase. The ones you already have keep the old one — if you have not saved it, they can never be opened again.',
+      title: 'Create a new phrase',
+      message: 'Backups made from now on will be sealed with the new phrase. The ones you already have keep the old one — if you have not saved it, they can never be opened again.',
+      actions: const [
+        SbAlertAction(
+          label: 'Cancel',
+          value: false,
+          style: SbAlertStyle.cancel,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const ValueKey('rotate-phrase-confirm'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Create new'),
-          ),
-        ],
-      ),
+        SbAlertAction(
+          key: ValueKey('rotate-phrase-confirm'),
+          label: 'Create new',
+          value: true,
+          style: SbAlertStyle.destructive,
+        ),
+      ],
     );
     if (confirmed != true || !mounted) return;
     try {
@@ -714,16 +716,18 @@ class RestoreProgressCard extends StatelessWidget {
   );
 }
 
-/// RN `RecoveryPhraseSheet`: the 12 numbered words, the loss warning, Copy,
-/// and (for a new phrase) an explicit "I have written them down" before Done.
+/// RN `RecoveryPhraseSheet` (components/backup/RecoveryPhraseSheet.tsx:238-460):
+/// content-height BottomSheet "Your recovery phrase" with ✕, caption intro,
+/// the 12 numbered words in a two-column tinted grid, the loss warning, Copy,
+/// and Done. A new phrase additionally asks for "I have written down these 12
+/// words" before it can be closed (Flutter-only step, kept).
 Future<void> showRecoveryPhraseSheet(
   BuildContext context, {
   required String phrase,
   String? intro,
   bool requireConfirmation = false,
-}) => showModalBottomSheet<void>(
+}) => showSbSheet<void>(
   context: context,
-  isScrollControlled: true,
   isDismissible: !requireConfirmation,
   enableDrag: !requireConfirmation,
   builder: (context) => RecoveryPhraseSheet(
@@ -754,72 +758,135 @@ class _RecoveryPhraseSheetState extends State<RecoveryPhraseSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final sb = SbTheme.of(context);
     final words = widget.phrase.split(' ');
-    return SafeArea(
-      child: SingleChildScrollView(
+    final canClose = !widget.requireConfirmation || _confirmed;
+    return PopScope(
+      canPop: canClose,
+      child: SbSheetScaffold(
         key: const ValueKey('recovery-phrase-sheet'),
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Your recovery phrase',
-              style: Theme.of(context).textTheme.titleLarge,
+        title: 'Your recovery phrase',
+        closeKey: const ValueKey('recovery-phrase-close'),
+        children: [
+          // :255-258 caption1 textSecondary intro (RN default copy :256-257).
+          Text(
+            widget.intro ??
+                'These words open every backup you make. Write them down '
+                    'somewhere safe — anyone who has them can read your budget.',
+            style: SbType.caption1.style.copyWith(color: sb.textSecondary),
+          ),
+          // :265-298 grid: primary@6 %, hairline border, radius lg, 50 % cells.
+          Container(
+            key: const ValueKey('recovery-phrase-words'),
+            padding: const EdgeInsets.symmetric(
+              vertical: SbSpace.sm,
+              horizontal: SbSpace.xs,
             ),
-            if (widget.intro case final intro?) ...[
-              const SizedBox(height: 8),
-              Text(intro),
-            ],
-            const SizedBox(height: 12),
-            Wrap(
-              key: const ValueKey('recovery-phrase-words'),
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (var i = 0; i < words.length; i++)
-                  Semantics(
-                    label: 'Word ${i + 1}: ${words[i]}',
-                    excludeSemantics: true,
-                    child: Chip(
-                      key: ValueKey('recovery-phrase-word-${i + 1}'),
-                      label: Text('${i + 1}. ${words[i]}'),
+            decoration: BoxDecoration(
+              color: sb.primary.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(SbRadius.lg),
+              border: Border.all(color: sb.borderColor, width: sbHairline),
+            ),
+            child: LayoutBuilder(
+              builder: (context, box) => Wrap(
+                children: [
+                  for (var i = 0; i < words.length; i++)
+                    SizedBox(
+                      width: box.maxWidth / 2,
+                      child: Semantics(
+                        key: ValueKey('recovery-phrase-word-${i + 1}'),
+                        label: 'Word ${i + 1}: ${words[i]}',
+                        excludeSemantics: true,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: SbSpace.xs,
+                            horizontal: SbSpace.sm,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              SizedBox(
+                                width: 18,
+                                child: Text(
+                                  '${i + 1}',
+                                  textAlign: TextAlign.right,
+                                  style: SbType.caption2.style.copyWith(
+                                    color: sb.textTertiary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: SbSpace.xs),
+                              Expanded(
+                                child: Text(
+                                  words[i],
+                                  style: SbType.bodyLarge.style.copyWith(
+                                    color: sb.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Lose these words and the backup is gone — nobody can open it without them, not even us.',
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              key: const ValueKey('recovery-phrase-copy'),
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: widget.phrase));
-                if (mounted) setState(() => _copied = true);
-              },
-              icon: const Icon(Icons.copy),
-              label: Text(_copied ? 'Copied' : 'Copy'),
-            ),
-            if (widget.requireConfirmation)
-              CheckboxListTile(
-                key: const ValueKey('recovery-phrase-confirm'),
-                value: _confirmed,
-                onChanged: (value) => setState(() => _confirmed = value!),
-                title: const Text('I have written down these 12 words'),
-                controlAffinity: ListTileControlAffinity.leading,
+                ],
               ),
-            FilledButton(
-              key: const ValueKey('recovery-phrase-done'),
-              onPressed: !widget.requireConfirmation || _confirmed
-                  ? () => Navigator.pop(context)
-                  : null,
-              child: const Text('Done'),
             ),
-          ],
-        ),
+          ),
+          // :300-311 warning row: alert-circle-outline warning + caption2.
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.error_outline, size: 20, color: sb.warning),
+              const SizedBox(width: SbSpace.sm),
+              Expanded(
+                child: Text(
+                  'Lose these words and the backup is gone — nobody can open it without them, not even us.',
+                  style: SbType.caption2.style.copyWith(
+                    color: sb.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          // :363-379 outline sm "Copy" / "Copied" with copy/checkmark icon.
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const ValueKey('recovery-phrase-copy'),
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: widget.phrase));
+                    if (mounted) setState(() => _copied = true);
+                  },
+                  icon: Icon(
+                    _copied ? Icons.check : Icons.copy_outlined,
+                    size: 18,
+                    color: _copied ? sb.success : null,
+                  ),
+                  label: Text(_copied ? 'Copied' : 'Copy'),
+                ),
+              ),
+            ],
+          ),
+          if (widget.requireConfirmation)
+            CheckboxListTile(
+              key: const ValueKey('recovery-phrase-confirm'),
+              value: _confirmed,
+              onChanged: (value) => setState(() => _confirmed = value!),
+              title: const Text('I have written down these 12 words'),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
+            ),
+          // :433-438 GradientButton "Done", full width (filled primary for
+          // AA contrast, AC-UI-01).
+          FilledButton(
+            key: const ValueKey('recovery-phrase-done'),
+            onPressed: canClose ? () => Navigator.pop(context) : null,
+            child: const Text('Done'),
+          ),
+        ],
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../sync/relay_api.dart';
+import '../ui_kit/sheets.dart';
 import 'household_messages.dart';
 import 'household_service.dart';
 import 'invite_page.dart';
@@ -316,32 +317,29 @@ class _HouseholdsPageState extends State<HouseholdsPage> {
   /// :411-412: the membership ends first, then this device's copy is erased.
   Future<void> _leave(String householdId) async {
     final name = 'Household ${shortHouseholdId(householdId)}';
-    final confirmed = await showDialog<bool>(
+    // RN Alert.alert (BudgetHouseholdEditScreen.tsx:405-418): title, message,
+    // Cancel + destructive "Leave".
+    final confirmed = await showSbAlert<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Leave household?'),
-        content: Text(
+      title: 'Leave Household',
+      message:
           'You leave "$name" and every device you hold there is removed from '
           'it. All data in it (budget, planning, spending, savings and '
           'history) is permanently deleted from this device and cannot be '
           'recovered. You will need a fresh invite to get back in.',
+      actions: const [
+        SbAlertAction(
+          label: 'Cancel',
+          value: false,
+          style: SbAlertStyle.cancel,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('households-leave-confirm'),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Leave'),
-          ),
-        ],
-      ),
+        SbAlertAction(
+          key: Key('households-leave-confirm'),
+          label: 'Leave',
+          value: true,
+          style: SbAlertStyle.destructive,
+        ),
+      ],
     );
     if (confirmed != true) return;
     await widget.stopSync?.call();

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/auth.dart';
 import '../domain/budget_controller.dart';
 import '../sync/relay_api.dart';
+import '../ui_kit/sheets.dart';
 import 'household_messages.dart';
 import 'household_service.dart';
 
@@ -116,33 +117,30 @@ class _HouseholdDirectoryPageState extends State<HouseholdDirectoryPage> {
     final service = widget.service;
     if (service == null || _busy) return;
     final name = member.displayName;
-    final confirmed = await showDialog<bool>(
+    // RN Alert.alert (BudgetHouseholdMembersCard.tsx:178-202): title,
+    // message, Cancel + destructive "Remove".
+    final confirmed = await showSbAlert<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Remove $name?'),
-        content: Text(
+      title: 'Remove $name?',
+      message:
           '$name is removed from this household and the household keys '
           'change, so their devices cannot read anything added from now on. '
           'Their devices delete this household the next time they connect. '
           'A copy already on a device that never reconnects stays on it. '
           'To let $name back in, invite them again.',
+      actions: const [
+        SbAlertAction(
+          label: 'Cancel',
+          value: false,
+          style: SbAlertStyle.cancel,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('member-remove-confirm'),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
+        SbAlertAction(
+          key: Key('member-remove-confirm'),
+          label: 'Remove',
+          value: true,
+          style: SbAlertStyle.destructive,
+        ),
+      ],
     );
     if (confirmed != true || !mounted) return;
     setState(() => _busy = true);

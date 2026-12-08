@@ -19,11 +19,16 @@ import '../theme/sb_theme.dart';
 Future<T?> showSbSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  // D4: a sheet that must be answered (RecoveryPhraseSheet's confirm step).
+  bool isDismissible = true,
+  bool enableDrag = true,
 }) {
   final sb = SbTheme.of(context);
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
+    isDismissible: isDismissible,
+    enableDrag: enableDrag,
     useSafeArea: true,
     backgroundColor: sb.backgroundMain,
     barrierColor: sb.modalBackdrop,
@@ -549,3 +554,73 @@ Future<DateTime?> showSbDatePicker({
     ),
   );
 }
+
+// ------------------------------------------------- D4 (settings-area dialogs)
+// Slice D4 adds the platform alert RN gets from `Alert.alert(title, message,
+// buttons)` (BudgetBackupScreen.tsx:722, BudgetHouseholdEditScreen.tsx:416,
+// BudgetHouseholdMembersCard.tsx:180): the native dialog of the platform
+// (Material on Android, Cupertino on iOS) with plain text buttons, the cancel
+// button first and a `style: 'destructive'` button in the error colour. No
+// filled/gradient buttons — RN's alert has none.
+
+/// RN `Alert.alert` button `style` ('cancel' | 'default' | 'destructive').
+enum SbAlertStyle { cancel, normal, destructive }
+
+/// One RN `Alert.alert` button: [label] pops the alert with [value].
+class SbAlertAction<T> {
+  const SbAlertAction({
+    required this.label,
+    required this.value,
+    this.style = SbAlertStyle.normal,
+    this.key,
+  });
+  final String label;
+  final T value;
+  final SbAlertStyle style;
+  final Key? key;
+}
+
+/// RN `Alert.alert(title, message, buttons)` as the platform's own alert.
+/// Tapping outside cancels (RN Android `cancelable` alerts; iOS has no scrim
+/// tap, the Cancel button is the way out), returning null.
+Future<T?> showSbAlert<T>({
+  required BuildContext context,
+  required String title,
+  String? message,
+  required List<SbAlertAction<T>> actions,
+  Key? key,
+}) => showAdaptiveDialog<T>(
+  context: context,
+  barrierDismissible: true,
+  builder: (context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog.adaptive(
+      key: key,
+      title: Text(title),
+      content: message == null
+          ? null
+          : SingleChildScrollView(child: Text(message)),
+      actions: [
+        for (final action in actions)
+          TextButton(
+            key: action.key,
+            style: TextButton.styleFrom(
+              foregroundColor: switch (action.style) {
+                SbAlertStyle.destructive => scheme.error,
+                _ => scheme.primary,
+              },
+              // Keep the theme's button font; only the weight follows RN
+              // (cancel regular, others semibold).
+              textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+                fontWeight: action.style == SbAlertStyle.cancel
+                    ? FontWeight.w400
+                    : FontWeight.w600,
+              ),
+            ),
+            onPressed: () => Navigator.of(context).pop(action.value),
+            child: Text(action.label),
+          ),
+      ],
+    );
+  },
+);
