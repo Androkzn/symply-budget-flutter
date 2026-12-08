@@ -464,6 +464,25 @@ Future<void> _choose(WidgetTester tester, String label, String choice) async {
     await _tap(tester, find.byKey(ValueKey('kind-${choice.toLowerCase()}')));
     return;
   }
+  if (label == 'Category') {
+    // RN picker row + "Select category" modal (BudgetItemFormScreen.tsx
+    // :1845-1880, :2041-2190), not a dropdown.
+    await _tap(
+      tester,
+      find.byKey(const ValueKey('budget-item-category-picker')),
+    );
+    await _tap(
+      tester,
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('budget-item-category-sheet')),
+            matching: find.text(choice),
+          )
+          .last,
+    );
+    await _settle(tester, const Duration(milliseconds: 400));
+    return;
+  }
   final field = find.byWidgetPredicate(
     (widget) =>
         widget is DropdownButtonFormField<String> &&

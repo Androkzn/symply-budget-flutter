@@ -24,6 +24,7 @@ import '../wishes/wishes_page.dart';
 import '../theme/tokens.g.dart';
 import '../ui_kit/ui_kit.dart';
 import '../lock/biometric_lock.dart';
+import 'category_picker_sheet.dart';
 
 part 'budget_forms.dart';
 part 'more_pages.dart';

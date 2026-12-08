@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/budget.dart';
+import '../budget_ui/category_picker_sheet.dart';
 import '../domain/budget_controller.dart';
+import '../theme/sb_theme.dart';
+import '../ui_kit/sheets.dart';
 import '../ui_kit/format.dart';
 import 'planning_actions.dart';
 
@@ -494,10 +497,8 @@ class _PlanningPageState extends State<PlanningPage> {
     ];
   }
 
-  Future<void> _editSub(SubBudgetRow? row) => showModalBottomSheet<void>(
+  Future<void> _editSub(SubBudgetRow? row) => showSbSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     builder: (_) =>
         _SubBudgetEditor(controller: _c, year: _year, month: _m, row: row),
   );
@@ -714,11 +715,25 @@ class _SubBudgetEditorState extends State<_SubBudgetEditor> {
     super.dispose();
   }
 
+  /// RN Alert.alert(title, message, OK) (BudgetSubBudgetsScreen.tsx:184-195).
+  Future<void> _alert(String title, String message) => showDialog<void>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialog).pop(),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
+
   Future<void> _save() async {
     final c = widget.controller;
     if (_category == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Choose a category')));
+      await _alert('Pick a category', 'Choose a category for this sub-budget.');
       return;
     }
     Money? amount;
@@ -731,17 +746,15 @@ class _SubBudgetEditorState extends State<_SubBudgetEditor> {
         bps = parsePercentBps(_value.text) ?? (throw const FormatException());
       }
     } catch (_) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _type == 'amount'
-                ? 'A dollar sub-budget needs a non-negative amount'
-                : 'A percent sub-budget must be between 0 and 100%',
-          ),
-        ),
-      );
+      await (_type == 'amount'
+          ? _alert('Invalid amount', 'Enter a valid, non-negative value.')
+          : _alert(
+              'Invalid percent',
+              'A percent sub-budget must be between 0 and 100%.',
+            ));
       return;
     }
+    if (!mounted) return;
     setState(() => _working = true);
     final ok = await _run(context, () async {
       final row = widget.row;
@@ -773,6 +786,30 @@ class _SubBudgetEditorState extends State<_SubBudgetEditor> {
 
   Future<void> _delete() async {
     final row = widget.row!;
+    // RN handleRemove confirm (BudgetSubBudgetsScreen.tsx:233-238).
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        key: const ValueKey('sub-budget-remove-confirm'),
+        title: const Text('Remove sub-budget'),
+        content: const Text('Remove this category cap?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const ValueKey('sub-budget-remove-ok'),
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: Text(
+              'Remove',
+              style: TextStyle(color: SbTheme.of(dialog).errorText),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     setState(() => _working = true);
     final ok = await _run(
       context,
@@ -790,80 +827,81 @@ class _SubBudgetEditorState extends State<_SubBudgetEditor> {
     }
   }
 
+  /// RN editor sheet (BudgetSubBudgetsScreen.tsx:403-640): OverlaySheetHeader
+  /// "New sub-budget" / "Edit sub-budget", overline CATEGORY picker row
+  /// (locked while editing, :521-576), LIMIT tabs + value input (:577-597),
+  /// APPLIES TO tabs (:598-610), full-width "Save sub-budget" (:611-618) and
+  /// a destructive "Remove sub-budget" text action (:619-631).
   @override
   Widget build(BuildContext context) {
-    final categories = widget.controller.view.categories
-        .where((c) => !c.deleted)
-        .toList();
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        16,
-        16,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.row == null ? 'New sub-budget' : 'Edit sub-budget',
-            style: Theme.of(context).textTheme.titleLarge,
+    final sb = SbTheme.of(context);
+    final view = widget.controller.view;
+    final editing = widget.row != null;
+    Widget overline(String text) => Text(
+      text,
+      style: SbType.overline.style.copyWith(color: sb.textTertiary),
+    );
+    return SbSheetScaffold(
+      title: editing ? 'Edit sub-budget' : 'New sub-budget',
+      closeKey: const ValueKey('budget-sub-budget-editor-close'),
+      gap: SbSpace.md,
+      children: [
+        CategoryPickerField(
+          key: ValueKey('sub-budget-category-$_category'),
+          pickerKey: const ValueKey('budget-sub-budget-category-picker'),
+          label: overline('CATEGORY'),
+          categories: {
+            for (final c in view.categories.where((c) => !c.deleted))
+              c.id: c.name,
+          },
+          value: _category,
+          enabled: !editing && !_working,
+          validator: (_) => null,
+          onChanged: (id) => setState(() => _category = id),
+        ),
+        overline('LIMIT'),
+        SbPillChoice<String>(
+          keyPrefix: 'sub-limit',
+          value: _type,
+          choices: const {'amount': 'Amount', 'percent': 'Percent (%)'},
+          onChanged: _working ? null : (t) => setState(() => _type = t),
+        ),
+        TextField(
+          key: const ValueKey('field-sub-value'),
+          controller: _value,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: _type == 'amount'
+                ? 'Amount (${view.currency})'
+                : 'Percent of total budget',
+            hintText: _type == 'amount' ? '100' : '10',
           ),
-          DropdownButtonFormField<String>(
-            key: ValueKey('Sub-budget category-$_category'),
-            initialValue: _category,
-            decoration: const InputDecoration(labelText: 'Category'),
-            items: [
-              for (final c in categories)
-                DropdownMenuItem(value: c.id, child: Text(c.name)),
-            ],
-            onChanged: (v) => setState(() => _category = v),
-          ),
-          const SizedBox(height: 8),
-          SegmentedButton<bool>(
-            segments: [
-              ButtonSegment(value: false, label: Text('Every month')),
-              ButtonSegment(
-                value: true,
-                label: Text('${_monthNames[widget.month - 1]} only'),
-              ),
-            ],
-            selected: {_thisMonth},
-            onSelectionChanged: (s) => setState(() => _thisMonth = s.first),
-          ),
-          const SizedBox(height: 8),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'amount', label: Text('Amount')),
-              ButtonSegment(value: 'percent', label: Text('Percent of cap')),
-            ],
-            selected: {_type},
-            onSelectionChanged: (s) => setState(() => _type = s.first),
-          ),
-          TextField(
-            key: const ValueKey('field-sub-value'),
-            controller: _value,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: _type == 'amount'
-                  ? 'Cap (${widget.controller.view.currency})'
-                  : 'Percent of monthly cap',
+        ),
+        overline('APPLIES TO'),
+        SbPillChoice<bool>(
+          keyPrefix: 'sub-scope',
+          value: _thisMonth,
+          choices: {
+            false: 'All months',
+            true: 'Only ${_monthNames[widget.month - 1]}',
+          },
+          onChanged: _working ? null : (v) => setState(() => _thisMonth = v),
+        ),
+        FilledButton(
+          key: const ValueKey('budget-sub-budget-save'),
+          onPressed: _working ? null : _save,
+          child: Text(_working ? 'Saving…' : 'Save sub-budget'),
+        ),
+        if (editing)
+          TextButton(
+            key: const ValueKey('budget-sub-budget-remove'),
+            onPressed: _working ? null : _delete,
+            child: Text(
+              'Remove sub-budget',
+              style: SbType.body.style.copyWith(color: sb.errorText),
             ),
           ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: _working ? null : _save,
-            child: const Text('Save'),
-          ),
-          if (widget.row != null)
-            TextButton.icon(
-              onPressed: _working ? null : _delete,
-              icon: const Icon(Icons.delete_outline),
-              label: const Text('Delete sub-budget'),
-            ),
-        ],
-      ),
+      ],
     );
   }
 }

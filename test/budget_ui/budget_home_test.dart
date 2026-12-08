@@ -113,6 +113,24 @@ Future<void> select(WidgetTester tester, String label, String text) async {
     await tester.pumpAndSettle();
     return;
   }
+  if (label == 'Category') {
+    // RN picker row + "Select category" modal (BudgetItemFormScreen.tsx
+    // :1845-1880, :2041-2190), not a dropdown.
+    final row = find.byKey(const ValueKey('budget-item-category-picker'));
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('budget-item-category-sheet')),
+            matching: find.text(text),
+          )
+          .last,
+    );
+    await tester.pumpAndSettle();
+    return;
+  }
   final dropdown = find.byWidgetPredicate(
     (widget) =>
         widget is DropdownButtonFormField<String> &&

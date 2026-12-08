@@ -236,18 +236,23 @@ Future<void> _offlinePlan(WidgetTester tester) async {
   await _openPlanning(tester);
   await _planTab(tester, 'Sub-budgets');
   await _tapLabel(tester, 'Add sub-budget');
-  await _choose(tester, 'Sub-budget category', _category);
-  await _tap(tester, find.text('Percent of cap'));
-  await _enterKey(tester, 'sub-value', '10');
+  // RN sub-budget editor sheet (BudgetSubBudgetsScreen.tsx:403-640).
+  await _tap(
+    tester,
+    find.byKey(const ValueKey('budget-sub-budget-category-picker')),
+  );
   await _tap(
     tester,
     find
-        .ancestor(
-          of: find.text('Save'),
-          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+        .descendant(
+          of: find.byKey(const ValueKey('budget-item-category-sheet')),
+          matching: find.text(_category),
         )
-        .first,
+        .last,
   );
+  await _tap(tester, find.byKey(const ValueKey('sub-limit-percent')));
+  await _enterKey(tester, 'sub-value', '10');
+  await _tap(tester, find.byKey(const ValueKey('budget-sub-budget-save')));
   await _waitUntil(
     tester,
     () =>
@@ -532,6 +537,25 @@ Future<void> _choose(WidgetTester tester, String label, String choice) async {
   if (label == 'Transaction type') {
     // RN Type pills (BudgetItemFormScreen.tsx:1459-1514), not a dropdown.
     await _tap(tester, find.byKey(ValueKey('kind-${choice.toLowerCase()}')));
+    return;
+  }
+  if (label == 'Category') {
+    // RN picker row + "Select category" modal (BudgetItemFormScreen.tsx
+    // :1845-1880, :2041-2190), not a dropdown.
+    await _tap(
+      tester,
+      find.byKey(const ValueKey('budget-item-category-picker')),
+    );
+    await _tap(
+      tester,
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('budget-item-category-sheet')),
+            matching: find.text(choice),
+          )
+          .last,
+    );
+    await _settle(tester, const Duration(milliseconds: 400));
     return;
   }
   final field = find.byWidgetPredicate(

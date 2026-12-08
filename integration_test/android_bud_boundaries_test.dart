@@ -296,6 +296,9 @@ Future<void> _offlineDetail(WidgetTester tester) async {
       ),
     ),
   );
+  // Search lives in the "Filter spending" sheet (RN BudgetSpendingFilterSheet).
+  await _waitFor(tester, find.byKey(const ValueKey('spending-filters')));
+  await _tap(tester, find.byKey(const ValueKey('spending-filters')));
   await _waitFor(tester, find.byKey(const ValueKey('spending-search')));
   await _enter(tester, find.byKey(const ValueKey('spending-search')), 'pets');
   final step5Rows = _visibleRows();
@@ -307,6 +310,7 @@ Future<void> _offlineDetail(WidgetTester tester) async {
     step5Rows.length == 1 && step5Rows.single == '$_vet · \$30',
   );
   await _enter(tester, find.byKey(const ValueKey('spending-search')), '');
+  await _tap(tester, find.byKey(const ValueKey('spending-filter-close')));
   _reach('step5-bulk-tags');
   await _tap(tester, find.byKey(const ValueKey('toggle-select')));
   for (final key in ['hardwareId', 'paintId']) {
@@ -339,7 +343,7 @@ Future<void> _offlineDetail(WidgetTester tester) async {
     tester,
     find.descendant(
       of: find.byType(AlertDialog),
-      matching: find.widgetWithText(FilledButton, 'Delete'),
+      matching: find.widgetWithText(TextButton, 'Delete'),
     ),
   );
   await _waitUntil(
@@ -549,6 +553,25 @@ Future<void> _choose(WidgetTester tester, String label, String choice) async {
   if (label == 'Transaction type') {
     // RN Type pills (BudgetItemFormScreen.tsx:1459-1514), not a dropdown.
     await _tap(tester, find.byKey(ValueKey('kind-${choice.toLowerCase()}')));
+    return;
+  }
+  if (label == 'Category') {
+    // RN picker row + "Select category" modal (BudgetItemFormScreen.tsx
+    // :1845-1880, :2041-2190), not a dropdown.
+    await _tap(
+      tester,
+      find.byKey(const ValueKey('budget-item-category-picker')),
+    );
+    await _tap(
+      tester,
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('budget-item-category-sheet')),
+            matching: find.text(choice),
+          )
+          .last,
+    );
+    await _settle(tester, const Duration(milliseconds: 400));
     return;
   }
   final field = find.byWidgetPredicate(

@@ -6,6 +6,7 @@ import '../domain/operations.dart';
 import '../domain/state.dart';
 import '../ui_kit/format.dart';
 import '../ui_kit/sheets.dart';
+import 'spending_filter_sheet.dart';
 import '../theme/sb_theme.dart';
 
 /// Spent list with search, category/tag/claim filters, sort and bulk
@@ -45,7 +46,6 @@ class SpendingListPage extends StatefulWidget {
 }
 
 class _SpendingListPageState extends State<SpendingListPage> {
-  final _search = TextEditingController();
   late var _filter = widget.initialFilter;
   late bool _allMonths = widget.initialAllMonths;
   late bool _selecting = widget.initialSelecting;
@@ -53,9 +53,14 @@ class _SpendingListPageState extends State<SpendingListPage> {
   String? _error;
 
   @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    // Spending tab "Filter" pill (U5) lands here with the sheet open.
+    if (widget.initialFiltersOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openFilter();
+      });
+    }
   }
 
   BudgetController get _budget => widget.controller;
@@ -68,15 +73,78 @@ class _SpendingListPageState extends State<SpendingListPage> {
   String _cents(Money m) =>
       formatMoney(m, decimals: 2, displayCurrency: _budget.view.currency);
 
-  List<BudgetEntity> _rows(BudgetView view) {
+  List<BudgetEntity> _rows(BudgetView view, [SpendingFilter? filter]) {
     final known = {for (final c in view.categories) c.id};
     return applySpendingFilter(
-      view.transactions.where(
-        (t) => _allMonths || t.date.startsWith('${widget.month}-'),
-      ),
-      _filter,
+      _scope(view),
+      filter ?? _filter,
       knownCategoryIds: known,
       categoryNames: {for (final c in view.categories) c.id: c.name},
+    );
+  }
+
+  /// Live expenses of the month (or every month) before filtering — RN
+  /// spentExpenses.
+  List<BudgetEntity> _scope(BudgetView view) => applySpendingFilter(
+    view.transactions.where(
+      (t) => _allMonths || t.date.startsWith('${widget.month}-'),
+    ),
+    const SpendingFilter(),
+  );
+
+  /// RN BudgetSpendingsView.tsx:486-522 sheet options: "No category" first
+  /// (even at zero), then categories by count then name; claim types and
+  /// tags present in scope.
+  Future<void> _openFilter() {
+    final view = _budget.view;
+    final spent = _scope(view);
+    final known = {for (final c in view.categories) c.id};
+    final counts = <String, int>{};
+    for (final t in spent) {
+      final id = spendingCategoryKey(t.categoryId, known);
+      counts[id] = (counts[id] ?? 0) + 1;
+    }
+    final names = {for (final c in view.categories) c.id: c.name};
+    final named =
+        [
+          for (final MapEntry(:key, :value) in counts.entries)
+            if (key != uncategorizedKey)
+              (id: key, name: names[key] ?? key, count: value),
+        ]..sort((a, b) {
+          final byCount = b.count - a.count;
+          return byCount != 0 ? byCount : a.name.compareTo(b.name);
+        });
+    final tags =
+        [
+          for (final t in summarizeTags(spent))
+            (id: t.key, name: t.name, count: t.count),
+        ]..sort((a, b) {
+          final byCount = b.count - a.count;
+          return byCount != 0 ? byCount : a.name.compareTo(b.name);
+        });
+    return showSpendingFilterSheet(
+      context: context,
+      filter: _filter,
+      onChange: (next) => setState(() => _filter = next),
+      categories: [
+        (
+          id: uncategorizedKey,
+          name: 'No category',
+          count: counts[uncategorizedKey] ?? 0,
+        ),
+        ...named,
+      ],
+      tags: tags,
+      claims: [
+        for (final MapEntry(:key, :value) in claimTypeLabels.entries)
+          if (spent.where((t) => t.claimType == key).length case final n
+              when n > 0)
+            (id: key, name: value, count: n),
+      ],
+      matching: (f) => _rows(view, f).length,
+      total: spent.length,
+      allMonths: _allMonths,
+      onAllMonths: (all) => setState(() => _allMonths = all),
     );
   }
 
@@ -107,19 +175,23 @@ class _SpendingListPageState extends State<SpendingListPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        // BudgetSpendingsView.tsx:757.
-        title: Text('Delete $count selected spending${count > 1 ? 's' : ''}?'),
-        content: const Text(
-          'This removes them and updates balances and monthly totals.',
+        // RN Alert.alert (BudgetSpendingsView.tsx:755-768): title, count
+        // message, Cancel / destructive Delete.
+        title: const Text('Delete spendings'),
+        content: Text(
+          'Delete $count selected spending${count > 1 ? 's' : ''}?',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
+            child: Text(
+              'Delete',
+              style: TextStyle(color: SbTheme.of(context).errorText),
+            ),
           ),
         ],
       ),
@@ -224,18 +296,7 @@ class _SpendingListPageState extends State<SpendingListPage> {
             children: [
               if (busy)
                 const LinearProgressIndicator(semanticsLabel: 'Saving budget'),
-              TextField(
-                key: const ValueKey('spending-search'),
-                controller: _search,
-                decoration: const InputDecoration(
-                  labelText: 'Search spendings',
-                  prefixIcon: Icon(Icons.search),
-                ),
-                onChanged: (value) =>
-                    setState(() => _filter = _filter.copyWith(query: value)),
-              ),
-              const SizedBox(height: 8),
-              _filters(view, active),
+              _toolbar(rows.length, _scope(view).length, active),
               _summary(view),
               if (_error != null)
                 Padding(
@@ -261,113 +322,75 @@ class _SpendingListPageState extends State<SpendingListPage> {
     },
   );
 
-  Widget _filters(BudgetView view, int active) {
-    final tags = summarizeTags(view.transactions);
-    Widget chip(String label, bool selected, VoidCallback onTap) => FilterChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => setState(onTap),
-    );
-    Set<String> toggled(Set<String> set, String value) =>
-        set.contains(value) ? ({...set}..remove(value)) : {...set, value};
-    return ExpansionTile(
-      key: const ValueKey('spending-filters'),
-      initiallyExpanded: widget.initialFiltersOpen,
-      tilePadding: EdgeInsets.zero,
-      title: Text(active == 0 ? 'Filters' : 'Filters ($active)'),
+  /// RN SectionToolbar Filter pill (BudgetSpendingsView.tsx:2456-2530):
+  /// primary@8 % pill, options glyph, "Filter", solid badge with the active
+  /// count; "N of M" at the row's end while filtered (:1650-1652).
+  Widget _toolbar(int shown, int total, int active) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final onPrimary = Theme.of(context).colorScheme.onPrimary;
+    final sb = SbTheme.of(context);
+    return Row(
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            chip('All months', _allMonths, () => _allMonths = !_allMonths),
-            for (final sort in SpendingSort.values)
-              ChoiceChip(
-                label: Text(spendingSortLabels[sort]!),
-                selected: _filter.sort == sort,
-                onSelected: (_) =>
-                    setState(() => _filter = _filter.copyWith(sort: sort)),
-              ),
-          ],
-        ),
-        const Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: Text('Categories'),
-          ),
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final (id, name) in [
-              for (final c in view.categories) (c.id, c.name),
-              (uncategorizedKey, 'No category'),
-            ])
-              chip(
-                name,
-                _filter.categoryIds.contains(id),
-                () => _filter = _filter.copyWith(
-                  categoryIds: toggled(_filter.categoryIds, id),
-                ),
-              ),
-          ],
-        ),
-        if (tags.isNotEmpty) ...[
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text('Tags'),
-            ),
-          ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final tag in tags)
-                chip(
-                  '#${tag.name}',
-                  _filter.tagKeys.contains(tag.key),
-                  () => _filter = _filter.copyWith(
-                    tagKeys: toggled(_filter.tagKeys, tag.key),
+        Semantics(
+          button: true,
+          label: active > 0 ? 'Filter, $active active' : 'Filter and sort',
+          excludeSemantics: true,
+          child: Material(
+            color: primary.withAlpha(0x14),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              key: const ValueKey('spending-filters'),
+              borderRadius: BorderRadius.circular(14),
+              onTap: _budget.saving ? null : _openFilter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.tune, size: 14, color: primary),
+                      const SizedBox(width: SbSpace.xs),
+                      Text(
+                        'Filter',
+                        style: SbType.footnote.style.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: primary,
+                        ),
+                      ),
+                      if (active > 0) ...[
+                        const SizedBox(width: SbSpace.xs),
+                        Container(
+                          key: const ValueKey('spending-filters-badge'),
+                          constraints: const BoxConstraints(minWidth: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          decoration: BoxDecoration(
+                            color: primary,
+                            borderRadius: BorderRadius.circular(SbRadius.full),
+                          ),
+                          child: Text(
+                            '$active',
+                            textAlign: TextAlign.center,
+                            style: SbType.caption2.style.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: onPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-            ],
-          ),
-        ],
-        const Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: Text('Claims'),
-          ),
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final entry in claimTypeLabels.entries)
-              chip(
-                '${entry.value} claim',
-                _filter.claimTypes.contains(entry.key),
-                () => _filter = _filter.copyWith(
-                  claimTypes: toggled(_filter.claimTypes, entry.key),
-                ),
               ),
-          ],
-        ),
-        if (active > 0)
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () => setState(() {
-                _search.clear();
-                _filter = const SpendingFilter();
-              }),
-              child: const Text('Clear filters'),
             ),
+          ),
+        ),
+        const Spacer(),
+        if (active > 0)
+          Text(
+            '$shown of $total',
+            key: const ValueKey('spending-filters-count'),
+            style: SbType.footnote.style.copyWith(color: sb.textSecondary),
           ),
       ],
     );

@@ -1365,46 +1365,38 @@ class _SavingsPageState extends State<SavingsPage> {
     );
   }
 
+  /// RN ProjectionTargetModal.tsx (opened from SavingsProjectionView.tsx
+  /// :928-946): sheet with ✕ + "Month year", caption, "Savings goal"
+  /// input, "Apply to all N remaining months" toggle, "Set Month goal" /
+  /// "Set goal for N months" and, with a goal set, a destructive "Clear this
+  /// goal" / "Clear all remaining goals" action.
   Future<void> _target(BudgetController c, ProjectionMonth month) async {
-    final text = TextEditingController(
-      text: month.targetCents == null
-          ? ''
-          : Money(
-              month.targetCents!,
-              currency: c.view.currency,
-            ).toDecimalString(),
-    );
-    final result = await showDialog<String>(
+    final result = await showSbSheet<({String? text, bool all})>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Target for ${_monthNames[month.month - 1]}'),
-        content: TextField(
-          key: const ValueKey('field-target'),
-          controller: text,
-          keyboardType: const TextInputType.numberWithOptions(
-            decimal: true,
-            signed: true,
-          ),
-          decoration: const InputDecoration(labelText: 'Target'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, 'clear'),
-            child: const Text('Clear'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, 'save'),
-            child: const Text('Save'),
-          ),
-        ],
+      builder: (_) => _TargetSheet(
+        year: _year,
+        month: month.month,
+        currency: c.view.currency,
+        initial: month.targetCents == null
+            ? ''
+            : Money(
+                month.targetCents!,
+                currency: c.view.currency,
+              ).toDecimalString(),
+        hasTarget: month.targetCents != null,
       ),
     );
     if (result == null || !mounted) return;
+    final months = result.all
+        ? [for (var m = month.month; m <= 12; m++) m]
+        : [month.month];
     await _run(
       context,
-      () => c.setSavingsTargets(_year, [
-        month.month,
-      ], result == 'clear' ? null : _parse(c, text.text)),
+      () => c.setSavingsTargets(
+        _year,
+        months,
+        result.text == null ? null : _parse(c, result.text!),
+      ),
     );
   }
 
@@ -2821,6 +2813,98 @@ class _SavingsImportPageState extends State<SavingsImportPage> {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Body of [_SavingsPageState._target] (RN ProjectionTargetModal.tsx).
+class _TargetSheet extends StatefulWidget {
+  const _TargetSheet({
+    required this.year,
+    required this.month,
+    required this.currency,
+    required this.initial,
+    required this.hasTarget,
+  });
+  final int year, month;
+  final String currency, initial;
+  final bool hasTarget;
+
+  @override
+  State<_TargetSheet> createState() => _TargetSheetState();
+}
+
+class _TargetSheetState extends State<_TargetSheet> {
+  late final _amount = TextEditingController(text: widget.initial);
+  bool _all = false;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sb = SbTheme.of(context);
+    final name = _monthNames[widget.month - 1];
+    final remaining = 13 - widget.month;
+    return SbSheetScaffold(
+      title: '$name ${widget.year}',
+      closeTooltip: 'Cancel',
+      closeKey: const ValueKey('projection-target-cancel'),
+      children: [
+        Text(
+          'How much do you want to keep this month? It feeds your projected '
+          'year-end total — you can change it any time.',
+          style: SbType.caption1.style.copyWith(color: sb.textSecondary),
+        ),
+        TextField(
+          key: const ValueKey('field-target'),
+          controller: _amount,
+          keyboardType: const TextInputType.numberWithOptions(
+            decimal: true,
+            signed: true,
+          ),
+          decoration: InputDecoration(
+            labelText: 'Savings goal (${widget.currency})',
+            hintText: '0',
+          ),
+        ),
+        if (remaining > 1)
+          SwitchListTile(
+            key: const ValueKey('projection-target-apply-all'),
+            contentPadding: EdgeInsets.zero,
+            value: _all,
+            onChanged: (v) => setState(() => _all = v),
+            title: Text(
+              'Apply to all $remaining remaining months',
+              style: SbType.body.style.copyWith(fontWeight: FontWeight.w500),
+            ),
+            subtitle: Text(
+              'Sets the same goal for $name–December ${widget.year}.',
+              style: SbType.caption2.style.copyWith(color: sb.textSecondary),
+            ),
+          ),
+        FilledButton(
+          key: const ValueKey('projection-target-save'),
+          onPressed: () =>
+              Navigator.of(context).pop((text: _amount.text, all: _all)),
+          child: Text(
+            _all ? 'Set goal for $remaining months' : 'Set $name goal',
+          ),
+        ),
+        if (widget.hasTarget)
+          TextButton.icon(
+            key: const ValueKey('projection-target-clear'),
+            onPressed: () => Navigator.of(context).pop((text: null, all: _all)),
+            icon: Icon(Icons.delete_outline, size: 16, color: sb.errorText),
+            label: Text(
+              _all ? 'Clear all remaining goals' : 'Clear this goal',
+              style: SbType.body.style.copyWith(color: sb.errorText),
+            ),
+          ),
+      ],
     );
   }
 }

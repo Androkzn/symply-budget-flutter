@@ -530,8 +530,18 @@ class _ProfileIdentityCard extends StatelessWidget {
   final AuthUser user;
 
   static const _months = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December',
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
   ];
 
   String _memberSince(DateTime? createdAt) {
@@ -727,7 +737,8 @@ class _ProfilePage extends StatelessWidget {
                         context,
                         (_) => const _NotPortedPage(
                           title: 'Terms of Service',
-                          rnSource: 'src/screens/settings/TermsOfServiceScreen.tsx',
+                          rnSource:
+                              'src/screens/settings/TermsOfServiceScreen.tsx',
                         ),
                       ),
                     ),
@@ -743,7 +754,8 @@ class _ProfilePage extends StatelessWidget {
                         context,
                         (_) => const _NotPortedPage(
                           title: 'Privacy Policy',
-                          rnSource: 'src/screens/settings/PrivacyPolicyScreen.tsx',
+                          rnSource:
+                              'src/screens/settings/PrivacyPolicyScreen.tsx',
                         ),
                       ),
                     ),

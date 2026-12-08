@@ -183,27 +183,33 @@ void main() {
     await _tab(tester, 'Sub-budgets');
     await tester.tap(find.text('Add sub-budget'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('Sub-budget category-null')));
+    // RN editor sheet: CATEGORY picker → "Select category" modal.
+    await tester.tap(
+      find.byKey(const ValueKey('budget-sub-budget-category-picker')),
+    );
     await tester.pumpAndSettle();
+    expect(find.text('Select category'), findsWidgets);
     await tester.tap(find.text('Groceries').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Percent of cap'));
+    await tester.tap(find.byKey(const ValueKey('sub-limit-percent')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('field-sub-value')),
       '150',
     );
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byKey(const ValueKey('budget-sub-budget-save')));
     await tester.pumpAndSettle();
     expect(
-      find.text('A percent sub-budget must be between 0 and 100%'),
+      find.text('A percent sub-budget must be between 0 and 100%.'),
       findsOneWidget,
     );
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('field-sub-value')),
       '12.5',
     );
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byKey(const ValueKey('budget-sub-budget-save')));
     await tester.pumpAndSettle();
     final row = subBudgetRows(c.view, 2026).single;
     expect(row.categoryId, ids['Groceries']);

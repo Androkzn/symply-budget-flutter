@@ -732,12 +732,24 @@ class _BudgetEditorState extends State<_BudgetEditor> {
                             : null,
                       )
                     else
-                      _select('Category', _categoryId, {
-                        for (final category in view.categories.where(
-                          (c) => !c.archived,
-                        ))
-                          category.id: category.name,
-                      }, (value) => _categoryId = value),
+                      // RN picker row + "Select category" modal
+                      // (BudgetItemFormScreen.tsx:1845-1880, :2041-2190).
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: CategoryPickerField(
+                          key: ValueKey('category-picker-$_categoryId'),
+                          categories: {
+                            for (final category in view.categories.where(
+                              (c) => !c.archived,
+                            ))
+                              category.id: category.name,
+                          },
+                          value: _categoryId,
+                          enabled: !busy,
+                          onChanged: (value) =>
+                              setState(() => _categoryId = value),
+                        ),
+                      ),
                     if (view.accounts.where((a) => !a.archived).isEmpty ||
                         (_kind != 'transfer' &&
                             view.categories.where((c) => !c.archived).isEmpty))

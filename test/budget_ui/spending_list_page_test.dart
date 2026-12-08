@@ -214,50 +214,82 @@ void main() {
     expect(opened.single.id, h.ids['Costco']);
   });
 
-  testWidgets('search, chips, sort and all-months filter the list', (
-    tester,
-  ) async {
+  testWidgets('filter sheet: search, pills, sort and all months (RN '
+      'BudgetSpendingFilterSheet)', (tester) async {
     await mount(tester);
-    await tester.enterText(
-      find.byKey(const ValueKey('spending-search')),
-      'COSTCO milk',
-    );
-    await tester.pumpAndSettle();
-    expect(listed(tester), ['Costco']);
-    await tester.enterText(
-      find.byKey(const ValueKey('spending-search')),
-      'pets',
-    );
-    await tester.pumpAndSettle();
-    expect(listed(tester), ['Vet']);
-    await tester.enterText(
-      find.byKey(const ValueKey('spending-search')),
-      'zzz',
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('No spendings match.'), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('spending-search')), '');
-    await tester.pumpAndSettle();
+    Future<void> open() async {
+      await tester.tap(find.byKey(const ValueKey('spending-filters')));
+      await tester.pumpAndSettle();
+      expect(find.text('Filter spending'), findsOneWidget);
+    }
 
-    await tapText(tester, 'Filters');
-    await tapText(tester, '#Bathroom');
-    expect(listed(tester), ['Mirror']);
-    await tapText(tester, 'All months');
-    expect(listed(tester), ['Mirror', 'Tiles']);
-    expect(find.text('Filters (1)'), findsOneWidget);
-    await tapText(tester, 'Amount ↑');
-    expect(listed(tester), ['Tiles', 'Mirror']);
-    expect(find.text('Filters (2)'), findsOneWidget);
-    await tapText(tester, 'Clear filters');
-    expect(find.text('Filters'), findsOneWidget);
-    expect(listed(tester), ['Vet', 'Mirror', 'Costco', 'Tiles']);
-    await tapText(tester, 'Pet claim');
+    Future<void> pill(String key) async {
+      final f = find.byKey(ValueKey(key));
+      await tester.ensureVisible(f);
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> search(String text) async {
+      await tester.enterText(
+        find.byKey(const ValueKey('spending-search')),
+        text,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    // Unfiltered: matching line and a disabled Reset (:120-127, :295).
+    expect(find.text('3 spendings this month'), findsOneWidget);
+    // Typing applies live and keeps the sheet open (:1-7).
+    await search('COSTCO milk');
+    expect(listed(tester), ['Costco']);
+    expect(find.text('Showing 1 of 3'), findsOneWidget);
+    await search('pets');
     expect(listed(tester), ['Vet']);
-    await tapText(tester, 'Pet claim');
-    await tapText(tester, 'Groceries');
-    await tapText(tester, 'Amount ↓');
+    await search('zzz');
+    expect(find.text('No spendings match.'), findsOneWidget);
+    await search('');
+    // "No category" leads even at zero (BudgetSpendingsView.tsx:505-509).
+    expect(
+      find.byKey(const ValueKey('spending-filter-category-__none__')),
+      findsOneWidget,
+    );
+    // Tag pick closes the sheet onto the result (:83-101).
+    await pill('spending-filter-tag-bathroom');
+    expect(find.text('Filter spending'), findsNothing);
+    expect(listed(tester), ['Mirror']);
+    expect(
+      find.byKey(const ValueKey('spending-filters-badge')),
+      findsOneWidget,
+    );
+    expect(find.text('1 of 3'), findsOneWidget);
+    await open();
+    await pill('spending-months-true');
+    expect(listed(tester), ['Mirror', 'Tiles']);
+    await open();
+    await pill('spending-sort-SpendingSort.amountAsc');
+    expect(listed(tester), ['Tiles', 'Mirror']);
+    expect(find.text('2'), findsOneWidget); // badge: tag + sort
+    await open();
+    await tester.tap(find.byKey(const ValueKey('spending-filter-reset')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('spending-filter-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('spending-filters-badge')), findsNothing);
+    expect(listed(tester), ['Vet', 'Mirror', 'Costco', 'Tiles']);
+    await open();
+    await pill('spending-filter-claim-pet');
+    expect(listed(tester), ['Vet']);
+    await open();
+    await pill('spending-filter-claim-pet');
+    await open();
+    await pill('spending-filter-category-$food');
+    await open();
+    await pill('spending-sort-SpendingSort.amountDesc');
     expect(listed(tester), ['Vet', 'Costco']);
-    await tapText(tester, 'No category');
+    await open();
+    await pill('spending-filter-category-__none__');
     expect(listed(tester), ['Vet', 'Costco']);
   });
 

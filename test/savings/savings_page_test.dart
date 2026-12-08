@@ -145,7 +145,8 @@ void main() {
     );
     await _tapKey(tester, 'savings-projection-month-8');
     await _enter(tester, 'target', '250');
-    await tester.tap(find.text('Save'));
+    expect(find.text('August 2026'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('projection-target-save')));
     await tester.pumpAndSettle();
     expect(c.savings.targets, {'2026-08': 25000});
   });
