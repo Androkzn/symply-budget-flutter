@@ -1096,7 +1096,7 @@ List<String> _uiKeys(String prefix) => [
       in find
           .byWidgetPredicate(
             (w) =>
-                (w is ListTile || w is SbCard) &&
+                (w is ListTile || w is SbCard || w is Material) &&
                 w.key is ValueKey<String> &&
                 (w.key! as ValueKey<String>).value.startsWith(prefix),
           )
