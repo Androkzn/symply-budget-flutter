@@ -159,7 +159,7 @@ void main() {
       find.byKey(const ValueKey('wishes-new-button')),
       key: LogicalKeyboardKey.enter,
       activated: () =>
-          find.widgetWithText(AppBar, 'New wish').evaluate().isNotEmpty,
+          find.byKey(const ValueKey('wish-modal-close')).evaluate().isNotEmpty,
     );
   });
 

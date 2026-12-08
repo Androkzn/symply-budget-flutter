@@ -63,12 +63,25 @@ const wishStatusLabels = {
   WishStatus.archived: 'Archived',
 };
 
+/// RN AddWishModal.tsx:247-262: a bottom sheet over the list or detail.
 Future<void> _openForm(BuildContext context, BudgetController c, [Wish? w]) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => WishForm(controller: c, wish: w),
-      ),
+    showSbSheet<void>(
+      context: context,
+      builder: (_) => WishForm(controller: c, wish: w),
     );
+
+const _monthAbbr = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+/// RN WishDetailScreen.tsx:43-52 formatWhen: 'Jul 6, 2:15 PM'.
+String _when(int ms) {
+  final d = DateTime.fromMillisecondsSinceEpoch(ms);
+  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  final m = d.minute.toString().padLeft(2, '0');
+  return '${_monthAbbr[d.month - 1]} ${d.day}, $h:$m ${d.hour < 12 ? 'AM' : 'PM'}';
+}
 
 class _WishesPageState extends State<WishesPage> {
   WishStatus _tab = WishStatus.active;
@@ -593,39 +606,75 @@ class _WishFormState extends State<WishForm> {
     }
   }
 
+  /// RN AddWishModal.tsx field: uppercase footnote label over the input
+  /// (styles field gap sm, label :427-429), optional caption1 hint (:403-405).
+  Widget _field(String label, Widget input, [String? hint]) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SbFormLabel(label),
+      const SizedBox(height: SbSpace.sm),
+      input,
+      if (hint != null) ...[
+        const SizedBox(height: SbSpace.xxs),
+        Text(
+          hint,
+          style: SbType.caption1.style.copyWith(
+            color: SbTheme.of(context).textSecondary,
+          ),
+        ),
+      ],
+    ],
+  );
+
+  /// RN AddWishModal.tsx:247-421: SheetHeader (✕, "New wish" / "Edit wish",
+  /// hairline), fields with uppercase labels on filled inputs, and one
+  /// full-width "Add wish" / "Save changes" button. RN's optional photo field
+  /// (:269-305) has no Flutter domain counterpart (SB-WISH-1: notes/links).
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.wish == null ? 'New wish' : 'Edit wish')),
-    body: Form(
-      key: _key,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          TextFormField(
-            key: const ValueKey('field-title'),
+  Widget build(BuildContext context) => Form(
+    key: _key,
+    child: SbSheetScaffold(
+      title: widget.wish == null ? 'New wish' : 'Edit wish',
+      closeKey: const ValueKey('wish-modal-close'),
+      gap: SbSpace.lg,
+      children: [
+        _field(
+          'What do you dream of?',
+          SbFilledField(
+            fieldKey: const ValueKey('field-title'),
             controller: _title,
-            decoration: const InputDecoration(labelText: 'Wish'),
+            hint: 'e.g. Buy a boat',
+            autofocus: widget.wish == null,
+            enabled: !_working,
             validator: (v) => v == null || v.trim().isEmpty
                 ? 'Give your wish a name'
                 : v.length > 120
                 ? 'Use 120 characters or fewer'
                 : null,
           ),
-          TextFormField(
-            key: const ValueKey('field-notes'),
+        ),
+        _field(
+          'Notes (optional)',
+          SbFilledField(
+            fieldKey: const ValueKey('field-notes'),
             controller: _notes,
-            maxLines: 3,
-            decoration: const InputDecoration(labelText: 'Notes (optional)'),
+            hint: "Why it matters, what you're picturing…",
+            minLines: 3,
+            maxLines: 6,
+            enabled: !_working,
             validator: (v) =>
                 (v ?? '').length > 1000 ? 'Use 1000 characters or fewer' : null,
           ),
-          TextFormField(
-            key: const ValueKey('field-estimate'),
+        ),
+        _field(
+          'Ballpark cost (optional)',
+          SbFilledField(
+            fieldKey: const ValueKey('field-estimate'),
             controller: _estimate,
+            prefix: '\$',
+            hint: '0',
+            enabled: !_working,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Estimated cost (optional)',
-            ),
             validator: (v) {
               if (v == null || v.trim().isEmpty) return null;
               try {
@@ -636,28 +685,29 @@ class _WishFormState extends State<WishForm> {
               }
             },
           ),
-          TextFormField(
-            key: const ValueKey('field-targetDate'),
+          'Just a rough idea — a wish is never part of your budget math.',
+        ),
+        // Flutter-only field (SB-WISH-1 target date); RN has no counterpart.
+        _field(
+          'Target date (optional)',
+          SbFilledField(
+            fieldKey: const ValueKey('field-targetDate'),
             controller: _date,
-            decoration: const InputDecoration(
-              labelText: 'Target date (optional, YYYY-MM-DD)',
-            ),
+            hint: 'YYYY-MM-DD',
+            enabled: !_working,
             validator: (v) =>
                 v == null || v.trim().isEmpty || isIsoDate(v.trim())
                 ? null
                 : 'Use YYYY-MM-DD',
           ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _working ? null : _save,
-            child: const Text('Save'),
-          ),
-          TextButton(
-            onPressed: _working ? null : () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-        ],
-      ),
+        ),
+        SbSheetButton(
+          key: const ValueKey('wish-modal-save'),
+          label: widget.wish == null ? 'Add wish' : 'Save changes',
+          busy: _working,
+          onPressed: _save,
+        ),
+      ],
     ),
   );
 }
@@ -691,8 +741,21 @@ enum _WishAction {
   delete,
 }
 
+enum _EntryAction { edit, remove }
+
 class _WishDetailPageState extends State<WishDetailPage> {
   final _note = TextEditingController();
+
+  /// RN :72 editingNote: the composer edits this note instead of adding.
+  WishEntry? _editingNote;
+
+  @override
+  void initState() {
+    super.initState();
+    _note.addListener(_changed);
+  }
+
+  void _changed() => setState(() {});
 
   @override
   void dispose() {
@@ -700,23 +763,417 @@ class _WishDetailPageState extends State<WishDetailPage> {
     super.dispose();
   }
 
-  Future<void> _addLink() async {
-    final input = await showDialog<({String url, String title, String price})>(
+  /// RN :573-580 AddLinkModal, adding or (startEditLink) editing a link.
+  Future<void> _linkSheet([WishEntry? editing]) async {
+    final c = widget.controller;
+    final input = await showSbSheet<({String url, String title, String price})>(
       context: context,
-      builder: (_) => const _LinkDialog(),
+      builder: (_) => _LinkSheet(
+        initial: editing == null
+            ? null
+            : (
+                url: editing.url ?? '',
+                title: editing.linkTitle ?? '',
+                price: editing.price?.toDecimalString() ?? '',
+              ),
+      ),
     );
     if (input == null || !mounted) return;
-    final c = widget.controller;
+    Money? price() => input.price.trim().isEmpty
+        ? null
+        : Money.parse(input.price, c.view.currency);
     await _run(
       context,
-      () => c.addWishLink(
-        widget.wishId,
-        url: input.url,
-        title: input.title,
-        price: input.price.trim().isEmpty
-            ? null
-            : Money.parse(input.price, c.view.currency),
+      () => editing == null
+          ? c.addWishLink(
+              widget.wishId,
+              url: input.url,
+              title: input.title,
+              price: price(),
+            )
+          : c.editWishLink(
+              editing.id,
+              url: input.url,
+              title: input.title,
+              price: price(),
+            ),
+    );
+  }
+
+  /// RN :237-300 openEntryMenu, Android branch (Alert.alert, :290-297):
+  /// title "Note" / "Link", Edit, Remove (destructive), Cancel. RN's Reply
+  /// and Open actions are not ported (NOTES).
+  Future<void> _entryMenu(WishEntry e) async {
+    final c = widget.controller;
+    if (c.saving) return;
+    final colors = SbTheme.of(context);
+    final action = await showDialog<_EntryAction>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(e.isLink ? 'Link' : 'Note'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, _EntryAction.edit),
+            child: const Text('Edit'),
+          ),
+          TextButton(
+            key: const ValueKey('wish-entry-remove'),
+            onPressed: () => Navigator.pop(context, _EntryAction.remove),
+            child: Text('Remove', style: TextStyle(color: colors.errorText)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+        ],
       ),
+    );
+    if (action == null || !mounted) return;
+    switch (action) {
+      case _EntryAction.remove:
+        await _run(context, () => c.deleteWishEntry(e.id));
+        if (_editingNote?.id == e.id && mounted) _cancelEdit();
+      case _EntryAction.edit when e.isLink:
+        await _linkSheet(e);
+      case _EntryAction.edit:
+        setState(() => _editingNote = e);
+        _note.text = e.body ?? '';
+    }
+  }
+
+  void _cancelEdit() {
+    setState(() => _editingNote = null);
+    _note.clear();
+  }
+
+  /// RN :~410 submitComposer: send a new note, or save the edited one.
+  Future<void> _submitNote(Wish wish) async {
+    final c = widget.controller;
+    final text = _note.text;
+    final editing = _editingNote;
+    if (await _run(
+          context,
+          () => editing == null
+              ? c.addWishNote(wish.id, text)
+              : c.editWishNote(editing.id, text),
+        ) &&
+        mounted) {
+      _cancelEdit();
+    }
+  }
+
+  /// RN EntryRow (:631-745, styles entry :911-922): radius lg, hairline
+  /// border, padding md, gap sm; author header (avatar, "You"/"Someone"
+  /// footnote semibold, caption2 time); link row (40 pt link chip, subheadline
+  /// semibold accent title, caption1 url); body; price pill. Long-press opens
+  /// the entry menu (:658, :476).
+  Widget _entryRow(BudgetController c, WishEntry e) {
+    final colors = SbTheme.of(context);
+    final accent = Theme.of(context).colorScheme.primary;
+    final mine = e.createdBy == c.memberId;
+    final name = mine ? 'You' : 'Someone';
+    return Semantics(
+      onLongPressHint: 'Entry actions',
+      child: Material(
+        key: ValueKey('entry-${e.id}'),
+        color: colors.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(SbRadius.lg),
+          side: BorderSide(color: colors.divider, width: sbHairline * 2),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onLongPress: () => _entryMenu(e),
+          child: Padding(
+            padding: const EdgeInsets.all(SbSpace.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 14,
+                      backgroundColor: colors.surfaceSelected,
+                      child: Text(
+                        name[0],
+                        style: SbType.caption1.style.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: colors.primaryDark,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: SbSpace.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            maxLines: 1,
+                            style: SbType.footnote.style.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            _when(e.createdAt),
+                            style: SbType.caption2.style.copyWith(
+                              color: colors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (e.isLink) ...[
+                  const SizedBox(height: SbSpace.sm),
+                  Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: colors.surfaceSelected,
+                          borderRadius: BorderRadius.circular(SbRadius.md),
+                        ),
+                        child: Icon(Icons.link, color: accent),
+                      ),
+                      const SizedBox(width: SbSpace.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              e.linkTitle?.isNotEmpty == true
+                                  ? e.linkTitle!
+                                  : e.url!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: SbType.subheadline.style.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: accent,
+                              ),
+                            ),
+                            if (e.linkTitle?.isNotEmpty == true)
+                              Text(
+                                e.url!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: SbType.caption1.style.copyWith(
+                                  color: colors.textSecondary,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (e.body?.isNotEmpty == true) ...[
+                  const SizedBox(height: SbSpace.sm),
+                  Text(
+                    e.body!,
+                    style: SbType.body.style.copyWith(
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ],
+                if (e.price != null) ...[
+                  const SizedBox(height: SbSpace.sm),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: SbSpace.sm,
+                      vertical: SbSpace.xxs,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceSelected,
+                      borderRadius: BorderRadius.circular(SbRadius.full),
+                    ),
+                    child: Text(
+                      _cost(e.price),
+                      style: SbType.caption1.style.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: accent,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// RN composerIcon / sendButton (:958-984): 40 pt circles inside a 48 dp
+  /// hit area (AC-UI-01).
+  Widget _round({
+    required String tooltip,
+    required IconData icon,
+    required Color background,
+    required Color foreground,
+    required VoidCallback? onPressed,
+    Widget? child,
+  }) => Tooltip(
+    message: tooltip,
+    child: Semantics(
+      button: true,
+      enabled: onPressed != null,
+      label: tooltip,
+      excludeSemantics: true,
+      child: SizedBox(
+        width: 48,
+        height: 48,
+        child: Center(
+          child: Material(
+            color: background,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onPressed,
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: Center(
+                  child: child ?? Icon(icon, size: 22, color: foreground),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// RN :483-560: optional "Editing note" banner, then the composer row (link
+  /// button, rounded note input, round send button) on a hairline top rule.
+  /// RN's photo button (:510-518) has no Flutter domain counterpart.
+  Widget _composer(BudgetController c, Wish wish) {
+    final colors = SbTheme.of(context);
+    final accent = Theme.of(context).colorScheme.primary;
+    final editing = _editingNote != null;
+    final canSend = _note.text.trim().isNotEmpty && !c.saving;
+    final field = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(SbRadius.xl),
+      borderSide: BorderSide(color: colors.divider, width: sbHairline * 2),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (editing)
+          Container(
+            padding: const EdgeInsets.only(left: SbSpace.base),
+            decoration: BoxDecoration(
+              color: colors.surfaceSelected,
+              border: Border(top: BorderSide(color: colors.divider)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.edit, size: 16, color: accent),
+                const SizedBox(width: SbSpace.xs),
+                Expanded(
+                  child: Text(
+                    'Editing note',
+                    maxLines: 1,
+                    style: SbType.caption1.style.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  key: const ValueKey('wish-cancel-edit'),
+                  onPressed: _cancelEdit,
+                  child: const Text('Cancel'),
+                ),
+              ],
+            ),
+          ),
+        Container(
+          padding: const EdgeInsets.fromLTRB(
+            SbSpace.sm,
+            SbSpace.xs,
+            SbSpace.sm,
+            SbSpace.sm,
+          ),
+          decoration: BoxDecoration(
+            color: colors.backgroundMain,
+            border: Border(top: BorderSide(color: colors.divider)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                _round(
+                  tooltip: 'Add link',
+                  icon: Icons.link,
+                  background: colors.backgroundSecondary,
+                  foreground: accent,
+                  onPressed: c.saving ? null : () => _linkSheet(),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: TextField(
+                      key: const ValueKey('field-note'),
+                      controller: _note,
+                      enabled: !c.saving,
+                      minLines: 1,
+                      maxLines: 5,
+                      style: SbType.body.style.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: editing ? 'Edit note…' : 'Add a note…',
+                        hintStyle: SbType.body.style.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                        filled: true,
+                        fillColor: colors.backgroundSecondary,
+                        isDense: true,
+                        constraints: const BoxConstraints(minHeight: 48),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: SbSpace.base,
+                          vertical: SbSpace.sm + 2,
+                        ),
+                        border: field,
+                        enabledBorder: field,
+                        disabledBorder: field,
+                        focusedBorder: field.copyWith(
+                          borderSide: BorderSide(color: accent, width: 1.5),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                _round(
+                  tooltip: editing ? 'Save note' : 'Send note',
+                  icon: editing ? Icons.check : Icons.arrow_upward,
+                  background: canSend || c.saving
+                      ? accent
+                      : colors.actionDisabled,
+                  foreground: Theme.of(context).colorScheme.onPrimary,
+                  onPressed: canSend ? () => _submitNote(wish) : null,
+                  child: c.saving
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Theme.of(context).colorScheme.onPrimary,
+                          ),
+                        )
+                      : null,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -928,82 +1385,13 @@ class _WishDetailPageState extends State<WishDetailPage> {
                       ),
                     for (final e in entries)
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: SbCard(
-                          variant: SbCardVariant.surface,
-                          padding: EdgeInsets.zero,
-                          child: ListTile(
-                            key: ValueKey('entry-${e.id}'),
-                            leading: Icon(
-                              e.isLink ? Icons.link : Icons.notes,
-                              color: colors.primary,
-                            ),
-                            title: Text(
-                              e.isLink ? (e.linkTitle ?? e.url!) : e.body!,
-                            ),
-                            subtitle: e.isLink
-                                ? Text(
-                                    [
-                                      e.url!,
-                                      if (e.price != null) _cost(e.price),
-                                    ].join(' · '),
-                                  )
-                                : null,
-                            trailing: IconButton(
-                              tooltip: 'Delete entry',
-                              icon: const Icon(Icons.delete_outline),
-                              onPressed: c.saving
-                                  ? null
-                                  : () => _run(
-                                      context,
-                                      () => c.deleteWishEntry(e.id),
-                                    ),
-                            ),
-                          ),
-                        ),
+                        padding: const EdgeInsets.only(bottom: SbSpace.md),
+                        child: _entryRow(c, e),
                       ),
                   ],
                 ),
               ),
-              SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Add link',
-                        icon: const Icon(Icons.add_link),
-                        onPressed: _addLink,
-                      ),
-                      Expanded(
-                        child: TextField(
-                          key: const ValueKey('field-note'),
-                          controller: _note,
-                          decoration: const InputDecoration(
-                            hintText: 'Write a note',
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Send note',
-                        icon: const Icon(Icons.send),
-                        onPressed: c.saving
-                            ? null
-                            : () async {
-                                final text = _note.text;
-                                if (await _run(
-                                  context,
-                                  () => c.addWishNote(wish.id, text),
-                                )) {
-                                  _note.clear();
-                                }
-                              },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              _composer(c, wish),
             ],
           ),
         );
@@ -1012,16 +1400,21 @@ class _WishDetailPageState extends State<WishDetailPage> {
   }
 }
 
-class _LinkDialog extends StatefulWidget {
-  const _LinkDialog();
+/// RN WishDetailScreen.tsx:746-845 AddLinkModal: SheetHeader "Add a link" /
+/// "Edit link" (✕, hairline), url, label and `$` price inputs on filled
+/// fields (styles linkBody :991, linkInput :992-998, priceRow :999), then a
+/// full-width "Add link" / "Save link".
+class _LinkSheet extends StatefulWidget {
+  const _LinkSheet({this.initial});
+  final ({String url, String title, String price})? initial;
   @override
-  State<_LinkDialog> createState() => _LinkDialogState();
+  State<_LinkSheet> createState() => _LinkSheetState();
 }
 
-class _LinkDialogState extends State<_LinkDialog> {
-  final _url = TextEditingController();
-  final _title = TextEditingController();
-  final _price = TextEditingController();
+class _LinkSheetState extends State<_LinkSheet> {
+  late final _url = TextEditingController(text: widget.initial?.url);
+  late final _title = TextEditingController(text: widget.initial?.title);
+  late final _price = TextEditingController(text: widget.initial?.price);
 
   @override
   void dispose() {
@@ -1032,41 +1425,42 @@ class _LinkDialogState extends State<_LinkDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Add link'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) {
+    final editing = widget.initial != null;
+    return SbSheetScaffold(
+      title: editing ? 'Edit link' : 'Add a link',
+      closeKey: const ValueKey('wish-link-close'),
+      gap: SbSpace.md,
       children: [
-        TextField(
-          key: const ValueKey('field-url'),
+        SbFilledField(
+          fieldKey: const ValueKey('field-url'),
           controller: _url,
-          decoration: const InputDecoration(labelText: 'URL'),
+          hint: 'Paste a link (a listing, an idea…)',
+          keyboardType: TextInputType.url,
+          autofocus: !editing,
         ),
-        TextField(
-          key: const ValueKey('field-linkTitle'),
+        SbFilledField(
+          fieldKey: const ValueKey('field-linkTitle'),
           controller: _title,
-          decoration: const InputDecoration(labelText: 'Title (optional)'),
+          hint: 'Label (optional) — e.g. “The one I love”',
         ),
-        TextField(
-          key: const ValueKey('field-price'),
+        SbFilledField(
+          fieldKey: const ValueKey('field-price'),
           controller: _price,
-          decoration: const InputDecoration(labelText: 'Price (optional)'),
+          prefix: '\$',
+          hint: 'Price (optional)',
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        ),
+        SbSheetButton(
+          key: const ValueKey('wish-link-submit'),
+          label: editing ? 'Save link' : 'Add link',
+          onPressed: () => Navigator.pop(context, (
+            url: _url.text,
+            title: _title.text,
+            price: _price.text,
+          )),
         ),
       ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, (
-          url: _url.text,
-          title: _title.text,
-          price: _price.text,
-        )),
-        child: const Text('Add'),
-      ),
-    ],
-  );
+    );
+  }
 }

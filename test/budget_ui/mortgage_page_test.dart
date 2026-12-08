@@ -157,10 +157,7 @@ void main() {
         amortizationMonths: 300,
         paymentOverride: 1454.01,
       );
-      expect(
-        result(tester, 'balance'),
-        fmt(rows[129].balance),
-      );
+      expect(result(tester, 'balance'), fmt(rows[129].balance));
       expect(find.textContaining('130 payments in this term.'), findsOneWidget);
       expect(rows.length, lessThan(650));
       await frequency(tester, 'Accelerated weekly');

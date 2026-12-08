@@ -77,24 +77,24 @@ void main() {
     expect(find.bySemanticsLabel('New wish'), findsWidgets);
     await tester.tap(find.byKey(const ValueKey('wishes-new-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Add wish'));
     await tester.pumpAndSettle();
     expect(find.text('Give your wish a name'), findsOneWidget);
     expect(c.wishes.active, isEmpty);
 
     await _enter(tester, 'title', 'Bike');
     await _enter(tester, 'estimate', 'abc');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Add wish'));
     await tester.pumpAndSettle();
     expect(find.text('Enter a valid amount'), findsOneWidget);
     await _enter(tester, 'estimate', '450.50');
     await _enter(tester, 'targetDate', '2027-02-30');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Add wish'));
     await tester.pumpAndSettle();
     expect(find.text('Use YYYY-MM-DD'), findsOneWidget);
     await _enter(tester, 'targetDate', '2027-05-01');
     await _enter(tester, 'notes', 'red one');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Add wish'));
     await tester.pumpAndSettle();
 
     final w = c.wishes.active.single;
@@ -150,7 +150,7 @@ void main() {
     expect(find.widgetWithText(TextFormField, '10.00'), findsOneWidget);
     await _enter(tester, 'title', 'E-bike');
     await _enter(tester, 'estimate', '');
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
     final w = c.wishes.wish(id)!;
     expect([w.title, w.estimate, w.notes], ['E-bike', null, 'n']);
@@ -233,6 +233,46 @@ void main() {
     expect(find.text('Dream a little'), findsOneWidget);
   });
 
+  testWidgets('detail feed: long-press menu edits and removes (RN EntryRow)', (
+    tester,
+  ) async {
+    final c = _controller();
+    final id = await c.addWish(title: 'Bike');
+    final note = await c.addWishNote(id, 'first');
+    final link = await c.addWishLink(id, url: 'https://a.example/x');
+    await _mount(tester, c);
+    await tester.tap(find.text('Bike'));
+    await tester.pumpAndSettle();
+    expect(find.text('You'), findsNWidgets(2));
+    // Edit a note through the composer ("Editing note" banner, Save note).
+    await tester.longPress(find.byKey(ValueKey('entry-$note')));
+    await tester.pumpAndSettle();
+    expect(find.text('Note'), findsOneWidget);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Editing note'), findsOneWidget);
+    await _enter(tester, 'note', 'second');
+    await _tapTooltip(tester, 'Save note');
+    expect(c.wishes.entries(id).firstWhere((e) => e.id == note).body, 'second');
+    expect(find.text('Editing note'), findsNothing);
+    // Edit a link through the "Edit link" sheet.
+    await tester.longPress(find.byKey(ValueKey('entry-$link')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit link'), findsOneWidget);
+    await _enter(tester, 'linkTitle', 'Shop');
+    await tester.tap(find.text('Save link'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shop'), findsOneWidget);
+    // Remove.
+    await tester.longPress(find.byKey(ValueKey('entry-$link')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('wish-entry-remove')));
+    await tester.pumpAndSettle();
+    expect(c.wishes.entries(id).map((e) => e.id), [note]);
+  });
+
   testWidgets('detail feed: add note and link, reject bad url', (tester) async {
     final c = _controller();
     final id = await c.addWish(title: 'Bike');
@@ -244,7 +284,7 @@ void main() {
     expect(find.text('check sizes'), findsOneWidget);
     await _tapTooltip(tester, 'Add link');
     await _enter(tester, 'url', 'javascript:alert(1)');
-    await tester.tap(find.text('Add'));
+    await tester.tap(find.text('Add link'));
     await tester.pumpAndSettle();
     expect(c.wishes.entries(id).where((e) => e.isLink), isEmpty);
     expect(
@@ -256,7 +296,7 @@ void main() {
     await _tapTooltip(tester, 'Add link');
     await _enter(tester, 'url', 'https://shop.example/bike');
     await _enter(tester, 'linkTitle', 'Shop');
-    await tester.tap(find.text('Add'));
+    await tester.tap(find.text('Add link'));
     await tester.pumpAndSettle();
     expect(find.text('Shop'), findsOneWidget);
     expect(c.wishes.entries(id).length, 2);
