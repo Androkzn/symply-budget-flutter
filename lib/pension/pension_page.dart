@@ -1587,7 +1587,8 @@ class _PensionBackfillSheetState extends State<PensionBackfillSheet> {
   @override
   Widget build(BuildContext context) {
     final sb = SbTheme.of(context);
-    final head = SbType.caption2.style.copyWith(color: sb.textTertiary);
+    // AC-UI-01: RN textTertiary fails AA on caption2; textSecondary.
+    final head = SbType.caption2.style.copyWith(color: sb.textSecondary);
     final bold = SbType.caption1.style.copyWith(
       fontWeight: FontWeight.w600,
       color: sb.textPrimary,
