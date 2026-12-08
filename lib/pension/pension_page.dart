@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/budget.dart';
 import '../domain/budget_controller.dart';
 import '../theme/tokens.g.dart';
+import '../ui_kit/sheet_form.dart';
 import '../ui_kit/ui_kit.dart';
 import 'pension_actions.dart';
 
@@ -458,15 +459,14 @@ class _PensionPageState extends State<PensionPage> {
       : r.account.label;
 
   void _entry(PensionEntryMode mode, {String? memberId, String? accountType}) =>
-      _open(
-        PensionEntryPage(
-          controller: c,
-          mode: mode,
-          members: pensionMemberOptions(c, widget.members, null),
-          memberId: memberId ?? _member,
-          accountType: accountType,
-          year: _year,
-        ),
+      showPensionEntrySheet(
+        context,
+        controller: c,
+        mode: mode,
+        members: pensionMemberOptions(c, widget.members, null),
+        memberId: memberId ?? _member,
+        accountType: accountType,
+        year: _year,
       );
 
   bool _editable(PensionRoom r) =>
@@ -966,13 +966,17 @@ class _PensionPageState extends State<PensionPage> {
                                 'Enter by month',
                                 accent,
                                 colors.primary,
-                                () => _open(
-                                  PensionBackfillPage(
-                                    controller: c,
-                                    memberId: r.account.memberId!,
-                                    accountType: r.account.accountType,
-                                    year: _year,
+                                () => showPensionBackfillSheet(
+                                  context,
+                                  controller: c,
+                                  members: pensionMemberOptions(
+                                    c,
+                                    widget.members,
+                                    null,
                                   ),
+                                  memberId: r.account.memberId!,
+                                  accountType: r.account.accountType,
+                                  year: _year,
                                 ),
                               ),
                             ],
@@ -1144,16 +1148,42 @@ Widget _cta(
 
 enum PensionEntryMode { room, goal, recurring, contribution }
 
+/// PensionEntrySheet.tsx:47-52 titles.
 const _entryTitles = {
   PensionEntryMode.room: 'Contribution room',
   PensionEntryMode.goal: 'Annual goal',
-  PensionEntryMode.recurring: 'Monthly contribution',
+  PensionEntryMode.recurring: 'Recurring contribution',
   PensionEntryMode.contribution: 'Add contribution',
 };
 
-/// PensionEntrySheet.tsx: pick a member and TFSA/RRSP, then one amount.
-class PensionEntryPage extends StatefulWidget {
-  const PensionEntryPage({
+/// PensionEntrySheet.tsx:54-57: RRSP first.
+const _lineTypes = {'rrsp': 'RRSP', 'tfsa': 'TFSA'};
+
+/// Opens [PensionEntrySheet] as the RN BottomSheet (PensionEntrySheet.tsx:253).
+Future<void> showPensionEntrySheet(
+  BuildContext context, {
+  required BudgetController controller,
+  required PensionEntryMode mode,
+  required Map<String, String> members,
+  required int year,
+  String? memberId,
+  String? accountType,
+}) => showSbSheet<void>(
+  context: context,
+  builder: (_) => PensionEntrySheet(
+    controller: controller,
+    mode: mode,
+    members: members,
+    year: year,
+    memberId: memberId,
+    accountType: accountType,
+  ),
+);
+
+/// PensionEntrySheet.tsx: Member pills, Type pills, (goal) Amount/Percent
+/// pills, one amount, employer toggles and a full-width Save.
+class PensionEntrySheet extends StatefulWidget {
+  const PensionEntrySheet({
     required this.controller,
     required this.mode,
     required this.members,
@@ -1170,15 +1200,16 @@ class PensionEntryPage extends StatefulWidget {
   final String? accountType;
 
   @override
-  State<PensionEntryPage> createState() => _PensionEntryPageState();
+  State<PensionEntrySheet> createState() => _PensionEntrySheetState();
 }
 
-class _PensionEntryPageState extends State<PensionEntryPage> {
+class _PensionEntrySheetState extends State<PensionEntrySheet> {
   BudgetController get c => widget.controller;
   late String? _member =
       widget.memberId ??
       (widget.members.length == 1 ? widget.members.keys.single : null);
-  late String _type = widget.accountType ?? 'tfsa';
+  // PensionEntrySheet.tsx:118: initial type, else RRSP.
+  late String _type = widget.accountType ?? 'rrsp';
   bool _percent = false;
   bool _employerOn = false;
   bool _matchSelf = true;
@@ -1192,7 +1223,10 @@ class _PensionEntryPageState extends State<PensionEntryPage> {
     super.initState();
     _employerOn = widget.mode == PensionEntryMode.recurring;
     _prefill();
+    _primary.addListener(_changed);
   }
+
+  void _changed() => setState(() {});
 
   /// PensionEntrySheet.tsx:140-163: editing shows the current value.
   void _prefill() {
@@ -1229,6 +1263,26 @@ class _PensionEntryPageState extends State<PensionEntryPage> {
   bool get _showEmployer =>
       widget.mode == PensionEntryMode.recurring ||
       (widget.mode == PensionEntryMode.contribution && _employerOn);
+
+  int _cents(String text) {
+    try {
+      return _parse(c, text, optional: true)?.minor ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// PensionEntrySheet.tsx:186-193: the member's room base for a % goal
+  /// (localRegisteredProjector.ts effectiveGoal), or null when unknown.
+  int? get _goalPreview {
+    final m = _member;
+    final line = m == null ? null : c.pension.memberLine(m, _type);
+    if (line == null) return null;
+    final base = pensionGoalBase(line, widget.year);
+    if (base <= 0) return null;
+    final pct = int.tryParse(_primary.text.trim()) ?? 0;
+    return roundDiv(base * (pct > 100 ? 100 : pct), 100);
+  }
 
   Future<void> _save() async {
     final member = _member;
@@ -1295,155 +1349,256 @@ class _PensionEntryPageState extends State<PensionEntryPage> {
     }
   }
 
+  /// PensionEntrySheet.tsx:168-179.
   String get _primaryLabel => switch (widget.mode) {
-    PensionEntryMode.room => 'Contribution room',
-    PensionEntryMode.goal => _percent ? 'Goal (% of room)' : 'Goal amount',
-    PensionEntryMode.recurring => 'Monthly amount — you',
-    PensionEntryMode.contribution => 'Your contribution',
+    PensionEntryMode.room => 'Contribution room (\$)',
+    PensionEntryMode.goal =>
+      _percent ? 'Goal (% of room)' : 'Goal amount (\$)',
+    PensionEntryMode.recurring => 'Monthly amount — you (\$)',
+    PensionEntryMode.contribution => 'Your contribution (\$)',
   };
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(_entryTitles[widget.mode]!)),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
+  Widget build(BuildContext context) {
+    final recurring = widget.mode == PensionEntryMode.recurring;
+    final employerCents = !_showEmployer
+        ? 0
+        : _cents(_matchSelf ? _primary.text : _employer.text);
+    final goalPreview = _goalPreview;
+    return SbSheetScaffold(
+      title: _entryTitles[widget.mode]!,
+      gap: SbSpace.sm,
       children: [
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final e in widget.members.entries)
-              ChoiceChip(
-                key: ValueKey('pension-entry-member-${e.key}'),
-                label: Text(e.value),
-                selected: _member == e.key,
-                onSelected: (_) => setState(() {
-                  _member = e.key;
-                  _prefill();
-                }),
-              ),
-          ],
+        const SbSectionLabel('Member'),
+        SbOutlinePillChoice<String>(
+          keyPrefix: 'pension-entry-member',
+          value: _member,
+          choices: widget.members,
+          onChanged: (m) => setState(() {
+            _member = m;
+            _prefill();
+          }),
         ),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final t in const ['tfsa', 'rrsp'])
-              ChoiceChip(
-                key: ValueKey('pension-entry-type-$t'),
-                label: Text(registeredTypeLabels[t]!),
-                selected: _type == t,
-                onSelected: (_) => setState(() {
-                  _type = t;
-                  _prefill();
-                }),
-              ),
-          ],
+        const SbSectionLabel('Type'),
+        SbOutlinePillChoice<String>(
+          keyPrefix: 'pension-entry-type',
+          value: _type,
+          choices: _lineTypes,
+          onChanged: (t) => setState(() {
+            _type = t;
+            _prefill();
+          }),
         ),
         if (widget.mode == PensionEntryMode.goal)
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final p in const [false, true])
-                ChoiceChip(
-                  key: ValueKey(
-                    'pension-entry-goalmode-${p ? 'percent' : 'amount'}',
-                  ),
-                  label: Text(p ? 'Percent' : 'Amount'),
-                  selected: _percent == p,
-                  onSelected: (_) => setState(() => _percent = p),
-                ),
-            ],
+          SbOutlinePillChoice<String>(
+            keyPrefix: 'pension-entry-goalmode',
+            value: _percent ? 'percent' : 'amount',
+            choices: const {'amount': 'Amount (\$)', 'percent': 'Percent (%)'},
+            onChanged: (g) => setState(() => _percent = g == 'percent'),
           ),
-        _field('primary', _primaryLabel, _primary),
+        TextField(
+          key: const ValueKey('field-primary'),
+          controller: _primary,
+          decoration: InputDecoration(
+            labelText: _primaryLabel,
+            hintText: widget.mode == PensionEntryMode.goal && _percent
+                ? 'e.g. 80'
+                : '0.00',
+          ),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        ),
+        if (widget.mode == PensionEntryMode.goal && _percent)
+          SbPreviewRow(
+            label: 'Goal this year',
+            value: goalPreview == null ? '—' : _money(c, goalPreview),
+            valueKey: const ValueKey('pension-entry-goal-preview'),
+          ),
         if (widget.mode == PensionEntryMode.contribution)
-          SwitchListTile(
-            key: const ValueKey('pension-entry-employer-toggle'),
-            title: const Text('Employer contributed too'),
+          SbToggleRow(
+            switchKey: const ValueKey('pension-entry-employer-toggle'),
+            title: 'Employer contributed too',
+            subtitle: "Log your employer's matching share alongside yours.",
             value: _employerOn,
             onChanged: (v) => setState(() => _employerOn = v),
           ),
         if (_showEmployer) ...[
-          SwitchListTile(
-            key: const ValueKey('pension-entry-employer-match-toggle'),
-            title: const Text('Employer matches my amount'),
+          SbToggleRow(
+            switchKey: const ValueKey('pension-entry-employer-match-toggle'),
+            title: 'Match my contribution',
+            subtitle: _matchSelf
+                ? 'Employer adds the same amount you contribute.'
+                : 'Enter the employer amount manually.',
             value: _matchSelf,
             onChanged: (v) => setState(() => _matchSelf = v),
           ),
-          if (!_matchSelf) _field('employer', 'Employer amount', _employer),
+          if (_matchSelf)
+            SbPreviewRow(
+              label: recurring ? 'Employer match / mo' : 'Employer contribution',
+              value: employerCents > 0 ? _money(c, employerCents) : '—',
+              valueKey: const ValueKey('pension-entry-employer-preview'),
+            )
+          else
+            TextField(
+              key: const ValueKey('field-employer'),
+              controller: _employer,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: recurring
+                    ? 'Employer match — monthly (\$)'
+                    : 'Employer contribution (\$)',
+                hintText: '0.00',
+              ),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+            ),
         ],
         if (_error != null)
           Text(
             _error!,
             key: const ValueKey('pension-entry-error'),
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+            style: SbType.caption1.style.copyWith(
+              color: Theme.of(context).colorScheme.error,
+            ),
           ),
-        const SizedBox(height: 12),
-        FilledButton(
-          key: const ValueKey('pension-save'),
-          onPressed: _saving ? null : _save,
-          child: const Text('Save'),
+        Padding(
+          padding: const EdgeInsets.only(top: SbSpace.sm),
+          child: SbSheetButton(
+            key: const ValueKey('pension-save'),
+            label: 'Save',
+            busy: _saving,
+            // PensionEntrySheet.tsx:195 canSave.
+            onPressed: _member == null || _primary.text.trim().isEmpty
+                ? null
+                : _save,
+          ),
         ),
       ],
-    ),
-  );
+    );
+  }
 }
 
 // --------------------------------------------------------------- backfill
 
-/// PensionBackfillSheet.tsx: twelve months of you / employer amounts for one
-/// member line and year, saved as a replacement of that year's regular legs.
-class PensionBackfillPage extends StatefulWidget {
-  const PensionBackfillPage({
+const _monthNames = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+/// Opens [PensionBackfillSheet] as the RN tall BottomSheet
+/// (PensionBackfillSheet.tsx:236-242).
+Future<void> showPensionBackfillSheet(
+  BuildContext context, {
+  required BudgetController controller,
+  required Map<String, String> members,
+  required String memberId,
+  required String accountType,
+  required int year,
+}) => showSbSheet<void>(
+  context: context,
+  builder: (_) => PensionBackfillSheet(
+    controller: controller,
+    members: members,
+    memberId: memberId,
+    accountType: accountType,
+    year: year,
+  ),
+);
+
+/// PensionBackfillSheet.tsx: Member / Type pills, a "Same amount every
+/// month?" quick fill, a Month · You · Employer grid with a Total row, saved
+/// as a replacement of that year's regular legs.
+class PensionBackfillSheet extends StatefulWidget {
+  const PensionBackfillSheet({
     required this.controller,
+    required this.members,
     required this.memberId,
     required this.accountType,
     required this.year,
     super.key,
   });
   final BudgetController controller;
+  final Map<String, String> members;
   final String memberId;
   final String accountType;
   final int year;
 
   @override
-  State<PensionBackfillPage> createState() => _PensionBackfillPageState();
+  State<PensionBackfillSheet> createState() => _PensionBackfillSheetState();
 }
 
-class _PensionBackfillPageState extends State<PensionBackfillPage> {
+class _PensionBackfillSheetState extends State<PensionBackfillSheet> {
   BudgetController get c => widget.controller;
-  late final List<TextEditingController> _self, _employer;
+  late String _member = widget.memberId;
+  late String _type = widget.accountType;
+  final _self = [for (var i = 0; i < 12; i++) TextEditingController()];
+  final _employer = [for (var i = 0; i < 12; i++) TextEditingController()];
+  final _fillSelf = TextEditingController();
+  final _fillEmployer = TextEditingController();
   String? _error;
+  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    final months = c.pensionMemberMonthly(
-      widget.memberId,
-      widget.accountType,
-      widget.year,
-    );
+    _load();
+    for (final t in [..._self, ..._employer]) {
+      t.addListener(_changed);
+    }
+  }
+
+  void _changed() => setState(() {});
+
+  /// PensionBackfillSheet.tsx:120-160: reload the saved months for the
+  /// selected member line.
+  void _load() {
+    final months = c.pensionMemberMonthly(_member, _type, widget.year);
     String dec(int v) =>
         v == 0 ? '' : Money(v, currency: c.view.currency).toDecimalString();
-    _self = [for (final m in months) TextEditingController(text: dec(m.self))];
-    _employer = [
-      for (final m in months) TextEditingController(text: dec(m.employer)),
-    ];
+    for (var i = 0; i < 12; i++) {
+      _self[i].text = dec(months[i].self);
+      _employer[i].text = dec(months[i].employer);
+    }
   }
 
   @override
   void dispose() {
-    for (final t in [..._self, ..._employer]) {
+    for (final t in [..._self, ..._employer, _fillSelf, _fillEmployer]) {
       t.dispose();
     }
     super.dispose();
   }
 
+  int _cents(TextEditingController t) {
+    try {
+      return _parse(c, t.text, optional: true)?.minor ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// PensionBackfillSheet.tsx:165-177: fill through the current month for
+  /// the current year, all twelve otherwise.
+  void _applyToAll() {
+    final now = DateTime.now();
+    final through = widget.year == now.year ? now.month - 1 : 11;
+    for (var i = 0; i <= through; i++) {
+      _self[i].text = _fillSelf.text.trim();
+      _employer[i].text = _fillEmployer.text.trim();
+    }
+  }
+
   Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       int v(TextEditingController t) =>
           _parse(c, t.text, optional: true)?.minor ?? 0;
       await c.backfillMemberContributions(
-        memberId: widget.memberId,
-        accountType: widget.accountType,
+        memberId: _member,
+        accountType: _type,
         year: widget.year,
         entries: [
           for (var i = 0; i < 12; i++)
@@ -1452,42 +1607,207 @@ class _PensionBackfillPageState extends State<PensionBackfillPage> {
       );
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
-      setState(() => _error = _message(e));
+      if (mounted) setState(() => _error = _message(e));
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
+  Widget _cell(String key, String hint, TextEditingController ctl) => TextField(
+    key: ValueKey('field-$key'),
+    controller: ctl,
+    textAlign: TextAlign.right,
+    decoration: InputDecoration(hintText: hint, isDense: true),
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+  );
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        '${registeredTypeLabels[widget.accountType]} months ${widget.year}',
-      ),
-    ),
-    body: ListView(
+  Widget build(BuildContext context) {
+    final sb = SbTheme.of(context);
+    final head = SbType.caption2.style.copyWith(color: sb.textTertiary);
+    final bold = SbType.caption1.style.copyWith(
+      fontWeight: FontWeight.w600,
+      color: sb.textPrimary,
+    );
+    final totalSelf = _self.fold(0, (s, t) => s + _cents(t));
+    final totalEmployer = _employer.fold(0, (s, t) => s + _cents(t));
+    return SbSheetScaffold(
       key: const ValueKey('pension-backfill-list'),
-      padding: const EdgeInsets.all(16),
+      title: 'Monthly contributions · ${widget.year}',
+      gap: SbSpace.sm,
       children: [
-        for (var i = 0; i < 12; i++)
-          Row(
+        const SbSectionLabel('Member'),
+        SbOutlinePillChoice<String>(
+          keyPrefix: 'pension-backfill-member',
+          value: _member,
+          choices: {
+            ...widget.members,
+            if (!widget.members.containsKey(_member))
+              _member: 'Household member',
+          },
+          onChanged: (m) => setState(() {
+            _member = m;
+            _load();
+          }),
+        ),
+        const SbSectionLabel('Type'),
+        SbOutlinePillChoice<String>(
+          keyPrefix: 'pension-backfill-type',
+          value: _type,
+          choices: _lineTypes,
+          onChanged: (t) => setState(() {
+            _type = t;
+            _load();
+          }),
+        ),
+        // PensionBackfillSheet.tsx:300-338 fillCard.
+        Container(
+          margin: const EdgeInsets.only(top: SbSpace.xs),
+          padding: const EdgeInsets.all(SbSpace.sm),
+          decoration: BoxDecoration(
+            border: Border.all(color: sb.borderColor),
+            borderRadius: BorderRadius.circular(SbRadius.md),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(width: 36, child: Text('${i + 1}')),
-              Expanded(child: _field('self-${i + 1}', 'You', _self[i])),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _field('employer-${i + 1}', 'Employer', _employer[i]),
+              const SbSectionLabel('Same amount every month?'),
+              const SizedBox(height: SbSpace.xs),
+              Row(
+                children: [
+                  Expanded(child: _cell('fill-self', 'You', _fillSelf)),
+                  const SizedBox(width: SbSpace.sm),
+                  Expanded(
+                    child: _cell('fill-employer', 'Employer', _fillEmployer),
+                  ),
+                  const SizedBox(width: SbSpace.sm),
+                  FilledButton.icon(
+                    key: const ValueKey('pension-backfill-apply-all'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: SbSpace.md,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      textStyle: SbType.caption2.style.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onPressed: _applyToAll,
+                    icon: const Icon(Icons.arrow_downward, size: 14),
+                    label: const Text('Apply'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: SbSpace.xs),
+              Text(
+                "Different every month? Just type each month's amounts below.",
+                style: head,
               ),
             ],
           ),
+        ),
+        // :340-351 column headers.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            SbSpace.xs,
+            SbSpace.sm,
+            SbSpace.xs,
+            0,
+          ),
+          child: Row(
+            children: [
+              SizedBox(width: 48, child: Text('Month', style: head)),
+              const SizedBox(width: SbSpace.sm),
+              Expanded(
+                child: Text('You', style: head, textAlign: TextAlign.right),
+              ),
+              const SizedBox(width: SbSpace.sm),
+              Expanded(
+                child: Text(
+                  'Employer',
+                  style: head,
+                  textAlign: TextAlign.right,
+                ),
+              ),
+            ],
+          ),
+        ),
+        for (var i = 0; i < 12; i++)
+          Row(
+            children: [
+              SizedBox(
+                width: 48,
+                child: Text(
+                  _monthNames[i],
+                  style: SbType.caption1.style.copyWith(
+                    color: sb.textSecondary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: SbSpace.sm),
+              Expanded(child: _cell('self-${i + 1}', '0', _self[i])),
+              const SizedBox(width: SbSpace.sm),
+              Expanded(child: _cell('employer-${i + 1}', '0', _employer[i])),
+            ],
+          ),
+        // :382-393 totals.
+        Container(
+          padding: const EdgeInsets.fromLTRB(
+            SbSpace.xs,
+            SbSpace.sm,
+            SbSpace.xs,
+            0,
+          ),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: sb.borderColor)),
+          ),
+          child: Row(
+            children: [
+              SizedBox(width: 48, child: Text('Total', style: bold)),
+              const SizedBox(width: SbSpace.sm),
+              Expanded(
+                child: Text(
+                  _money(c, totalSelf),
+                  key: const ValueKey('pension-backfill-total-self'),
+                  style: bold,
+                  textAlign: TextAlign.right,
+                ),
+              ),
+              const SizedBox(width: SbSpace.sm),
+              Expanded(
+                child: Text(
+                  _money(c, totalEmployer),
+                  key: const ValueKey('pension-backfill-total-employer'),
+                  style: bold,
+                  textAlign: TextAlign.right,
+                ),
+              ),
+            ],
+          ),
+        ),
         if (_error != null)
-          Text(_error!, key: const ValueKey('pension-backfill-error')),
-        FilledButton(
-          key: const ValueKey('pension-backfill-save'),
-          onPressed: _save,
-          child: const Text('Save'),
+          Text(
+            _error!,
+            key: const ValueKey('pension-backfill-error'),
+            style: SbType.caption1.style.copyWith(
+              color: Theme.of(context).colorScheme.error,
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(top: SbSpace.md),
+          child: SbSheetButton(
+            key: const ValueKey('pension-backfill-save'),
+            label: 'Save',
+            busy: _saving,
+            onPressed: _save,
+          ),
         ),
       ],
-    ),
-  );
+    );
+  }
 }
 
 // ----------------------------------------------------------------- import
