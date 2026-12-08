@@ -839,11 +839,26 @@ class SbFilledField extends StatelessWidget {
         isDense: true,
         // 48 dp target (AC-UI-01; RN costRow minHeight 48, AddWishModal.tsx:430).
         constraints: const BoxConstraints(minHeight: 48),
-        prefixText: prefix == null ? null : '$prefix ',
-        prefixStyle: SbType.body.style.copyWith(color: sb.textSecondary),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: SbSpace.base,
-          vertical: SbSpace.md,
+        // RN costRow / priceRow show the `$` at all times (not only while
+        // focused, as Material prefixText does).
+        prefixIcon: prefix == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(
+                  left: SbSpace.base,
+                  right: SbSpace.xs,
+                ),
+                child: Text(
+                  prefix!,
+                  style: SbType.body.style.copyWith(color: sb.textSecondary),
+                ),
+              ),
+        prefixIconConstraints: const BoxConstraints(),
+        contentPadding: EdgeInsets.fromLTRB(
+          prefix == null ? SbSpace.base : 0,
+          SbSpace.md,
+          SbSpace.base,
+          SbSpace.md,
         ),
         border: border(sb.divider),
         enabledBorder: border(sb.divider),
